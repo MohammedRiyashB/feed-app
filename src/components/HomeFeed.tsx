@@ -54,15 +54,20 @@ export const HomeFeed: React.FC = () => {
   const [feedRefreshing, setFeedRefreshing] = useState(false);
   const [feedRefreshedKey, setFeedRefreshedKey] = useState(0);
   const [feedJustRefreshed, setFeedJustRefreshed] = useState(false);
-  const touchStartYRef = useRef<number | null>(null);
+  const feedColRef = useRef<HTMLDivElement | null>(null);
+  const feedRefreshingRef = useRef(false);
+  const pullDistRef = useRef(0);
 
   useEffect(() => {
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
     const onStart = () => {
+      feedRefreshingRef.current = true;
       setFeedRefreshing(true);
       setFeedJustRefreshed(false);
     };
     const onDone = () => {
+      feedRefreshingRef.current = false;
+      pullDistRef.current = 0;
       setFeedRefreshing(false);
       setPullDist(0);
       setFeedJustRefreshed(true);
@@ -79,37 +84,77 @@ export const HomeFeed: React.FC = () => {
     };
   }, []);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (window.scrollY <= 2 && e.touches.length === 1) {
-      touchStartYRef.current = e.touches[0].clientY;
-    } else {
-      touchStartYRef.current = null;
-    }
-  };
+  // Native non-passive touch listener blocks Chrome full-page pull-to-refresh
+  // and routes top-of-page pull gestures exclusively to our internal Feed refresh.
+  useEffect(() => {
+    const col = feedColRef.current;
+    if (!col) return;
+    let startX: number | null = null;
+    let startY: number | null = null;
+    let dragging = false;
 
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartYRef.current === null || feedRefreshing) return;
-    const delta = e.touches[0].clientY - touchStartYRef.current;
-    if (delta > 6 && window.scrollY <= 2) {
-      const damped = Math.min(82, Math.pow(delta - 6, 0.82) * 1.45);
-      setIsDraggingPtr(true);
-      setPullDist(damped);
-    } else if (delta <= 0) {
-      setPullDist(0);
+    const isBlockedTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      return Boolean(el.closest('input, textarea, .ig-stories-tray, .ig-modal-backdrop, .ig-studio-backdrop'));
+    };
+
+    const onStart = (e: TouchEvent) => {
+      if (window.scrollY <= 1 && e.touches.length === 1 && !feedRefreshingRef.current && !isBlockedTarget(e.target)) {
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        dragging = false;
+      } else {
+        startX = null;
+        startY = null;
+      }
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (startY === null || startX === null || feedRefreshingRef.current) return;
+      const dy = e.touches[0].clientY - startY;
+      const dx = Math.abs(e.touches[0].clientX - startX);
+      if (dy > 6 && dy > dx && window.scrollY <= 1) {
+        e.preventDefault(); // Prevents Chrome native pull-to-refresh reload
+        const damped = Math.min(82, Math.pow(dy - 6, 0.82) * 1.45);
+        dragging = true;
+        pullDistRef.current = damped;
+        setIsDraggingPtr(true);
+        setPullDist(damped);
+      } else if (dy <= 0 && dragging) {
+        dragging = false;
+        pullDistRef.current = 0;
+        setIsDraggingPtr(false);
+        setPullDist(0);
+      }
+    };
+
+    const onEnd = () => {
+      const dist = pullDistRef.current;
+      startX = null;
+      startY = null;
+      dragging = false;
       setIsDraggingPtr(false);
-    }
-  };
+      if (dist >= 52 && !feedRefreshingRef.current) {
+        pullDistRef.current = 58;
+        setPullDist(58);
+        triggerFeedRefresh();
+      } else if (!feedRefreshingRef.current) {
+        pullDistRef.current = 0;
+        setPullDist(0);
+      }
+    };
 
-  const handleTouchEnd = () => {
-    touchStartYRef.current = null;
-    setIsDraggingPtr(false);
-    if (pullDist >= 52 && !feedRefreshing) {
-      setPullDist(58);
-      triggerFeedRefresh();
-    } else if (!feedRefreshing) {
-      setPullDist(0);
-    }
-  };
+    col.addEventListener('touchstart', onStart, { passive: true });
+    col.addEventListener('touchmove', onMove, { passive: false });
+    col.addEventListener('touchend', onEnd, { passive: true });
+    col.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      col.removeEventListener('touchstart', onStart);
+      col.removeEventListener('touchmove', onMove);
+      col.removeEventListener('touchend', onEnd);
+      col.removeEventListener('touchcancel', onEnd);
+    };
+  }, []);
 
   const feedItems = useMemo(() => {
     const items: { key: string; post: (typeof db.posts)[number]; repostedByName?: string; sortMs: number }[] = [];
@@ -238,13 +283,7 @@ export const HomeFeed: React.FC = () => {
 
   return (
     <div className="hy-home-grid hy-view-enter">
-      <div
-        className="hy-feed-column"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
-      >
+      <div ref={feedColRef} className="hy-feed-column">
         <h1 className="sr-only">Feed Home</h1>
 
         {/* Sticky Frosted X + Threads Tabs with sliding underline */}

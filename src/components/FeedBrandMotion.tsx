@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 export const FEED_REFRESH_EVENT = 'feed:refresh';
 export const FEED_REFRESH_DONE_EVENT = 'feed:refresh-done';
 
-/** Trigger the synchronized Feed reloading → sparkle-burst refreshed animation everywhere. */
+/** Trigger the synchronized internal Feed reload animation everywhere (no browser reload). */
 export function triggerFeedRefresh(): void {
   window.dispatchEvent(new CustomEvent(FEED_REFRESH_EVENT));
 }
@@ -84,46 +84,6 @@ export const FeedAnimatedMark: React.FC<{
   );
 };
 
-/** 7 crisp 4-point sparkles radiating around the logo when refresh completes. */
-export const FeedSparkleBurst: React.FC<{ active: boolean }> = ({ active }) => {
-  if (!active) return null;
-  const stars = [
-    { x: '-42px', y: '-18px', s: 1.0, d: '0ms', sz: 11 },
-    { x: '46px', y: '-16px', s: 0.9, d: '40ms', sz: 10 },
-    { x: '-16px', y: '-26px', s: 0.72, d: '70ms', sz: 8 },
-    { x: '22px', y: '-24px', s: 0.8, d: '20ms', sz: 9 },
-    { x: '-50px', y: '10px', s: 0.78, d: '85ms', sz: 8 },
-    { x: '52px', y: '12px', s: 0.85, d: '55ms', sz: 9 },
-    { x: '0px', y: '24px', s: 0.7, d: '100ms', sz: 7 },
-  ];
-  return (
-    <span className="fm-sparkles" aria-hidden="true">
-      {stars.map((st, idx) => (
-        <svg
-          key={idx}
-          className="fm-sparkle"
-          width={st.sz}
-          height={st.sz}
-          viewBox="0 0 24 24"
-          style={
-            {
-              '--sx': st.x,
-              '--sy': st.y,
-              '--sd': st.d,
-              '--ss': st.s,
-            } as React.CSSProperties
-          }
-        >
-          <path
-            d="M12 1.5C12.9 7.8 16.2 11.1 22.5 12C16.2 12.9 12.9 16.2 12 22.5C11.1 16.2 7.8 12.9 1.5 12C7.8 11.1 11.1 7.8 12 1.5Z"
-            fill="currentColor"
-          />
-        </svg>
-      ))}
-    </span>
-  );
-};
-
 /**
  * Combined Official Feed Icon + Spotlight-Shimmer Masked Wordmark + Scroll Collapse/Reveal.
  * Uses public/images/feed-logo.png as a CSS alpha mask so the bright light sweep glides
@@ -135,16 +95,12 @@ export const FeedBrandLockup: React.FC<{
   collapsed?: boolean;
   isRefreshing?: boolean;
   isRefreshed?: boolean;
-  showSparkles?: boolean;
-  sparkleKey?: number;
 }> = ({
   iconSize = 24,
   wordHeight = 21,
   collapsed = false,
   isRefreshing = false,
   isRefreshed = false,
-  showSparkles = false,
-  sparkleKey = 0,
 }) => {
   return (
     <span
@@ -152,8 +108,6 @@ export const FeedBrandLockup: React.FC<{
         isRefreshing ? 'is-refreshing' : ''
       } ${isRefreshed ? 'is-refreshed' : ''}`}
     >
-      <FeedSparkleBurst key={sparkleKey} active={showSparkles} />
-
       <span className="fm-icon-slot">
         <FeedAnimatedMark
           size={iconSize}
@@ -185,7 +139,7 @@ export const FeedBrandLockup: React.FC<{
 
 /**
  * Tracks scroll direction (collapsing "Feed" lettering when scrolling down,
- * revealing it smoothly when scrolling up) and synchronized reload/refreshed bursts.
+ * revealing it smoothly when scrolling up) and synchronized internal refresh state.
  */
 export function useFeedMotionState() {
   const [scrollCollapsed, setScrollCollapsed] = useState(false);
@@ -193,7 +147,6 @@ export function useFeedMotionState() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRefreshed, setIsRefreshed] = useState(false);
   const [showRefreshedPill, setShowRefreshedPill] = useState(false);
-  const [sparkleKey, setSparkleKey] = useState(0);
 
   // Scroll direction detector
   useEffect(() => {
@@ -223,7 +176,7 @@ export function useFeedMotionState() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Initial graceful app-open shimmer + sparkle settle
+  // Initial graceful app-open shimmer & settle
   useEffect(() => {
     const reduce =
       typeof window !== 'undefined' &&
@@ -237,21 +190,20 @@ export function useFeedMotionState() {
     const endId = setTimeout(() => {
       setIsRefreshing(false);
       setIsRefreshed(true);
-      setSparkleKey((k) => k + 1);
     }, 1050);
 
-    const clearBurstId = setTimeout(() => {
+    const clearId = setTimeout(() => {
       setIsRefreshed(false);
-    }, 1850);
+    }, 1650);
 
     return () => {
       clearTimeout(startId);
       clearTimeout(endId);
-      clearTimeout(clearBurstId);
+      clearTimeout(clearId);
     };
   }, []);
 
-  // Global manual refresh listener (logo tap, Home double-tap, pull-to-refresh)
+  // Global manual internal refresh listener (logo tap, Home tap, pull-to-refresh)
   useEffect(() => {
     let endTimer: ReturnType<typeof setTimeout> | undefined;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -268,7 +220,6 @@ export function useFeedMotionState() {
         setIsRefreshing(false);
         setIsRefreshed(true);
         setShowRefreshedPill(true);
-        setSparkleKey((k) => k + 1);
         window.dispatchEvent(new CustomEvent(FEED_REFRESH_DONE_EVENT));
       }, 950);
 
@@ -286,5 +237,5 @@ export function useFeedMotionState() {
     };
   }, []);
 
-  return { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill, sparkleKey };
+  return { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill };
 }

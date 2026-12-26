@@ -1,7 +1,19 @@
 /* =====================================================================
-   Feed Kinetic Brand, Reload Shimmer, Sparkle Burst & Scroll Header
+   Feed Kinetic Brand, Reload Shimmer & Scroll Header
    Inspired by Threads mobile reload/scroll-collapse signature motion
    ===================================================================== */
+
+/* Disable Chrome/browser native full-page pull-to-refresh; use internal Feed refresh instead */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+.ig-shell,
+.hy-feed-column,
+.hy-column-page {
+  overscroll-behavior-y: contain;
+}
 
 @keyframes fmBarWave {
   0%, 100% {
@@ -74,25 +86,6 @@
   }
   50% {
     opacity: 0.45;
-  }
-}
-
-@keyframes fmSparklePop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) translate(0, 0) scale(0.1) rotate(0deg);
-  }
-  28% {
-    opacity: 1;
-    transform: translate(-50%, -50%) translate(calc(var(--sx) * 0.55), calc(var(--sy) * 0.55)) scale(var(--ss)) rotate(28deg);
-  }
-  70% {
-    opacity: 0.92;
-    transform: translate(-50%, -50%) translate(var(--sx), var(--sy)) scale(calc(var(--ss) * 0.9)) rotate(54deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) translate(calc(var(--sx) * 1.18), calc(var(--sy) * 1.18)) scale(0) rotate(90deg);
   }
 }
 
@@ -193,7 +186,7 @@
   animation: fmMarkPop 520ms var(--hy-ease-spring);
 }
 
-/* Lockup: [Official Icon] + [Spotlight-Masked "Feed" Wordmark] + [Sparkle Burst] */
+/* Lockup: [Official Icon] + [Spotlight-Masked "Feed" Wordmark] */
 .fm-lockup {
   position: relative;
   display: inline-flex;
@@ -289,24 +282,6 @@
   animation:
     fmWordSweep 1.05s cubic-bezier(0.36, 0.08, 0.64, 0.92) infinite,
     fmWordBreathe 1.4s ease-in-out infinite;
-}
-
-/* Sparkle Celebration Burst */
-.fm-sparkles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.fm-sparkle {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  color: var(--ig-text);
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ig-text) 55%, transparent));
-  opacity: 0;
-  animation: fmSparklePop 720ms var(--hy-ease-out) var(--sd, 0ms) both;
 }
 
 /* Header & Scroll Transition Refinements */
@@ -432,7 +407,6 @@
   .fm-mark__bar,
   .fm-mark__dot,
   .fm-word-paint,
-  .fm-sparkle,
   .fm-progress-bar,
   .fm-refreshed-pill,
   .hy-stream.is-refreshed {

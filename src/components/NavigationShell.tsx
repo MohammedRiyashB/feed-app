@@ -33,7 +33,7 @@ export const NavigationShell: React.FC = () => {
 
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
-  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill, sparkleKey } =
+  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill } =
     useFeedMotionState();
 
   const unreadMessages = db.threads
@@ -71,6 +71,59 @@ export const NavigationShell: React.FC = () => {
       document.removeEventListener('mousedown', onClick);
     };
   }, [moreOpen, setRoute, openProfile, currentUser.id, markNotificationsRead]);
+
+
+  // Block Chrome native pull-to-refresh on secondary scrollable routes and trigger internal refresh
+  useEffect(() => {
+    if (route === 'home' || route === 'messages') return;
+    let startY: number | null = null;
+    let pulled = false;
+
+    const isInsideScrollable = (el: EventTarget | null): boolean => {
+      let node = el instanceof HTMLElement ? el : null;
+      while (node && node !== document.body) {
+        if (node.closest('.ig-modal-backdrop, .ig-studio-backdrop')) return true;
+        if (node.scrollHeight > node.clientHeight + 2 && node.scrollTop > 0) return true;
+        node = node.parentElement;
+      }
+      return false;
+    };
+
+    const onStart = (e: TouchEvent) => {
+      if (window.scrollY <= 1 && e.touches.length === 1 && !isInsideScrollable(e.target)) {
+        startY = e.touches[0].clientY;
+        pulled = false;
+      } else {
+        startY = null;
+      }
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (startY === null) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy > 6 && window.scrollY <= 1) {
+        e.preventDefault();
+        if (dy > 76) pulled = true;
+      }
+    };
+
+    const onEnd = () => {
+      if (pulled) triggerFeedRefresh();
+      startY = null;
+      pulled = false;
+    };
+
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
+    };
+  }, [route]);
 
   const isCompact = route === 'messages';
 
@@ -120,13 +173,11 @@ export const NavigationShell: React.FC = () => {
           title="Tap to refresh Feed"
         >
           <FeedBrandLockup
-            sparkleKey={sparkleKey}
             iconSize={28}
             wordHeight={22}
             collapsed={isCompact || scrollCollapsed}
             isRefreshing={isRefreshing}
             isRefreshed={isRefreshed}
-            showSparkles={isRefreshed}
           />
         </button>
 
@@ -294,13 +345,11 @@ export const NavigationShell: React.FC = () => {
           onClick={handleBrandOrHome}
         >
           <FeedBrandLockup
-            sparkleKey={sparkleKey}
             iconSize={24}
             wordHeight={20}
             collapsed={scrollCollapsed}
             isRefreshing={isRefreshing}
             isRefreshed={isRefreshed}
-            showSparkles={isRefreshed}
           />
         </button>
 
