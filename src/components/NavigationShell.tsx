@@ -36,7 +36,6 @@ export const NavigationShell: React.FC = () => {
     removeRecentSearch,
     clearRecentSearches,
     signOutAccount,
-    showToast,
   } = useInstagram();
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -118,8 +117,7 @@ export const NavigationShell: React.FC = () => {
 
   const handleOpenSaved = () => {
     setMoreOpen(false);
-    openProfile(currentUser.id);
-    showToast('Open the Saved tab on your profile');
+    openProfile(currentUser.id, 'saved');
   };
 
   return (

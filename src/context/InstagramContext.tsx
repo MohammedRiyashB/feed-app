@@ -38,6 +38,7 @@ import type {
   PhotoFilter,
   Post,
   PostMedia,
+  ProfileTab,
   ReelMotionTheme,
   SavedCollection,
   StoryHighlight,
@@ -114,7 +115,9 @@ interface InstagramContextValue {
   drawer: DrawerPanel;
   setDrawer: (d: DrawerPanel) => void;
   profileUserId: string;
-  openProfile: (userId: string) => void;
+  profileTab: ProfileTab;
+  setProfileTab: (tab: ProfileTab) => void;
+  openProfile: (userId: string, initialTab?: ProfileTab) => void;
   exploreTag: string | null;
   openExploreTag: (tag: string | null) => void;
   activeThreadId: string;
@@ -285,6 +288,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [route, setRouteState] = useState<NavRoute>('home');
   const [drawer, setDrawer] = useState<DrawerPanel>('none');
   const [profileUserId, setProfileUserId] = useState<string>('');
+  const [profileTab, setProfileTab] = useState<ProfileTab>('posts');
   const [exploreTag, setExploreTag] = useState<string | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string>('');
   const [modal, setModal] = useState<ActiveModal>({ type: 'none' });
@@ -1070,8 +1074,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [db.currentUserId]
   );
 
-  const openProfile = useCallback((userId: string) => {
+  const openProfile = useCallback((userId: string, initialTab: ProfileTab = 'posts') => {
     setProfileUserId(userId);
+    setProfileTab(initialTab);
     setRouteState('profile');
     setDrawer('none');
     setModal({ type: 'none' });
@@ -1600,6 +1605,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     drawer,
     setDrawer,
     profileUserId,
+    profileTab,
+    setProfileTab,
     openProfile,
     exploreTag,
     openExploreTag,

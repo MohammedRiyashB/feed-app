@@ -295,7 +295,7 @@ export const ReelsView: React.FC = () => {
               aria-label={isLiked ? `Unlike reel (${activeReel.likedByIds.length} likes)` : `Like reel (${activeReel.likedByIds.length} likes)`}
               onClick={() => toggleLikePost(activeReel.id)}
             >
-              <HeartIcon active={isLiked} size={26} color={isLiked ? '#ff3040' : '#ffffff'} />
+              <HeartIcon active={isLiked} size={26} color={isLiked ? 'var(--ig-like)' : '#ffffff'} />
               <span>{formatCompactNumber(activeReel.likedByIds.length)}</span>
             </button>
 
@@ -352,7 +352,7 @@ export const ReelsView: React.FC = () => {
             aria-label={isLiked ? `Unlike reel (${activeReel.likedByIds.length} likes)` : `Like reel (${activeReel.likedByIds.length} likes)`}
             onClick={() => toggleLikePost(activeReel.id)}
           >
-            <HeartIcon active={isLiked} size={25} color={isLiked ? '#ff3040' : 'currentColor'} />
+            <HeartIcon active={isLiked} size={25} color={isLiked ? 'var(--ig-like)' : 'currentColor'} />
             <span>{formatCompactNumber(activeReel.likedByIds.length)}</span>
           </button>
 

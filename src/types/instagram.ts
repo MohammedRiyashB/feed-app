@@ -2,6 +2,8 @@ export type NavRoute = 'home' | 'explore' | 'reels' | 'messages' | 'profile';
 
 export type DrawerPanel = 'none' | 'search' | 'notifications';
 
+export type ProfileTab = 'posts' | 'reels' | 'saved' | 'tagged';
+
 export type ThemeMode = 'light' | 'dark';
 
 export type PhotoFilter =

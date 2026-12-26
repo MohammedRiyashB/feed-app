@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import {
   AlertCircleIcon,
@@ -29,35 +29,35 @@ const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 const CURRENT_YEAR = 2026;
 const YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 
-const LOGIN_FOOTER_LINKS = [
-  'About',
-  'Blog',
-  'Jobs',
-  'Help',
-  'API',
-  'Privacy',
-  'Terms',
-  'Locations',
-  'Popular',
-  'Feed Lite',
-  'Creators',
-  'Contact Uploading & Non-Users',
-  'Verified',
-];
+const FOOTER_INFO_TOPICS: Record<string, { title: string; body: string }> = {
+  About: {
+    title: 'About Feed',
+    body: 'Feed is a live social media web app for sharing photos, stories, and reels and chatting with friends in real time.',
+  },
+  Help: {
+    title: 'Help',
+    body: 'Sign in with Google or email and password, or select "Forgot password?" to receive a password reset link by email.',
+  },
+  Privacy: {
+    title: 'Privacy',
+    body: 'Accounts are authenticated via Firebase Authentication, and user profiles, posts, stories, and messages are secured with Firestore rules. Private birthdates are never displayed on public profiles.',
+  },
+  Terms: {
+    title: 'Terms',
+    body: 'Only upload photos, videos, and messages you own or have permission to share. Respect other members and keep conversations safe.',
+  },
+  Storage: {
+    title: 'Media Storage',
+    body: 'Photos are automatically optimized so they save quickly on the free tier. Video Reels require connecting your server-side UploadThing endpoint (VITE_UPLOADTHING_ENDPOINT).',
+  },
+  Verified: {
+    title: 'Verified Accounts',
+    body: 'Verified badges help identify authentic creators and community profiles across Feed.',
+  },
+};
 
-const COMPACT_FOOTER_LINKS = [
-  'About',
-  'Blog',
-  'Jobs',
-  'Help',
-  'API',
-  'Privacy',
-  'Terms',
-  'Locations',
-  'Feed Lite',
-  'Contact Uploading & Non-Users',
-  'Verified',
-];
+const LOGIN_FOOTER_LINKS = Object.keys(FOOTER_INFO_TOPICS);
+const COMPACT_FOOTER_LINKS = ['About', 'Help', 'Privacy', 'Terms', 'Storage'];
 
 const GoogleColorIcon: React.FC = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -107,7 +107,6 @@ export const AuthGateView: React.FC = () => {
     signInWithGoogle,
     sendPasswordReset,
     toggleTheme,
-    showToast,
   } = useInstagram();
 
   const [loginId, setLoginId] = useState('');
@@ -121,6 +120,7 @@ export const AuthGateView: React.FC = () => {
   const [birthDay, setBirthDay] = useState('');
   const [birthYear, setBirthYear] = useState('');
   const [showBirthdayDialog, setShowBirthdayDialog] = useState(false);
+  const [activeInfoTopic, setActiveInfoTopic] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
@@ -136,7 +136,18 @@ export const AuthGateView: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [language, setLanguage] = useState('English');
+
+  useEffect(() => {
+    if (!showBirthdayDialog && !activeInfoTopic) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowBirthdayDialog(false);
+        setActiveInfoTopic(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showBirthdayDialog, activeInfoTopic]);
 
   const canSubmitLogin = useMemo(
     () => loginId.trim().length > 0 && loginPassword.length > 0 && !submitting,
@@ -149,6 +160,7 @@ export const AuthGateView: React.FC = () => {
     setResetFieldError(null);
     setResetSent(false);
     setShowBirthdayDialog(false);
+    setActiveInfoTopic(null);
     setAuthScreenMode(nextMode);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -206,15 +218,21 @@ export const AuthGateView: React.FC = () => {
 
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resetEmail.trim()) {
+    const trimmed = resetEmail.trim();
+    if (!trimmed) {
       setResetFieldError('You’ll need to enter your email address to continue.');
+      setErrorMsg(null);
+      return;
+    }
+    if (!trimmed.includes('@') || !trimmed.includes('.')) {
+      setResetFieldError('Please enter a valid email address.');
       setErrorMsg(null);
       return;
     }
     setResetFieldError(null);
     setErrorMsg(null);
     setSubmitting(true);
-    const res = await sendPasswordReset(resetEmail);
+    const res = await sendPasswordReset(trimmed);
     setSubmitting(false);
     if (res.ok) {
       setResetSent(true);
@@ -233,6 +251,48 @@ export const AuthGateView: React.FC = () => {
     }
   };
 
+  const activeInfo = activeInfoTopic ? FOOTER_INFO_TOPICS[activeInfoTopic] : null;
+
+  const renderInfoDialog = () =>
+    activeInfo ? (
+      <div
+        className="ig-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="footer-info-title"
+        onClick={() => setActiveInfoTopic(null)}
+      >
+        <div className="ig-modal-card ig-auth-info-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="ig-modal-header">
+            <span />
+            <h2 id="footer-info-title" style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
+              {activeInfo.title}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActiveInfoTopic(null)}
+              aria-label="Close"
+              style={{ fontSize: 20, color: 'var(--ig-text-secondary)' }}
+            >
+              ×
+            </button>
+          </div>
+          <div style={{ padding: '18px 20px', fontSize: 14, lineHeight: 1.5, color: 'var(--ig-text-secondary)' }}>
+            {activeInfo.body}
+          </div>
+          <div style={{ padding: '0 20px 18px' }}>
+            <button
+              type="button"
+              className="ig-auth-pill ig-auth-pill--primary"
+              onClick={() => setActiveInfoTopic(null)}
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   const renderFooter = (links: string[]) => (
     <footer className="ig-auth-footer">
       <div className="ig-auth-footer__links">
@@ -241,7 +301,7 @@ export const AuthGateView: React.FC = () => {
             key={label}
             type="button"
             className="ig-auth-footer__link"
-            onClick={() => showToast(`${label} — Feed`)}
+            onClick={() => setActiveInfoTopic(label)}
           >
             {label}
           </button>
@@ -249,23 +309,7 @@ export const AuthGateView: React.FC = () => {
       </div>
 
       <div className="ig-auth-footer__meta">
-        <label className="ig-auth-lang-wrap" aria-label="Switch Display Language">
-          <select
-            className="ig-auth-lang-select"
-            value={language}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              showToast(`Display language: ${e.target.value}`);
-            }}
-          >
-            <option value="English">English</option>
-            <option value="English (UK)">English (UK)</option>
-            <option value="Español">Español</option>
-            <option value="Français">Français</option>
-            <option value="हिन्दी">हिन्दी</option>
-            <option value="日本語">日本語</option>
-          </select>
-        </label>
+        <span>English</span>
 
         <button
           type="button"
@@ -279,6 +323,7 @@ export const AuthGateView: React.FC = () => {
 
         <span>© 2026 Feed</span>
       </div>
+      {renderInfoDialog()}
     </footer>
   );
 

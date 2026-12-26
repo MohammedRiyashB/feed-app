@@ -15,13 +15,13 @@ import {
   VerifiedBadge,
 } from './Icons';
 
-type ProfileTab = 'posts' | 'reels' | 'saved' | 'tagged';
-
 export const ProfileView: React.FC = () => {
   const {
     db,
     currentUser,
     profileUserId,
+    profileTab,
+    setProfileTab,
     getUser,
     isFollowing,
     toggleFollow,
@@ -32,12 +32,13 @@ export const ProfileView: React.FC = () => {
     toggleTheme,
   } = useInstagram();
 
-  const [tab, setTab] = useState<ProfileTab>('posts');
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [newCollectionName, setNewCollectionName] = useState('');
 
   const user = getUser(profileUserId) ?? currentUser;
   const isMe = user.id === currentUser.id;
+  const tab = profileTab === 'saved' && !isMe ? 'posts' : profileTab;
+  const setTab = setProfileTab;
   const following = isFollowing(user.id);
 
   const userPosts = useMemo(

@@ -406,7 +406,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
                 onClick={() => toggleLikeStory(activeStory.id)}
                 style={{ color: '#fff', padding: 6 }}
               >
-                <HeartIcon active={isLiked} size={24} color={isLiked ? '#ff3040' : '#ffffff'} />
+                <HeartIcon active={isLiked} size={24} color={isLiked ? 'var(--ig-like)' : '#ffffff'} />
               </button>
             </div>
           </div>

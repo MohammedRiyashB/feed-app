@@ -72,7 +72,7 @@ export const HeartIcon: React.FC<{ active?: boolean; size?: number; color?: stri
   color,
 }) =>
   active ? (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={color ?? '#ff3040'}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color ?? 'var(--ig-like)'}>
       <path d="M16.792 3.904A4.989 4.989 0 0 1 21.5 9.122c0 3.072-2.652 4.959-5.197 7.222-2.512 2.243-3.865 3.469-4.303 3.752-.477-.309-2.143-1.823-4.303-3.752C5.141 14.072 2.5 12.167 2.5 9.122a4.989 4.989 0 0 1 4.708-5.218 4.21 4.21 0 0 1 3.675 1.941c.84 1.175.98 1.763 1.12 1.763s.278-.588 1.11-1.766a4.17 4.17 0 0 1 3.679-1.938Z" />
     </svg>
   ) : (
@@ -110,7 +110,7 @@ export const VerifiedBadge: React.FC<{ size?: number }> = ({ size = 14 }) => (
   <svg aria-label="Verified" width={size} height={size} viewBox="0 0 40 40" fill="none" style={{ flexShrink: 0 }}>
     <path
       d="M19.998 3.094 24.6 0l2.927 4.547 5.413-1.084.748 5.468 5.468.748-1.084 5.413L40 19.998l-3.094 4.602 1.084 5.413-5.468.748-.748 5.468-5.413-1.084L19.998 40l-4.602-3.094-5.413 1.084-.748-5.468-5.468-.748 1.084-5.413L0 19.998l3.094-4.602-1.084-5.413 5.468-.748.748-5.468 5.413 1.084L19.998 3.094Z"
-      fill="#0095F6"
+      fill="var(--ig-auth-blue)"
     />
     <path d="M17.2 26.8 11 20.6l2.4-2.4 3.8 3.8 9.2-9.2 2.4 2.4-11.6 11.6Z" fill="#fff" />
   </svg>
