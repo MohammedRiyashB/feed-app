@@ -2439,6 +2439,60 @@ body,
   box-shadow: none;
 }
 
+/* Official Feed Icon Mark (black squircle in light, crisp inverted white in OLED dark) */
+.ig-feed-mark {
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 22%;
+}
+
+[data-theme='dark'] .ig-feed-mark {
+  filter: invert(1);
+}
+
+.hy-rail .hy-brand-glyph {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hy-mob-brand {
+  gap: 7px;
+}
+
+.ig-auth-logo-tile,
+.ig-auth-logo-tile--sm {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  padding: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+.ig-auth-bottom-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.ig-auth-signup-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ig-story-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ig-story-brand-mark .ig-feed-mark {
+  filter: invert(1);
+}
+
 /* Fix Notes Bubble clipping & harmonize DM outgoing bubble with X electric blue */
 .ig-dm-notes-strip {
   gap: 16px;

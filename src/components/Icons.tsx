@@ -10,13 +10,14 @@ export const InstagramWordmark: React.FC<{ height?: number }> = ({ height = 32 }
 );
 
 export const InstagramGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg aria-label="Feed" width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <rect x="2.2" y="2.2" width="19.6" height="19.6" rx="5.5" stroke="currentColor" strokeWidth="2" />
-    <path
-      d="M8.8 17V7.2h6.8v2.1h-4.4v2h3.9v2h-3.9V17H8.8Z"
-      fill="currentColor"
-    />
-  </svg>
+  <img
+    className="ig-feed-mark"
+    src="/images/feed-icon.png"
+    alt="Feed"
+    width={size}
+    height={size}
+    style={{ width: size, height: size }}
+  />
 );
 
 export const HomeIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) =>

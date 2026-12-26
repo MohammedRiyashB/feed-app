@@ -636,7 +636,8 @@ export const AuthGateView: React.FC = () => {
               </svg>
             </button>
             <div className="ig-auth-signup-brand">
-              <InstagramWordmark height={24} />
+              <InstagramGlyph size={24} />
+              <InstagramWordmark height={22} />
             </div>
             <span style={{ width: 40 }} aria-hidden="true" />
           </div>
@@ -870,7 +871,8 @@ export const AuthGateView: React.FC = () => {
             </div>
 
             <div className="ig-auth-bottom-mark">
-              <InstagramWordmark height={20} />
+              <InstagramGlyph size={20} />
+              <InstagramWordmark height={19} />
             </div>
           </div>
         </main>

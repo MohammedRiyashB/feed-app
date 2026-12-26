@@ -257,7 +257,8 @@ export const NavigationShell: React.FC = () => {
           aria-label="Feed Home"
           onClick={() => setRoute('home')}
         >
-          <InstagramWordmark height={22} />
+          <InstagramGlyph size={24} />
+          <InstagramWordmark height={21} />
         </button>
 
         <button

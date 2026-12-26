@@ -5,6 +5,7 @@ import {
   ChevronIcon,
   CloseIcon,
   HeartIcon,
+  InstagramGlyph,
   InstagramWordmark,
   MessagesIcon,
   PauseIcon,
@@ -179,7 +180,8 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     >
       {/* Top-left Feed watermark */}
       <div className="ig-story-brand-mark" onClick={(e) => e.stopPropagation()}>
-        <InstagramWordmark height={24} />
+        <InstagramGlyph size={22} />
+        <InstagramWordmark height={22} />
       </div>
 
       <button
