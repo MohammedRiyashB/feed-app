@@ -137,6 +137,17 @@ export const FeedBrandLockup: React.FC<{
   );
 };
 
+/** Read the true page scroll offset reliably across desktop, Android Chrome, and iOS Safari. */
+export function getPageScrollTop(): number {
+  if (typeof window === 'undefined') return 0;
+  return Math.max(
+    window.scrollY || 0,
+    window.pageYOffset || 0,
+    document.documentElement?.scrollTop || 0,
+    document.body?.scrollTop || 0
+  );
+}
+
 /**
  * Tracks scroll direction (collapsing "Feed" lettering when scrolling down,
  * revealing it smoothly when scrolling up) and synchronized internal refresh state.
@@ -148,32 +159,71 @@ export function useFeedMotionState() {
   const [isRefreshed, setIsRefreshed] = useState(false);
   const [showRefreshedPill, setShowRefreshedPill] = useState(false);
 
-  // Scroll direction detector
+  // Cumulative direction-anchor scroll detector (handles slow 1px/frame drags & fast flings)
   useEffect(() => {
-    let lastY = window.scrollY;
+    let prevY = getPageScrollTop();
+    let anchorY = prevY;
+    let direction: 'up' | 'down' | null = null;
     let ticking = false;
 
-    const handleScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        const y = window.scrollY;
-        const delta = y - lastY;
-        setIsScrolled(y > 12);
-        if (y < 48) {
-          setScrollCollapsed(false);
-        } else if (delta > 5 && y > 72) {
+    const evaluate = () => {
+      const y = getPageScrollTop();
+      setIsScrolled(y > 12);
+
+      if (y <= 24) {
+        setScrollCollapsed(false);
+        direction = null;
+        anchorY = y;
+        prevY = y;
+        ticking = false;
+        return;
+      }
+
+      if (y > prevY) {
+        if (direction !== 'down') {
+          direction = 'down';
+          anchorY = prevY;
+        }
+        if (y - anchorY >= 10 && y > 48) {
           setScrollCollapsed(true);
-        } else if (delta < -5) {
+        }
+      } else if (y < prevY) {
+        if (direction !== 'up') {
+          direction = 'up';
+          anchorY = prevY;
+        }
+        if (anchorY - y >= 8) {
           setScrollCollapsed(false);
         }
-        lastY = y;
-        ticking = false;
-      });
+      }
+
+      prevY = y;
+      ticking = false;
     };
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    const onScroll = (e: Event) => {
+      // Ignore inner scrollable boxes (modals, chat message pane, horizontal trays)
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        target !== document.documentElement &&
+        target !== document.body &&
+        !target.classList.contains('ig-shell')
+      ) {
+        return;
+      }
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(evaluate);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    evaluate();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('scroll', onScroll, true);
+    };
   }, []);
 
   // Initial graceful app-open shimmer & settle

@@ -6,6 +6,7 @@
 /* Disable Chrome/browser native full-page pull-to-refresh; use internal Feed refresh instead */
 html,
 body {
+  overflow-x: clip;
   overscroll-behavior-y: none;
 }
 

@@ -3,6 +3,7 @@ import {
   FEED_REFRESH_DONE_EVENT,
   FEED_REFRESH_EVENT,
   FeedAnimatedMark,
+  getPageScrollTop,
   triggerFeedRefresh,
 } from './FeedBrandMotion';
 import { useInstagram } from '../context/InstagramContext';
@@ -99,7 +100,7 @@ export const HomeFeed: React.FC = () => {
     };
 
     const onStart = (e: TouchEvent) => {
-      if (window.scrollY <= 1 && e.touches.length === 1 && !feedRefreshingRef.current && !isBlockedTarget(e.target)) {
+      if (getPageScrollTop() <= 1 && e.touches.length === 1 && !feedRefreshingRef.current && !isBlockedTarget(e.target)) {
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
         dragging = false;
@@ -113,9 +114,15 @@ export const HomeFeed: React.FC = () => {
       if (startY === null || startX === null || feedRefreshingRef.current) return;
       const dy = e.touches[0].clientY - startY;
       const dx = Math.abs(e.touches[0].clientX - startX);
-      if (dy > 6 && dy > dx && window.scrollY <= 1) {
-        e.preventDefault(); // Prevents Chrome native pull-to-refresh reload
-        const damped = Math.min(82, Math.pow(dy - 6, 0.82) * 1.45);
+      // Immediately release gesture for normal downward/horizontal scrolling
+      if (!dragging && (dy < -4 || (dx > 8 && dx >= dy) || getPageScrollTop() > 1)) {
+        startX = null;
+        startY = null;
+        return;
+      }
+      if (dy > 12 && dy > dx * 1.35 && getPageScrollTop() <= 1) {
+        if (e.cancelable) e.preventDefault(); // Prevents Chrome native pull-to-refresh reload
+        const damped = Math.min(82, Math.pow(dy - 12, 0.82) * 1.45);
         dragging = true;
         pullDistRef.current = damped;
         setIsDraggingPtr(true);
@@ -125,6 +132,8 @@ export const HomeFeed: React.FC = () => {
         pullDistRef.current = 0;
         setIsDraggingPtr(false);
         setPullDist(0);
+        startX = null;
+        startY = null;
       }
     };
 

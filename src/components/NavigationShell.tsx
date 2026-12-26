@@ -3,6 +3,7 @@ import { useInstagram } from '../context/InstagramContext';
 import {
   FeedAnimatedMark,
   FeedBrandLockup,
+  getPageScrollTop,
   triggerFeedRefresh,
   useFeedMotionState,
 } from './FeedBrandMotion';
@@ -76,13 +77,15 @@ export const NavigationShell: React.FC = () => {
   // Block Chrome native pull-to-refresh on secondary scrollable routes and trigger internal refresh
   useEffect(() => {
     if (route === 'home' || route === 'messages') return;
+    let startX: number | null = null;
     let startY: number | null = null;
+    let pulling = false;
     let pulled = false;
 
     const isInsideScrollable = (el: EventTarget | null): boolean => {
       let node = el instanceof HTMLElement ? el : null;
       while (node && node !== document.body) {
-        if (node.closest('.ig-modal-backdrop, .ig-studio-backdrop')) return true;
+        if (node.closest('.ig-modal-backdrop, .ig-studio-backdrop, input, textarea')) return true;
         if (node.scrollHeight > node.clientHeight + 2 && node.scrollTop > 0) return true;
         node = node.parentElement;
       }
@@ -90,26 +93,38 @@ export const NavigationShell: React.FC = () => {
     };
 
     const onStart = (e: TouchEvent) => {
-      if (window.scrollY <= 1 && e.touches.length === 1 && !isInsideScrollable(e.target)) {
+      if (getPageScrollTop() <= 1 && e.touches.length === 1 && !isInsideScrollable(e.target)) {
+        startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
+        pulling = false;
         pulled = false;
       } else {
+        startX = null;
         startY = null;
       }
     };
 
     const onMove = (e: TouchEvent) => {
-      if (startY === null) return;
+      if (startY === null || startX === null) return;
       const dy = e.touches[0].clientY - startY;
-      if (dy > 6 && window.scrollY <= 1) {
-        e.preventDefault();
+      const dx = Math.abs(e.touches[0].clientX - startX);
+      if (!pulling && (dy < -4 || (dx > 8 && dx >= dy) || getPageScrollTop() > 1)) {
+        startX = null;
+        startY = null;
+        return;
+      }
+      if (dy > 14 && dy > dx * 1.35 && getPageScrollTop() <= 1) {
+        if (e.cancelable) e.preventDefault();
+        pulling = true;
         if (dy > 76) pulled = true;
       }
     };
 
     const onEnd = () => {
       if (pulled) triggerFeedRefresh();
+      startX = null;
       startY = null;
+      pulling = false;
       pulled = false;
     };
 
