@@ -1,13 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import {
+  FeedAnimatedMark,
+  FeedBrandLockup,
+  triggerFeedRefresh,
+  useFeedMotionState,
+} from './FeedBrandMotion';
+import {
   BookmarkIcon,
   CreateIcon,
   ExploreIcon,
   HeartIcon,
   HomeIcon,
-  InstagramGlyph,
-  InstagramWordmark,
   MenuBarsIcon,
   MessagesIcon,
   PlusIcon,
@@ -29,6 +33,8 @@ export const NavigationShell: React.FC = () => {
 
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill, sparkleKey } =
+    useFeedMotionState();
 
   const unreadMessages = db.threads
     .filter((t) => t.participantIds.includes(currentUser.id))
@@ -68,6 +74,16 @@ export const NavigationShell: React.FC = () => {
 
   const isCompact = route === 'messages';
 
+  const handleBrandOrHome = () => {
+    if (route === 'home') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      triggerFeedRefresh();
+    } else {
+      setRoute('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleOpenSaved = () => {
     setMoreOpen(false);
     openProfile(currentUser.id, 'saved');
@@ -75,7 +91,22 @@ export const NavigationShell: React.FC = () => {
 
   return (
     <>
-      {/* Adaptive Desktop Navigation Rail (X labeled wide + Threads 72px compact rail) */}
+      {/* Top Sweeping Progress Hairline during Reload / Refresh */}
+      {isRefreshing && (
+        <div className="fm-progress-track" aria-hidden="true">
+          <div className="fm-progress-bar" />
+        </div>
+      )}
+
+      {/* Refreshed Confirmation Pill */}
+      {showRefreshedPill && (
+        <div className="fm-refreshed-pill" role="status" aria-live="polite">
+          <FeedAnimatedMark size={15} isRefreshed />
+          <span>Feed updated</span>
+        </div>
+      )}
+
+      {/* Adaptive Desktop Navigation Rail */}
       <aside
         aria-label="Primary navigation"
         className={`ig-sidebar hy-rail ${isCompact ? 'ig-sidebar--compact is-compact' : ''}`}
@@ -84,15 +115,19 @@ export const NavigationShell: React.FC = () => {
           id="nav-brand-logo"
           type="button"
           className="hy-rail-brand"
-          onClick={() => setRoute('home')}
-          aria-label="Feed Home"
+          onClick={handleBrandOrHome}
+          aria-label="Feed Home — tap to refresh"
+          title="Tap to refresh Feed"
         >
-          <span className="hy-brand-glyph">
-            <InstagramGlyph size={28} />
-          </span>
-          <span className="hy-brand-wordmark">
-            <InstagramWordmark height={24} />
-          </span>
+          <FeedBrandLockup
+            sparkleKey={sparkleKey}
+            iconSize={28}
+            wordHeight={22}
+            collapsed={isCompact || scrollCollapsed}
+            isRefreshing={isRefreshing}
+            isRefreshed={isRefreshed}
+            showSparkles={isRefreshed}
+          />
         </button>
 
         <nav className="hy-rail-nav">
@@ -100,7 +135,7 @@ export const NavigationShell: React.FC = () => {
             id="nav-home"
             type="button"
             className={`hy-rail-link ${route === 'home' ? 'is-active' : ''}`}
-            onClick={() => setRoute('home')}
+            onClick={handleBrandOrHome}
             title="Home"
           >
             <HomeIcon active={route === 'home'} size={24} />
@@ -240,8 +275,8 @@ export const NavigationShell: React.FC = () => {
         </div>
       </aside>
 
-      {/* Mobile Frosted Top Header: Avatar | Feed Mark | Messages */}
-      <header className="ig-mobile-header hy-mob-header">
+      {/* Mobile Frosted Top Header: Avatar | Kinetic Feed Logo | Messages */}
+      <header className={`ig-mobile-header hy-mob-header ${isScrolled ? 'is-scrolled' : ''}`}>
         <button
           type="button"
           className="hy-mob-avatar"
@@ -252,13 +287,21 @@ export const NavigationShell: React.FC = () => {
         </button>
 
         <button
+          id="mobile-brand-logo"
           type="button"
           className="hy-mob-brand"
-          aria-label="Feed Home"
-          onClick={() => setRoute('home')}
+          aria-label="Feed — tap to scroll to top and refresh"
+          onClick={handleBrandOrHome}
         >
-          <InstagramGlyph size={24} />
-          <InstagramWordmark height={21} />
+          <FeedBrandLockup
+            sparkleKey={sparkleKey}
+            iconSize={24}
+            wordHeight={20}
+            collapsed={scrollCollapsed}
+            isRefreshing={isRefreshing}
+            isRefreshed={isRefreshed}
+            showSparkles={isRefreshed}
+          />
         </button>
 
         <button
@@ -277,13 +320,13 @@ export const NavigationShell: React.FC = () => {
         </button>
       </header>
 
-      {/* Mobile Translucent Threads Dock: Home | Explore | + | Activity | Profile */}
+      {/* Mobile Translucent Threads Dock */}
       <nav className="ig-mobile-bottom hy-mob-dock" aria-label="Mobile navigation">
         <button
           type="button"
           className={`hy-dock-btn ${route === 'home' ? 'is-active' : ''}`}
           aria-label="Home"
-          onClick={() => setRoute('home')}
+          onClick={handleBrandOrHome}
         >
           <HomeIcon active={route === 'home'} size={24} />
         </button>

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/global.css';
 import './styles/hybrid.css';
+import './styles/feed-motion.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

@@ -2,8 +2,8 @@ import React from 'react';
 import { ActivityView } from './components/ActivityView';
 import { AuthGateView } from './components/AuthGateView';
 import { ExploreView } from './components/ExploreView';
+import { FeedAnimatedMark } from './components/FeedBrandMotion';
 import { HomeFeed } from './components/HomeFeed';
-import { InstagramGlyph } from './components/Icons';
 import { MessagesView } from './components/MessagesView';
 import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
@@ -61,7 +61,7 @@ const AppWorkspace: React.FC = () => {
   if (!authReady) {
     return (
       <div className="ig-auth-loading" aria-label="Loading Feed">
-        <InstagramGlyph size={48} />
+        <FeedAnimatedMark size={56} isRefreshing />
       </div>
     );
   }

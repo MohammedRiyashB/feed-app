@@ -1,4 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FEED_REFRESH_DONE_EVENT,
+  FEED_REFRESH_EVENT,
+  FeedAnimatedMark,
+  triggerFeedRefresh,
+} from './FeedBrandMotion';
 import { useInstagram } from '../context/InstagramContext';
 import { uploadMediaFile } from '../services/mediaStorage';
 import {
@@ -41,6 +47,69 @@ export const HomeFeed: React.FC = () => {
   const [uploadingImg, setUploadingImg] = useState(false);
   const [railSearch, setRailSearch] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // Pull-to-refresh & synchronized Feed reload settle
+  const [pullDist, setPullDist] = useState(0);
+  const [isDraggingPtr, setIsDraggingPtr] = useState(false);
+  const [feedRefreshing, setFeedRefreshing] = useState(false);
+  const [feedRefreshedKey, setFeedRefreshedKey] = useState(0);
+  const [feedJustRefreshed, setFeedJustRefreshed] = useState(false);
+  const touchStartYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    const onStart = () => {
+      setFeedRefreshing(true);
+      setFeedJustRefreshed(false);
+    };
+    const onDone = () => {
+      setFeedRefreshing(false);
+      setPullDist(0);
+      setFeedJustRefreshed(true);
+      setFeedRefreshedKey((k) => k + 1);
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => setFeedJustRefreshed(false), 550);
+    };
+    window.addEventListener(FEED_REFRESH_EVENT, onStart);
+    window.addEventListener(FEED_REFRESH_DONE_EVENT, onDone);
+    return () => {
+      window.removeEventListener(FEED_REFRESH_EVENT, onStart);
+      window.removeEventListener(FEED_REFRESH_DONE_EVENT, onDone);
+      clearTimeout(settleTimer);
+    };
+  }, []);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (window.scrollY <= 2 && e.touches.length === 1) {
+      touchStartYRef.current = e.touches[0].clientY;
+    } else {
+      touchStartYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null || feedRefreshing) return;
+    const delta = e.touches[0].clientY - touchStartYRef.current;
+    if (delta > 6 && window.scrollY <= 2) {
+      const damped = Math.min(82, Math.pow(delta - 6, 0.82) * 1.45);
+      setIsDraggingPtr(true);
+      setPullDist(damped);
+    } else if (delta <= 0) {
+      setPullDist(0);
+      setIsDraggingPtr(false);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    touchStartYRef.current = null;
+    setIsDraggingPtr(false);
+    if (pullDist >= 52 && !feedRefreshing) {
+      setPullDist(58);
+      triggerFeedRefresh();
+    } else if (!feedRefreshing) {
+      setPullDist(0);
+    }
+  };
 
   const feedItems = useMemo(() => {
     const items: { key: string; post: (typeof db.posts)[number]; repostedByName?: string; sortMs: number }[] = [];
@@ -169,7 +238,13 @@ export const HomeFeed: React.FC = () => {
 
   return (
     <div className="hy-home-grid hy-view-enter">
-      <div className="hy-feed-column">
+      <div
+        className="hy-feed-column"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+      >
         <h1 className="sr-only">Feed Home</h1>
 
         {/* Sticky Frosted X + Threads Tabs with sliding underline */}
@@ -200,6 +275,31 @@ export const HomeFeed: React.FC = () => {
             <span>Following</span>
           </button>
           <span className="hy-tab-indicator" aria-hidden="true" />
+        </div>
+
+        {/* Pull-to-refresh Elastic Official Feed Icon Indicator */}
+        <div
+          className={`fm-ptr ${isDraggingPtr ? 'is-dragging' : ''}`}
+          style={{
+            height: feedRefreshing ? 56 : pullDist,
+            opacity: feedRefreshing ? 1 : Math.min(1, pullDist / 28),
+          }}
+          aria-hidden={!feedRefreshing && pullDist < 10}
+        >
+          <div className="fm-ptr__inner">
+            <FeedAnimatedMark
+              size={22}
+              isRefreshing={feedRefreshing}
+              pullProgress={feedRefreshing ? undefined : pullDist / 52}
+            />
+            <span>
+              {feedRefreshing
+                ? 'Refreshing Feed…'
+                : pullDist >= 52
+                ? 'Release to refresh'
+                : 'Pull to refresh'}
+            </span>
+          </div>
         </div>
 
         {/* Compact Instagram 24h Stories Ring Strip */}
@@ -415,7 +515,7 @@ export const HomeFeed: React.FC = () => {
         </form>
 
         {/* Hybrid Timeline Stream */}
-        <div className="hy-stream" key={tab}>
+        <div className={`hy-stream ${feedJustRefreshed ? 'is-refreshed' : ''}`} key={`${tab}-${feedRefreshedKey}`}>
           {feedItems.length === 0 ? (
             <div className="hy-empty">
               <p className="hy-empty-title">
