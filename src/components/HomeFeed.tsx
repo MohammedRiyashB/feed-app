@@ -29,7 +29,8 @@ export const HomeFeed: React.FC = () => {
 
   const [tab, setTab] = useState<FeedTab>('for_you');
 
-  // Inline X / Threads "What's new?" Quick Composer
+  // Expandable Threads / X inline "What's new?" composer
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [composerText, setComposerText] = useState('');
   const [composerTopic, setComposerTopic] = useState('');
   const [showTopicInput, setShowTopicInput] = useState(false);
@@ -41,7 +42,6 @@ export const HomeFeed: React.FC = () => {
   const [railSearch, setRailSearch] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Merge user posts + reposts into a clean chronological hybrid stream
   const feedItems = useMemo(() => {
     const items: { key: string; post: (typeof db.posts)[number]; repostedByName?: string; sortMs: number }[] = [];
     for (const p of db.posts) {
@@ -73,23 +73,22 @@ export const HomeFeed: React.FC = () => {
     return items.sort((a, b) => b.sortMs - a.sortMs);
   }, [db.posts, db.users, currentUser, tab]);
 
-  // Real trending topics & hashtags derived strictly from live Firestore posts
   const trendingTopics = useMemo(() => {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { label: string; count: number; userIds: Set<string> }>();
     for (const p of db.posts) {
-      if (p.topic) {
-        const key = p.topic.trim();
-        if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-      const tags = p.caption.match(/#[a-zA-Z0-9_]+/g) ?? [];
-      for (const t of tags) {
-        counts.set(t, (counts.get(t) ?? 0) + 1);
+      const keys = new Set<string>();
+      if (p.topic?.trim()) keys.add(p.topic.trim());
+      (p.caption.match(/#[a-zA-Z0-9_]+/g) ?? []).forEach((tag) => keys.add(tag));
+      for (const k of keys) {
+        const entry = counts.get(k) ?? { label: k, count: 0, userIds: new Set<string>() };
+        entry.count += 1;
+        entry.userIds.add(p.userId);
+        counts.set(k, entry);
       }
     }
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([label, count]) => ({ label, count }));
+    return Array.from(counts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
   }, [db.posts]);
 
   const whoToFollow = useMemo(
@@ -105,6 +104,7 @@ export const HomeFeed: React.FC = () => {
     const files = Array.from(e.target.files ?? []).slice(0, 4 - composerPhotos.length);
     e.target.value = '';
     if (files.length === 0) return;
+    setComposerExpanded(true);
     setUploadingImg(true);
     try {
       const purpose = files.length + composerPhotos.length > 1 ? 'carousel' : 'post';
@@ -124,8 +124,7 @@ export const HomeFeed: React.FC = () => {
       composerPhotos.length > 0 ||
       (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
 
-  const handleQuickPost = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitPost = async () => {
     if (!canPost) return;
     setPosting(true);
     try {
@@ -150,26 +149,42 @@ export const HomeFeed: React.FC = () => {
       setComposerPhotos([]);
       setShowPoll(false);
       setPollOptions(['', '']);
+      setComposerExpanded(false);
     } catch {
-      // toast shown by createPost
+      // toast handled by createPost
     } finally {
       setPosting(false);
     }
   };
 
+  const handleQuickPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitPost();
+  };
+
+  const showExpandedControls =
+    composerExpanded || composerText.length > 0 || composerPhotos.length > 0 || showPoll || showTopicInput;
+
+  const activeTabIdx = tab === 'for_you' ? 0 : 1;
+
   return (
-    <div className="hy-home-grid">
+    <div className="hy-home-grid hy-view-enter">
       <div className="hy-feed-column">
         <h1 className="sr-only">Feed Home</h1>
 
-        {/* Sticky X-style Tabs: For you | Following */}
-        <div className="hy-feed-tabs" role="tablist" aria-label="Home timeline">
+        {/* Sticky Frosted X + Threads Tabs with sliding underline */}
+        <div
+          className="hy-tabs"
+          role="tablist"
+          aria-label="Home timeline"
+          style={{ '--tab-count': 2, '--tab-index': activeTabIdx } as React.CSSProperties}
+        >
           <button
             id="feed-tab-for-you"
             type="button"
             role="tab"
             aria-selected={tab === 'for_you'}
-            className={`hy-feed-tab ${tab === 'for_you' ? 'is-active' : ''}`}
+            className={`hy-tab ${tab === 'for_you' ? 'is-active' : ''}`}
             onClick={() => setTab('for_you')}
           >
             <span>For you</span>
@@ -179,70 +194,110 @@ export const HomeFeed: React.FC = () => {
             type="button"
             role="tab"
             aria-selected={tab === 'following'}
-            className={`hy-feed-tab ${tab === 'following' ? 'is-active' : ''}`}
+            className={`hy-tab ${tab === 'following' ? 'is-active' : ''}`}
             onClick={() => setTab('following')}
           >
             <span>Following</span>
           </button>
+          <span className="hy-tab-indicator" aria-hidden="true" />
         </div>
 
-        {/* Instagram 24h Stories Ring Tray */}
-        <StoriesTray />
+        {/* Compact Instagram 24h Stories Ring Strip */}
+        <div className="hy-stories-strip">
+          <StoriesTray />
+        </div>
 
-        {/* Inline Threads/X "What's new?" Quick Composer */}
-        <form className="hy-inline-composer" onSubmit={(e) => void handleQuickPost(e)}>
+        {/* Threads / X Inline "What's new?" Quick Composer */}
+        <form
+          className={`hy-composer ${showExpandedControls ? 'is-expanded' : ''}`}
+          onSubmit={(e) => void handleQuickPost(e)}
+        >
           <button
             type="button"
             className="hy-composer-avatar"
+            aria-label="Open your profile"
             onClick={() => openProfile(currentUser.id)}
           >
             <img src={currentUser.avatar} alt={currentUser.username} />
           </button>
 
-          <div className="hy-composer-main">
-            <div className="hy-composer-head">
-              <strong>{currentUser.username}</strong>
-              {showTopicInput ? (
-                <input
-                  type="text"
-                  maxLength={32}
-                  className="hy-topic-input"
-                  placeholder="Add topic (e.g. Tech)"
-                  value={composerTopic}
-                  onChange={(e) => setComposerTopic(e.target.value)}
-                />
-              ) : (
+          <div className="hy-composer-body">
+            {showExpandedControls && (
+              <div className="hy-composer-head hy-reveal">
+                <strong>{currentUser.username}</strong>
+                {showTopicInput ? (
+                  <div className="hy-topic-chip">
+                    <span className="hy-muted">›</span>
+                    <input
+                      type="text"
+                      maxLength={32}
+                      placeholder="Topic (e.g. Tech)"
+                      value={composerTopic}
+                      onChange={(e) => setComposerTopic(e.target.value)}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      aria-label="Clear topic"
+                      onClick={() => {
+                        setComposerTopic('');
+                        setShowTopicInput(false);
+                      }}
+                    >
+                      <CloseIcon size={11} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="hy-topic-add"
+                    onClick={() => setShowTopicInput(true)}
+                  >
+                    › Add topic
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="hy-composer-input-row">
+              <textarea
+                id="inline-composer-input"
+                rows={showExpandedControls ? Math.min(6, Math.max(2, composerText.split('\n').length)) : 1}
+                maxLength={2200}
+                className="hy-composer-textarea"
+                placeholder="What's new?"
+                value={composerText}
+                onFocus={() => setComposerExpanded(true)}
+                onChange={(e) => setComposerText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canPost) {
+                    e.preventDefault();
+                    void submitPost();
+                  }
+                }}
+              />
+              {!showExpandedControls && (
                 <button
                   type="button"
-                  className="hy-topic-add-btn"
-                  onClick={() => setShowTopicInput(true)}
+                  className="hy-post-pill is-ghost"
+                  onClick={() => setComposerExpanded(true)}
                 >
-                  › Add topic
+                  Post
                 </button>
               )}
             </div>
 
-            <textarea
-              id="inline-composer-input"
-              rows={composerText.length > 90 ? 3 : 1}
-              maxLength={2200}
-              className="hy-composer-textarea"
-              placeholder="What's new?"
-              value={composerText}
-              onChange={(e) => setComposerText(e.target.value)}
-            />
-
             {composerPhotos.length > 0 && (
-              <div className="hy-composer-media-row">
+              <div className="hy-composer-media hy-reveal">
                 {composerPhotos.map((src, i) => (
-                  <div key={`${i}-${src.slice(-10)}`} className="hy-composer-media-chip">
+                  <div key={`${i}-${src.slice(-10)}`} className="hy-composer-media-item">
                     <img src={src} alt={`Attachment ${i + 1}`} />
                     <button
                       type="button"
                       aria-label="Remove attachment"
                       onClick={() => setComposerPhotos((prev) => prev.filter((_, idx) => idx !== i))}
                     >
-                      <CloseIcon size={11} />
+                      <CloseIcon size={12} />
                     </button>
                   </div>
                 ))}
@@ -250,7 +305,7 @@ export const HomeFeed: React.FC = () => {
             )}
 
             {showPoll && (
-              <div className="hy-composer-poll">
+              <div className="hy-composer-poll hy-reveal">
                 {pollOptions.map((opt, idx) => (
                   <div key={idx} className="hy-composer-poll-row">
                     <input
@@ -269,7 +324,7 @@ export const HomeFeed: React.FC = () => {
                         type="button"
                         aria-label="Remove option"
                         onClick={() =>
-                          setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                          setPollOptions((prev) => prev.filter((_, i) => idx !== i))
                         }
                       >
                         <CloseIcon size={14} />
@@ -278,19 +333,20 @@ export const HomeFeed: React.FC = () => {
                   </div>
                 ))}
                 <div className="hy-composer-poll-foot">
-                  {pollOptions.length < 4 && (
+                  {pollOptions.length < 4 ? (
                     <button
                       type="button"
-                      className="ig-link-blue"
-                      style={{ fontSize: 12 }}
+                      className="hy-link-btn"
                       onClick={() => setPollOptions((prev) => [...prev, ''])}
                     >
                       + Add option
                     </button>
+                  ) : (
+                    <span />
                   )}
                   <button
                     type="button"
-                    style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}
+                    className="hy-muted-btn"
                     onClick={() => {
                       setShowPoll(false);
                       setPollOptions(['', '']);
@@ -311,86 +367,97 @@ export const HomeFeed: React.FC = () => {
               style={{ display: 'none' }}
             />
 
-            <div className="hy-composer-toolbar">
-              <div className="hy-composer-icons">
+            {showExpandedControls && (
+              <div className="hy-composer-toolbar hy-reveal">
+                <div className="hy-composer-tools">
+                  <button
+                    type="button"
+                    className="hy-icon-halo hy-halo-blue"
+                    aria-label="Attach photos"
+                    title="Attach photos"
+                    disabled={uploadingImg || composerPhotos.length >= 4}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <GalleryIcon size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`hy-icon-halo hy-halo-blue ${showPoll ? 'is-active' : ''}`}
+                    aria-label="Create poll"
+                    title="Create poll"
+                    onClick={() => setShowPoll((v) => !v)}
+                  >
+                    <PollIcon size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="hy-tool-chip"
+                    onClick={() => setModal({ type: 'create', initialMode: 'post' })}
+                  >
+                    Studio
+                  </button>
+                  {composerText.length > 0 && (
+                    <span className="hy-char-count">{2200 - composerText.length}</span>
+                  )}
+                </div>
+
                 <button
-                  type="button"
-                  className="hy-tool-icon"
-                  aria-label="Attach photos"
-                  disabled={uploadingImg || composerPhotos.length >= 4}
-                  onClick={() => fileRef.current?.click()}
+                  id="inline-composer-submit"
+                  type="submit"
+                  className="hy-post-pill"
+                  disabled={!canPost}
                 >
-                  <GalleryIcon size={19} />
-                </button>
-                <button
-                  type="button"
-                  className={`hy-tool-icon ${showPoll ? 'is-active' : ''}`}
-                  aria-label="Create poll"
-                  onClick={() => setShowPoll((v) => !v)}
-                >
-                  <PollIcon size={19} />
-                </button>
-                <button
-                  type="button"
-                  className="hy-tool-text"
-                  onClick={() => setModal({ type: 'create', initialMode: 'post' })}
-                >
-                  Studio
+                  {posting ? 'Posting…' : uploadingImg ? 'Uploading…' : 'Post'}
                 </button>
               </div>
-
-              <button
-                id="inline-composer-submit"
-                type="submit"
-                className="hy-post-btn"
-                disabled={!canPost}
-              >
-                {posting ? 'Posting...' : uploadingImg ? 'Loading...' : 'Post'}
-              </button>
-            </div>
+            )}
           </div>
         </form>
 
         {/* Hybrid Timeline Stream */}
-        <div className="hy-stream">
+        <div className="hy-stream" key={tab}>
           {feedItems.length === 0 ? (
-            <div className="hy-empty-inline">
+            <div className="hy-empty">
               <p className="hy-empty-title">
                 {tab === 'for_you' ? 'Start the conversation' : 'No posts from Following yet'}
               </p>
               <p className="hy-empty-sub">
                 {tab === 'for_you'
                   ? 'Share a thought, poll, photo, or story above — live posts from everyone on Feed appear here.'
-                  : 'Follow people on Feed or switch back to For you.'}
+                  : 'Follow creators on Feed or switch back to For you to explore.'}
               </p>
               <button
                 type="button"
-                className="hy-follow-pill"
-                onClick={() =>
-                  tab === 'for_you'
-                    ? document.getElementById('inline-composer-input')?.focus()
-                    : setTab('for_you')
-                }
+                className="hy-pill-solid"
+                onClick={() => {
+                  if (tab === 'for_you') {
+                    setComposerExpanded(true);
+                    setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
+                  } else {
+                    setTab('for_you');
+                  }
+                }}
               >
                 {tab === 'for_you' ? 'Write first post' : 'View For you'}
               </button>
             </div>
           ) : (
-            feedItems.map((item) => (
+            feedItems.map((item, idx) => (
               <PostCard
                 key={item.key}
                 post={item.post}
                 repostedByName={item.repostedByName}
+                index={idx}
               />
             ))
           )}
         </div>
       </div>
 
-      {/* Desktop X-style Right Rail: Search, Trending, Who to follow */}
+      {/* Desktop X-style Right Rail */}
       <aside className="hy-right-rail" aria-label="Search and suggestions">
         <form
-          className="hy-rail-search"
+          className="hy-search-pill"
           onSubmit={(e) => {
             e.preventDefault();
             if (railSearch.trim()) openExploreTag(railSearch.trim());
@@ -399,32 +466,60 @@ export const HomeFeed: React.FC = () => {
         >
           <SearchIcon size={16} />
           <input
-            type="text"
+            type="search"
             placeholder="Search Feed"
+            aria-label="Search Feed"
             value={railSearch}
             onChange={(e) => setRailSearch(e.target.value)}
           />
+          {railSearch && (
+            <button
+              type="button"
+              className="hy-search-clear"
+              aria-label="Clear search"
+              onClick={() => setRailSearch('')}
+            >
+              ×
+            </button>
+          )}
         </form>
 
         <section className="hy-rail-card">
-          <h3>What’s happening</h3>
+          <div className="hy-rail-card-head">
+            <h3>What’s happening</h3>
+          </div>
           {trendingTopics.length === 0 ? (
             <p className="hy-rail-empty">Topics and #hashtags from live posts will trend here.</p>
           ) : (
-            trendingTopics.map((t) => (
-              <button
-                key={t.label}
-                type="button"
-                className="hy-trend-row"
-                onClick={() => openExploreTag(t.label)}
-              >
-                <span className="hy-trend-meta">Trending on Feed</span>
-                <strong>{t.label}</strong>
-                <span className="hy-trend-meta">
-                  {t.count} {t.count === 1 ? 'post' : 'posts'}
-                </span>
-              </button>
-            ))
+            trendingTopics.map((t) => {
+              const avatars = Array.from(t.userIds)
+                .map((uid) => db.users.find((u) => u.id === uid))
+                .filter(Boolean)
+                .slice(0, 3);
+              return (
+                <button
+                  key={t.label}
+                  type="button"
+                  className="hy-trend-row"
+                  onClick={() => openExploreTag(t.label)}
+                >
+                  <span className="hy-trend-kicker">Trending on Feed</span>
+                  <strong>{t.label}</strong>
+                  <span className="hy-trend-meta">
+                    {avatars.length > 0 && (
+                      <span className="hy-avatar-stack">
+                        {avatars.map((u) => (
+                          <img key={u!.id} src={u!.avatar} alt="" />
+                        ))}
+                      </span>
+                    )}
+                    <span>
+                      {t.count} {t.count === 1 ? 'post' : 'posts'}
+                    </span>
+                  </span>
+                </button>
+              );
+            })
           )}
         </section>
 
@@ -432,7 +527,7 @@ export const HomeFeed: React.FC = () => {
           <div className="hy-rail-card-head">
             <h3>Who to follow</h3>
             {whoToFollow.length > 0 && (
-              <button type="button" className="ig-link-blue" onClick={() => setModal({ type: 'suggestions' })}>
+              <button type="button" className="hy-link-btn" onClick={() => setModal({ type: 'suggestions' })}>
                 See all
               </button>
             )}
@@ -446,17 +541,17 @@ export const HomeFeed: React.FC = () => {
                 <div key={u.id} className="hy-who-row">
                   <button type="button" className="hy-who-user" onClick={() => openProfile(u.id)}>
                     <img src={u.avatar} alt={u.username} />
-                    <div>
-                      <div className="hy-who-name">
+                    <span>
+                      <span className="hy-who-name">
                         <span>{u.fullName}</span>
-                        {u.verified && <VerifiedBadge size={12} />}
-                      </div>
+                        {u.verified && <VerifiedBadge size={13} />}
+                      </span>
                       <small>@{u.username}</small>
-                    </div>
+                    </span>
                   </button>
                   <button
                     type="button"
-                    className={`hy-follow-pill ${following ? 'is-following' : ''}`}
+                    className={`hy-pill-solid ${following ? 'is-following' : ''}`}
                     onClick={() => toggleFollow(u.id)}
                   >
                     {following ? 'Following' : 'Follow'}
@@ -468,7 +563,7 @@ export const HomeFeed: React.FC = () => {
         </section>
 
         <footer className="hy-rail-footer">
-          About · Help · Privacy · Terms
+          <span>About · Help · Privacy · Terms</span>
           <div>© 2026 Feed</div>
         </footer>
       </aside>

@@ -65,7 +65,7 @@ export const ActivityView: React.FC = () => {
   }, [db.notifications, filter]);
 
   const suggestedUsers = useMemo(
-    () => db.users.filter((u) => u.id !== currentUser.id && !isFollowing(u.id)).slice(0, 4),
+    () => db.users.filter((u) => u.id !== currentUser.id && !isFollowing(u.id)).slice(0, 5),
     [db.users, currentUser.id, isFollowing]
   );
 
@@ -80,46 +80,48 @@ export const ActivityView: React.FC = () => {
   }, [filtered]);
 
   return (
-    <div className="hy-activity-page">
-      <header className="hy-page-header">
-        <h1 className="hy-page-title">Activity</h1>
-        {unreadCount > 0 && (
-          <button type="button" className="ig-link-blue" onClick={markNotificationsRead}>
-            Mark all read
-          </button>
-        )}
-      </header>
+    <div className="hy-column-page hy-view-enter">
+      <div className="hy-sticky-top">
+        <header className="hy-page-head">
+          <h1 className="hy-page-title">Activity</h1>
+          {unreadCount > 0 && (
+            <button type="button" className="hy-link-btn" onClick={markNotificationsRead}>
+              Mark all read
+            </button>
+          )}
+        </header>
 
-      {/* Threads-style horizontal filter pills */}
-      <div className="hy-activity-pills no-scrollbar" role="tablist" aria-label="Activity filter">
-        {FILTER_PILLS.map((pill) => (
-          <button
-            key={pill.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === pill.id}
-            className={`hy-pill ${filter === pill.id ? 'is-active' : ''}`}
-            onClick={() => setFilter(pill.id)}
-          >
-            {pill.label}
-          </button>
-        ))}
+        {/* Threads-style horizontal outlined capsule filter pills */}
+        <div className="hy-pill-strip no-scrollbar" role="tablist" aria-label="Activity filter">
+          {FILTER_PILLS.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === pill.id}
+              className={`hy-filter-pill ${filter === pill.id ? 'is-active' : ''}`}
+              onClick={() => setFilter(pill.id)}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {grouped.length === 0 ? (
-        <div className="hy-empty-inline">
+        <div className="hy-empty">
           <p className="hy-empty-title">
             {filter === 'all' ? 'Nothing here yet' : `No ${filter} yet`}
           </p>
           <p className="hy-empty-sub">
-            When people follow you, reply, repost, mention, or like your posts, you’ll see it here.
+            When people follow you, reply, repost, mention, or like your posts, it shows up right here.
           </p>
         </div>
       ) : (
         grouped.map((group) => (
-          <section key={group.bucket} className="hy-activity-group">
-            <h2 className="hy-activity-bucket">{group.bucket}</h2>
-            {group.items.map((n) => {
+          <section key={group.bucket} className="hy-section">
+            <h2 className="hy-bucket-label">{group.bucket === 'Today' ? 'New' : group.bucket}</h2>
+            {group.items.map((n, idx) => {
               const actor = getUser(n.actorId);
               if (!actor) return null;
               const post = n.postId ? db.posts.find((p) => p.id === n.postId) : undefined;
@@ -129,7 +131,8 @@ export const ActivityView: React.FC = () => {
               return (
                 <div
                   key={n.id}
-                  className={`hy-activity-row ${!n.read ? 'is-unread' : ''}`}
+                  style={{ '--stagger': Math.min(idx, 6) } as React.CSSProperties}
+                  className={`hy-act-row ${!n.read ? 'is-unread' : ''}`}
                   role="button"
                   tabIndex={0}
                   onClick={() => {
@@ -144,27 +147,27 @@ export const ActivityView: React.FC = () => {
                     }
                   }}
                 >
-                  <div className="hy-activity-avatar-wrap">
-                    <img src={actor.avatar} alt={actor.username} className="hy-activity-avatar" />
-                    <span className={`hy-activity-badge ${badge.cls}`}>{badge.node}</span>
+                  <div className="hy-act-avatar-wrap">
+                    <img src={actor.avatar} alt={actor.username} className="hy-act-avatar" />
+                    <span className={`hy-act-badge ${badge.cls}`}>{badge.node}</span>
                   </div>
 
-                  <div className="hy-activity-content">
-                    <div className="hy-activity-top">
+                  <div className="hy-act-content">
+                    <div className="hy-act-top">
                       <strong>{actor.username}</strong>
                       {actor.verified && <VerifiedBadge size={12} />}
-                      <span className="hy-muted">· {n.createdAt}</span>
+                      <span className="hy-muted">{n.createdAt}</span>
                     </div>
-                    <p className="hy-activity-text">{n.text}</p>
-                    {post && post.caption && (
-                      <p className="hy-activity-snippet">{post.caption.slice(0, 110)}</p>
+                    <p className="hy-act-text">{n.text}</p>
+                    {post?.caption && (
+                      <p className="hy-act-snippet">{post.caption}</p>
                     )}
                   </div>
 
                   {n.type === 'follow' ? (
                     <button
                       type="button"
-                      className={`hy-follow-pill ${following ? 'is-following' : ''}`}
+                      className={`hy-pill-solid ${following ? 'is-following' : ''}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleFollow(actor.id);
@@ -173,7 +176,7 @@ export const ActivityView: React.FC = () => {
                       {following ? 'Following' : 'Follow'}
                     </button>
                   ) : post && post.media[0] ? (
-                    <img src={post.media[0].src} alt="" className="hy-activity-thumb" />
+                    <img src={post.media[0].src} alt="" className="hy-act-thumb" />
                   ) : null}
                 </div>
               );
@@ -182,39 +185,37 @@ export const ActivityView: React.FC = () => {
         ))
       )}
 
-      {/* Real Suggested Follows Section (Threads-style inline card) */}
       {(filter === 'all' || filter === 'follows') && suggestedUsers.length > 0 && (
-        <section className="hy-activity-group">
-          <h2 className="hy-activity-bucket">Follow suggestions</h2>
+        <section className="hy-section">
+          <h2 className="hy-bucket-label">Follow suggestions</h2>
           {suggestedUsers.map((u) => {
             const following = isFollowing(u.id);
             return (
-              <div key={u.id} className="hy-activity-row">
+              <div key={u.id} className="hy-act-row">
                 <button
                   type="button"
-                  className="hy-activity-avatar-wrap"
+                  className="hy-act-avatar-wrap"
                   onClick={() => openProfile(u.id)}
                 >
-                  <img src={u.avatar} alt={u.username} className="hy-activity-avatar" />
-                  <span className="hy-activity-badge is-follow">
+                  <img src={u.avatar} alt={u.username} className="hy-act-avatar" />
+                  <span className="hy-act-badge is-follow">
                     <TagPersonIcon size={11} />
                   </span>
                 </button>
                 <button
                   type="button"
-                  className="hy-activity-content"
-                  style={{ textAlign: 'left' }}
+                  className="hy-act-content is-btn"
                   onClick={() => openProfile(u.id)}
                 >
-                  <div className="hy-activity-top">
+                  <div className="hy-act-top">
                     <strong>{u.username}</strong>
                     {u.verified && <VerifiedBadge size={12} />}
                   </div>
-                  <p className="hy-activity-text">{u.fullName}</p>
+                  <p className="hy-act-text">{u.fullName}</p>
                 </button>
                 <button
                   type="button"
-                  className={`hy-follow-pill ${following ? 'is-following' : ''}`}
+                  className={`hy-pill-solid ${following ? 'is-following' : ''}`}
                   onClick={() => toggleFollow(u.id)}
                 >
                   {following ? 'Following' : 'Follow'}

@@ -1,107 +1,131 @@
 :root {
-  /* Light mode — authentic 2026 Instagram Web Prism palette */
+  /* Light mode — Threads crisp elevated paper palette + X blue accents */
+  --hy-canvas: #fafafa;
+  --hy-col-bg: #ffffff;
+  --hy-rail-bg: #f5f5f7;
+  --hy-threadline: #e5e5e5;
+  --hy-media-outline: rgba(0, 0, 0, 0.1);
+  --hy-blue: #1d9bf0;
+  --hy-blue-soft: rgba(29, 155, 240, 0.12);
+  --hy-green: #00ba7c;
+  --hy-green-soft: rgba(0, 186, 124, 0.12);
+  --hy-rose: #ff3040;
+  --hy-rose-soft: rgba(255, 48, 64, 0.12);
+  --hy-amber: #ff7a00;
+  --hy-violet: #7638fa;
+  --hy-col-width: 640px;
+  --hy-rail-width: 320px;
+
   --ig-bg: #ffffff;
   --ig-bg-elevated: #ffffff;
-  --ig-bg-secondary: #f3f5f7;
-  --ig-bg-subtle: #f7f8fa;
-  --ig-bg-hover: rgba(12, 16, 20, 0.05);
-  --ig-bg-active: rgba(12, 16, 20, 0.08);
-  --ig-bg-pill: #f0f2f5;
-  --ig-bg-pill-hover: #e4e7ec;
+  --ig-bg-secondary: #f2f2f4;
+  --ig-bg-subtle: #f7f7f8;
+  --ig-bg-hover: rgba(0, 0, 0, 0.045);
+  --ig-bg-active: rgba(0, 0, 0, 0.075);
+  --ig-bg-pill: #efefef;
+  --ig-bg-pill-hover: #e5e5e7;
   --ig-bg-input: #f0f2f5;
-  --ig-bg-overlay: rgba(11, 16, 20, 0.65);
-  --ig-bg-backdrop: rgba(11, 16, 20, 0.72);
+  --ig-bg-overlay: rgba(0, 0, 0, 0.62);
+  --ig-bg-backdrop: rgba(0, 0, 0, 0.72);
 
-  --ig-text: #0c1014;
-  --ig-text-primary: #0c1014;
-  --ig-text-secondary: #6a717a;
-  --ig-text-tertiary: #9aa1a9;
-  --ig-text-link: #4150f7;
-  --ig-hover: rgba(12, 16, 20, 0.05);
+  --ig-text: #0f1419;
+  --ig-text-primary: #0f1419;
+  --ig-text-secondary: #536471;
+  --ig-text-tertiary: #8b98a5;
+  --ig-text-link: #1d9bf0;
+  --ig-hover: rgba(0, 0, 0, 0.045);
 
-  --ig-border: #dbdfe4;
-  --ig-border-subtle: #ebedf0;
-  --ig-input-border: #ced0d4;
+  --ig-border: #dbdbdb;
+  --ig-border-subtle: #efefef;
+  --ig-input-border: #cfd9de;
 
-  /* 2026 Instagram Prism Primary & Auth Meta Blue */
-  --ig-primary: #4a5df9;
-  --ig-primary-hover: #4150f7;
-  --ig-primary-disabled: #b8cdff;
+  --ig-primary: #1d9bf0;
+  --ig-primary-hover: #1a8cd8;
+  --ig-primary-disabled: #9fd0f7;
   --ig-primary-text: #ffffff;
-  --ig-auth-blue: #0064e0;
-  --ig-auth-blue-hover: #0057c4;
-  --ig-auth-blue-muted: #9fc5f3;
+  --ig-auth-blue: #1d9bf0;
+  --ig-auth-blue-hover: #1a8cd8;
+  --ig-auth-blue-muted: #9fd0f7;
 
   --ig-like: #ff3040;
-  --ig-error: #ed4956;
-  --ig-close-friends: #1cd14f;
+  --ig-error: #f4212e;
+  --ig-close-friends: #00ba7c;
   --ig-badge: #ff3040;
 
   --ig-story-ring: linear-gradient(
     45deg,
     #ffd600 0%,
-    #ff7a00 26%,
-    #ff0169 55%,
+    #ff7a00 28%,
+    #ff0169 56%,
     #d300c5 80%,
     #7638fa 100%
   );
-  --ig-seen-ring: #dbdfe4;
+  --ig-seen-ring: #dbdbdb;
 
-  --ig-shadow-sm: 0 2px 10px rgba(11, 16, 20, 0.08);
-  --ig-shadow-md: 0 8px 28px rgba(11, 16, 20, 0.14);
-  --ig-shadow-lg: 0 4px 32px rgba(11, 16, 20, 0.18);
-  --ig-focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #1877f2;
+  --ig-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.06);
+  --ig-shadow-md: 0 8px 28px rgba(0, 0, 0, 0.12);
+  --ig-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.16);
+  --ig-focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #1d9bf0;
 
-  --ig-nav-width: 244px;
+  --ig-nav-width: 232px;
   --ig-nav-collapsed: 72px;
-  --ig-mobile-header: 56px;
-  --ig-mobile-nav: 54px;
+  --ig-mobile-header: 52px;
+  --ig-mobile-nav: 56px;
 
   --ig-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --ig-radius-sm: 8px;
   --ig-radius-md: 12px;
   --ig-radius-lg: 16px;
-  --ig-radius-menu: 20px;
-  --ig-radius-dialog: 24px;
+  --ig-radius-menu: 18px;
+  --ig-radius-dialog: 22px;
   --ig-radius-xl: 24px;
 
-  /* 2026 Instagram motion curves */
-  --ig-ease-move: cubic-bezier(0.17, 0.17, 0, 1);
-  --ig-ease-enter: cubic-bezier(0.14, 1, 0.34, 1);
-  --ig-ease-quick: cubic-bezier(0.1, 0.9, 0.2, 1);
-  --ig-transition: 150ms var(--ig-ease-quick);
-  --ig-story-swap-ms: 350ms;
+  /* Motion curves */
+  --hy-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hy-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ig-ease-move: cubic-bezier(0.22, 1, 0.36, 1);
+  --ig-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ig-ease-quick: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --ig-transition: 160ms var(--ig-ease-quick);
+  --ig-story-swap-ms: 320ms;
 }
 
 [data-theme='dark'] {
-  --ig-bg: #0c1014;
-  --ig-bg-elevated: #212328;
-  --ig-bg-secondary: #25292e;
-  --ig-bg-subtle: #161a20;
-  --ig-bg-hover: rgba(255, 255, 255, 0.09);
-  --ig-bg-active: rgba(255, 255, 255, 0.13);
-  --ig-bg-pill: #25292e;
-  --ig-bg-pill-hover: #32373e;
-  --ig-bg-input: #25292e;
-  --ig-bg-overlay: rgba(0, 0, 0, 0.72);
-  --ig-bg-backdrop: rgba(0, 0, 0, 0.84);
+  /* Dark mode — true X OLED black + Threads elevated hairline cards */
+  --hy-canvas: #000000;
+  --hy-col-bg: #080808;
+  --hy-rail-bg: #111316;
+  --hy-threadline: #2f3336;
+  --hy-media-outline: rgba(255, 255, 255, 0.14);
 
-  --ig-text: #f8f9f9;
-  --ig-text-primary: #f8f9f9;
-  --ig-text-secondary: #a2aab4;
-  --ig-text-tertiary: #737b85;
-  --ig-text-link: #708dff;
-  --ig-hover: rgba(255, 255, 255, 0.09);
+  --ig-bg: #000000;
+  --ig-bg-elevated: #141414;
+  --ig-bg-secondary: #16181c;
+  --ig-bg-subtle: #111316;
+  --ig-bg-hover: rgba(255, 255, 255, 0.08);
+  --ig-bg-active: rgba(255, 255, 255, 0.12);
+  --ig-bg-pill: #1c1f24;
+  --ig-bg-pill-hover: #282c33;
+  --ig-bg-input: #1d1f23;
+  --ig-bg-overlay: rgba(0, 0, 0, 0.78);
+  --ig-bg-backdrop: rgba(0, 0, 0, 0.86);
 
-  --ig-border: #2b3036;
-  --ig-border-subtle: #1d2228;
-  --ig-input-border: #5e646d;
-  --ig-seen-ring: #3a4048;
+  --ig-text: #f3f5f7;
+  --ig-text-primary: #f3f5f7;
+  --ig-text-secondary: #7b8087;
+  --ig-text-tertiary: #5d6268;
+  --ig-text-link: #1d9bf0;
+  --ig-hover: rgba(255, 255, 255, 0.08);
 
-  --ig-primary-disabled: #18208b;
-  --ig-focus-ring: 0 0 0 2px #0c1014, 0 0 0 4px #4599ff;
+  --ig-border: #26292e;
+  --ig-border-subtle: #1e2125;
+  --ig-input-border: #3a3f46;
+  --ig-seen-ring: #2f3336;
 
-  --ig-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.42);
-  --ig-shadow-md: 0 8px 30px rgba(0, 0, 0, 0.62);
-  --ig-shadow-lg: 0 18px 52px rgba(0, 0, 0, 0.76);
+  --ig-primary-disabled: #0e4f7c;
+  --ig-focus-ring: 0 0 0 2px #000000, 0 0 0 4px #1d9bf0;
+
+  --ig-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.52);
+  --ig-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.72);
+  --ig-shadow-lg: 0 20px 56px rgba(0, 0, 0, 0.84);
 }

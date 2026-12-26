@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import {
   BookmarkIcon,
@@ -17,54 +17,56 @@ import {
 export const NavigationShell: React.FC = () => {
   const {
     db,
-    currentUser,
     route,
     setRoute,
-    openProfile,
+    currentUser,
     setModal,
+    openProfile,
     toggleTheme,
     markNotificationsRead,
     signOutAccount,
   } = useInstagram();
 
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
-  const isCompact = route === 'messages';
   const unreadMessages = db.threads
     .filter((t) => t.participantIds.includes(currentUser.id))
     .reduce((sum, t) => sum + t.unreadCount, 0);
   const unreadNotifs = db.notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isTyping =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.tagName === 'SELECT' ||
-        target?.isContentEditable;
-      if (isTyping) return;
-
-      if (e.key === '/') {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.altKey) {
+        if (e.key === '1') setRoute('home');
+        if (e.key === '2') setRoute('explore');
+        if (e.key === '3') {
+          markNotificationsRead();
+          setRoute('activity');
+        }
+        if (e.key === '4') setRoute('messages');
+        if (e.key === '5') openProfile(currentUser.id);
+      } else if (e.key === '/') {
         e.preventDefault();
         setRoute('explore');
-        window.setTimeout(() => document.getElementById('explore-search-input')?.focus(), 40);
-      } else if (e.altKey && e.key === '1') {
-        setRoute('home');
-      } else if (e.altKey && e.key === '2') {
-        setRoute('explore');
-      } else if (e.altKey && e.key === '3') {
-        markNotificationsRead();
-        setRoute('activity');
-      } else if (e.altKey && e.key === '4') {
-        setRoute('messages');
-      } else if (e.altKey && e.key === '5') {
-        openProfile(currentUser.id);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setRoute, markNotificationsRead, openProfile, currentUser.id]);
+    const onClick = (e: MouseEvent) => {
+      if (moreOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClick);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClick);
+    };
+  }, [moreOpen, setRoute, openProfile, currentUser.id, markNotificationsRead]);
+
+  const isCompact = route === 'messages';
 
   const handleOpenSaved = () => {
     setMoreOpen(false);
@@ -73,107 +75,118 @@ export const NavigationShell: React.FC = () => {
 
   return (
     <>
-      {/* Desktop Left Navigation Rail (X + Threads hybrid) */}
+      {/* Adaptive Desktop Navigation Rail (X labeled wide + Threads 72px compact rail) */}
       <aside
         aria-label="Primary navigation"
-        className={`ig-sidebar ${isCompact ? 'ig-sidebar--compact' : ''}`}
+        className={`ig-sidebar hy-rail ${isCompact ? 'ig-sidebar--compact is-compact' : ''}`}
       >
         <button
           id="nav-brand-logo"
           type="button"
-          className="ig-brand-btn"
+          className="hy-rail-brand"
           onClick={() => setRoute('home')}
           aria-label="Feed Home"
         >
-          <span className="ig-glyph-compact">
-            <InstagramGlyph size={26} />
+          <span className="hy-brand-glyph">
+            <InstagramGlyph size={28} />
           </span>
-          <span className="ig-wordmark-full">
-            <InstagramWordmark height={30} />
+          <span className="hy-brand-wordmark">
+            <InstagramWordmark height={24} />
           </span>
         </button>
 
-        <nav className="ig-nav-list">
+        <nav className="hy-rail-nav">
           <button
             id="nav-home"
             type="button"
-            className={`ig-nav-item ${route === 'home' ? 'is-active' : ''}`}
+            className={`hy-rail-link ${route === 'home' ? 'is-active' : ''}`}
             onClick={() => setRoute('home')}
+            title="Home"
           >
-            <HomeIcon active={route === 'home'} />
-            <span className="ig-nav-label">Home</span>
+            <HomeIcon active={route === 'home'} size={24} />
+            <span className="hy-rail-label">Home</span>
           </button>
 
           <button
             id="nav-explore"
             type="button"
-            className={`ig-nav-item ${route === 'explore' ? 'is-active' : ''}`}
+            className={`hy-rail-link ${route === 'explore' ? 'is-active' : ''}`}
             onClick={() => setRoute('explore')}
+            title="Explore"
           >
-            <ExploreIcon active={route === 'explore'} />
-            <span className="ig-nav-label">Explore</span>
+            <ExploreIcon active={route === 'explore'} size={24} />
+            <span className="hy-rail-label">Explore</span>
           </button>
 
           <button
             id="nav-activity"
             type="button"
-            className={`ig-nav-item ${route === 'activity' ? 'is-active' : ''}`}
+            className={`hy-rail-link ${route === 'activity' ? 'is-active' : ''}`}
             onClick={() => {
               markNotificationsRead();
               setRoute('activity');
             }}
+            title="Activity"
           >
-            <HeartIcon active={route === 'activity'} color="currentColor" />
-            {unreadNotifs > 0 && <span className="ig-nav-dot" />}
-            <span className="ig-nav-label">Activity</span>
+            <span className="hy-rail-icon-wrap">
+              <HeartIcon active={route === 'activity'} size={24} color="currentColor" />
+              {unreadNotifs > 0 && <span className="hy-nav-dot" />}
+            </span>
+            <span className="hy-rail-label">Activity</span>
           </button>
 
           <button
             id="nav-messages"
             type="button"
-            className={`ig-nav-item ${route === 'messages' ? 'is-active' : ''}`}
+            className={`hy-rail-link ${route === 'messages' ? 'is-active' : ''}`}
             onClick={() => setRoute('messages')}
+            title="Messages"
           >
-            <MessagesIcon active={route === 'messages'} />
-            {unreadMessages > 0 && <span className="ig-nav-item__badge">{unreadMessages}</span>}
-            <span className="ig-nav-label">Messages</span>
+            <span className="hy-rail-icon-wrap">
+              <MessagesIcon active={route === 'messages'} size={24} />
+              {unreadMessages > 0 && (
+                <span className="hy-nav-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
+              )}
+            </span>
+            <span className="hy-rail-label">Messages</span>
           </button>
 
           <button
             id="nav-profile"
             type="button"
-            className={`ig-nav-item ${route === 'profile' ? 'is-active' : ''}`}
+            className={`hy-rail-link ${route === 'profile' ? 'is-active' : ''}`}
             onClick={() => openProfile(currentUser.id)}
+            title="Profile"
           >
             <img
               src={currentUser.avatar}
               alt={currentUser.username}
-              className="ig-nav-avatar"
-              style={{
-                outline: route === 'profile' ? '2px solid var(--ig-text)' : 'none',
-                outlineOffset: 1,
-              }}
+              className={`hy-rail-avatar ${route === 'profile' ? 'is-active' : ''}`}
             />
-            <span className="ig-nav-label">Profile</span>
+            <span className="hy-rail-label">Profile</span>
           </button>
 
           <button
             id="nav-create"
             type="button"
-            className="hy-sidebar-post-btn"
+            className="hy-rail-post-btn"
+            aria-label="Create post"
             onClick={() => setModal({ type: 'create', initialMode: 'post' })}
           >
-            {isCompact ? <PlusIcon size={20} /> : <span>Post</span>}
+            <span className="hy-post-btn-icon">
+              <PlusIcon size={20} />
+            </span>
+            <span className="hy-post-btn-text">Post</span>
           </button>
         </nav>
 
-        <div className="ig-nav-bottom">
+        <div className="hy-rail-bottom" ref={moreRef}>
           {moreOpen && (
-            <div className="ig-more-popover" role="menu">
+            <div className="hy-popover hy-popover--rail" role="menu">
               <button
                 id="more-theme-toggle"
                 type="button"
-                className="ig-popover-item"
+                role="menuitem"
                 onClick={() => {
                   toggleTheme();
                   setMoreOpen(false);
@@ -182,13 +195,13 @@ export const NavigationShell: React.FC = () => {
                 <SunMoonIcon isDark={db.theme === 'dark'} size={18} />
                 <span>{db.theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
               </button>
-              <button type="button" className="ig-popover-item" onClick={handleOpenSaved}>
+              <button type="button" role="menuitem" onClick={handleOpenSaved}>
                 <BookmarkIcon size={18} />
                 <span>Saved</span>
               </button>
               <button
                 type="button"
-                className="ig-popover-item"
+                role="menuitem"
                 onClick={() => {
                   setMoreOpen(false);
                   setModal({ type: 'create', initialMode: 'story' });
@@ -197,12 +210,12 @@ export const NavigationShell: React.FC = () => {
                 <CreateIcon size={18} />
                 <span>New story</span>
               </button>
-              <div style={{ height: 1, background: 'var(--ig-border)', margin: '4px 0' }} />
+              <div className="hy-popover-sep" />
               <button
                 id="more-logout-btn"
                 type="button"
-                className="ig-popover-item"
-                style={{ color: 'var(--ig-error)' }}
+                role="menuitem"
+                className="is-danger"
                 onClick={() => {
                   setMoreOpen(false);
                   void signOutAccount();
@@ -216,20 +229,22 @@ export const NavigationShell: React.FC = () => {
           <button
             id="nav-more"
             type="button"
-            className="ig-nav-item"
+            className="hy-rail-link"
+            aria-expanded={moreOpen}
             onClick={() => setMoreOpen((v) => !v)}
+            title="More"
           >
             <MenuBarsIcon />
-            <span className="ig-nav-label">More</span>
+            <span className="hy-rail-label">More</span>
           </button>
         </div>
       </aside>
 
-      {/* Mobile Top Header (X + Threads hybrid: Avatar | Feed wordmark | Messages) */}
-      <header className="ig-mobile-header hy-mobile-header">
+      {/* Mobile Frosted Top Header: Avatar | Feed Mark | Messages */}
+      <header className="ig-mobile-header hy-mob-header">
         <button
           type="button"
-          className="hy-mobile-avatar-btn"
+          className="hy-mob-avatar"
           aria-label="Open profile"
           onClick={() => openProfile(currentUser.id)}
         >
@@ -238,53 +253,52 @@ export const NavigationShell: React.FC = () => {
 
         <button
           type="button"
-          className="hy-mobile-brand"
+          className="hy-mob-brand"
           aria-label="Feed Home"
           onClick={() => setRoute('home')}
         >
-          <InstagramWordmark height={24} />
+          <InstagramWordmark height={22} />
         </button>
 
         <button
           id="mobile-messages-btn"
           type="button"
-          className="ig-icon-btn"
+          className="hy-icon-halo hy-halo-muted"
           aria-label="Messages"
-          style={{ position: 'relative' }}
           onClick={() => setRoute('messages')}
         >
           <MessagesIcon active={route === 'messages'} size={22} />
           {unreadMessages > 0 && (
-            <span className="ig-nav-item__badge" style={{ top: 0, right: -2, left: 'auto' }}>
-              {unreadMessages}
+            <span className="hy-nav-badge hy-nav-badge--mob">
+              {unreadMessages > 99 ? '99+' : unreadMessages}
             </span>
           )}
         </button>
       </header>
 
-      {/* Mobile Bottom Navigation (Threads-style 5-icon bar: Home | Explore | + | Activity | Profile) */}
-      <nav className="ig-mobile-bottom hy-mobile-bottom" aria-label="Mobile navigation">
+      {/* Mobile Translucent Threads Dock: Home | Explore | + | Activity | Profile */}
+      <nav className="ig-mobile-bottom hy-mob-dock" aria-label="Mobile navigation">
         <button
           type="button"
-          className={`ig-mobile-nav-btn ${route === 'home' ? 'is-active' : ''}`}
+          className={`hy-dock-btn ${route === 'home' ? 'is-active' : ''}`}
           aria-label="Home"
           onClick={() => setRoute('home')}
         >
-          <HomeIcon active={route === 'home'} />
+          <HomeIcon active={route === 'home'} size={24} />
         </button>
 
         <button
           type="button"
-          className={`ig-mobile-nav-btn ${route === 'explore' ? 'is-active' : ''}`}
+          className={`hy-dock-btn ${route === 'explore' ? 'is-active' : ''}`}
           aria-label="Explore"
           onClick={() => setRoute('explore')}
         >
-          <ExploreIcon active={route === 'explore'} />
+          <ExploreIcon active={route === 'explore'} size={24} />
         </button>
 
         <button
           type="button"
-          className="hy-mobile-create-pill"
+          className="hy-dock-create"
           aria-label="Create post"
           onClick={() => setModal({ type: 'create', initialMode: 'post' })}
         >
@@ -293,33 +307,29 @@ export const NavigationShell: React.FC = () => {
 
         <button
           type="button"
-          className={`ig-mobile-nav-btn ${route === 'activity' ? 'is-active' : ''}`}
+          className={`hy-dock-btn ${route === 'activity' ? 'is-active' : ''}`}
           aria-label="Activity"
-          style={{ position: 'relative' }}
           onClick={() => {
             markNotificationsRead();
             setRoute('activity');
           }}
         >
-          <HeartIcon active={route === 'activity'} color="currentColor" />
-          {unreadNotifs > 0 && <span className="ig-nav-dot ig-nav-dot--mobile" />}
+          <span className="hy-rail-icon-wrap">
+            <HeartIcon active={route === 'activity'} size={24} color="currentColor" />
+            {unreadNotifs > 0 && <span className="hy-nav-dot" />}
+          </span>
         </button>
 
         <button
           type="button"
-          className={`ig-mobile-nav-btn ${route === 'profile' ? 'is-active' : ''}`}
+          className={`hy-dock-btn ${route === 'profile' ? 'is-active' : ''}`}
           aria-label="Profile"
           onClick={() => openProfile(currentUser.id)}
         >
           <img
             src={currentUser.avatar}
             alt={currentUser.username}
-            className="ig-nav-avatar"
-            style={{
-              width: 24,
-              height: 24,
-              outline: route === 'profile' ? '2px solid var(--ig-text)' : 'none',
-            }}
+            className={`hy-rail-avatar ${route === 'profile' ? 'is-active' : ''}`}
           />
         </button>
       </nav>

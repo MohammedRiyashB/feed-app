@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import type { Post } from '../types/instagram';
@@ -20,7 +20,8 @@ export const PostCard: React.FC<{
   post: Post;
   repostedByName?: string;
   showThreadLine?: boolean;
-}> = ({ post, repostedByName, showThreadLine = false }) => {
+  index?: number;
+}> = ({ post, repostedByName, showThreadLine = false, index = 0 }) => {
   const {
     db,
     currentUser,
@@ -42,6 +43,36 @@ export const PostCard: React.FC<{
   const [menuOpen, setMenuOpen] = useState(false);
   const [repostMenuOpen, setRepostMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [likeAnim, setLikeAnim] = useState(false);
+  const [repostAnim, setRepostAnim] = useState(false);
+  const [showBigHeart, setShowBigHeart] = useState(false);
+
+  const menuRef = useRef<HTMLDivElement>(null);
+  const repostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen && !repostMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+      if (repostMenuOpen && repostRef.current && !repostRef.current.contains(e.target as Node)) {
+        setRepostMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setRepostMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [menuOpen, repostMenuOpen]);
 
   const author = getUser(post.userId);
   if (!author) return null;
@@ -75,13 +106,42 @@ export const PostCard: React.FC<{
   const displayedCaption =
     isLongText && !expanded ? `${post.caption.slice(0, 260).replace(/\s+\S*$/, '')}…` : post.caption;
 
-  // Real Poll tally
   const pollTotal = post.poll ? Object.keys(post.poll.votes).length : 0;
   const myVote = post.poll ? post.poll.votes[currentUser.id] : undefined;
+
+  const triggerLike = (forceLike = false) => {
+    if (!isLiked || !forceLike) {
+      setLikeAnim(false);
+      requestAnimationFrame(() => {
+        setLikeAnim(true);
+        setTimeout(() => setLikeAnim(false), 480);
+      });
+    }
+    if (forceLike) {
+      setShowBigHeart(true);
+      setTimeout(() => setShowBigHeart(false), 700);
+    }
+    toggleLikePost(post.id, forceLike);
+  };
+
+  const triggerRepost = () => {
+    setRepostAnim(false);
+    requestAnimationFrame(() => {
+      setRepostAnim(true);
+      setTimeout(() => setRepostAnim(false), 420);
+    });
+    void toggleRepost(post.id);
+  };
+
+  const replyAuthors = Array.from(new Set(post.comments.map((c) => c.userId)))
+    .map((uid) => getUser(uid))
+    .filter(Boolean)
+    .slice(0, 3);
 
   return (
     <article
       className="hy-post"
+      style={{ '--stagger': Math.min(index, 8) } as React.CSSProperties}
       aria-label={`Post by ${author.username}`}
       onClick={() => setModal({ type: 'post', postId: post.id })}
     >
@@ -92,13 +152,13 @@ export const PostCard: React.FC<{
         </div>
       )}
 
-      <div className="hy-post-layout">
-        {/* Left Avatar + Threads quick follow '+' + connector line */}
+      <div className="hy-post-grid">
+        {/* Left Gutter: Avatar + Story ring + Quick '+' Follow + Thread Connector */}
         <div className="hy-post-gutter">
-          <div className="hy-post-avatar-wrap">
+          <div className="hy-avatar-wrap">
             <button
               type="button"
-              className={`hy-post-avatar-ring ${hasStory ? 'has-story' : ''}`}
+              className={`hy-avatar-ring ${hasStory ? 'has-story' : ''}`}
               aria-label={hasStory ? `View ${author.username}'s story` : `View ${author.username}'s profile`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -112,7 +172,7 @@ export const PostCard: React.FC<{
             {!isMe && !following && (
               <button
                 type="button"
-                className="hy-avatar-follow-badge"
+                className="hy-avatar-plus"
                 aria-label={`Follow ${author.username}`}
                 title={`Follow @${author.username}`}
                 onClick={(e) => {
@@ -125,14 +185,15 @@ export const PostCard: React.FC<{
             )}
           </div>
 
-          {(showThreadLine || post.comments.length > 0) && <span className="hy-thread-line" aria-hidden="true" />}
+          {(showThreadLine || post.comments.length > 0) && (
+            <span className="hy-threadline" aria-hidden="true" />
+          )}
         </div>
 
-        {/* Right Content Column */}
+        {/* Right Body */}
         <div className="hy-post-body">
-          {/* Header Row: Full name ✓ @handle > topic · time ... */}
-          <div className="hy-post-header">
-            <div className="hy-post-author-line">
+          <div className="hy-post-head">
+            <div className="hy-post-meta">
               <button
                 type="button"
                 className="hy-post-name"
@@ -163,26 +224,28 @@ export const PostCard: React.FC<{
                     openExploreTag(post.topic!);
                   }}
                 >
-                  › {post.topic}
+                  <span>›</span> {post.topic}
                 </button>
               )}
               <span className="hy-post-time">· {post.createdAt}</span>
             </div>
 
-            <div className="hy-post-menu-wrap" onClick={(e) => e.stopPropagation()}>
+            <div className="hy-popover-anchor" ref={menuRef} onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
-                className="hy-post-more-btn"
+                className="hy-icon-halo hy-halo-muted"
                 aria-label="Post options"
+                aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((v) => !v)}
               >
-                <MoreDotsIcon size={18} />
+                <MoreDotsIcon size={17} />
               </button>
 
               {menuOpen && (
-                <div className="hy-menu-popover">
+                <div className="hy-popover" role="menu">
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       navigator.clipboard?.writeText(`${window.location.origin}/?post=${post.id}`).catch(() => {});
                       showToast('Link copied');
@@ -193,6 +256,7 @@ export const PostCard: React.FC<{
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       toggleSavePost(post.id);
                       setMenuOpen(false);
@@ -202,6 +266,7 @@ export const PostCard: React.FC<{
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
                       setModal({ type: 'share', postId: post.id });
@@ -212,6 +277,7 @@ export const PostCard: React.FC<{
                   {isMe && (
                     <button
                       type="button"
+                      role="menuitem"
                       className="is-danger"
                       onClick={() => {
                         setMenuOpen(false);
@@ -226,31 +292,29 @@ export const PostCard: React.FC<{
             </div>
           </div>
 
-          {/* Caption / Thread Text */}
           {post.caption && (
             <div className="hy-post-text">
               <RichText text={displayedCaption} />
               {isLongText && (
                 <button
                   type="button"
-                  className="hy-more-toggle"
+                  className="hy-show-more"
                   onClick={(e) => {
                     e.stopPropagation();
                     setExpanded((v) => !v);
                   }}
                 >
-                  {expanded ? ' Show less' : ' Show more'}
+                  {expanded ? 'Show less' : 'Show more'}
                 </button>
               )}
             </div>
           )}
 
-          {/* Optional Rounded Media Container (Photos / Carousel) */}
           {activeMedia && (
             <div
-              className="hy-post-media"
+              className="hy-media-frame"
               onClick={(e) => e.stopPropagation()}
-              onDoubleClick={() => toggleLikePost(post.id, true)}
+              onDoubleClick={() => triggerLike(true)}
             >
               {activeMedia.type === 'video' ? (
                 <video
@@ -272,15 +336,21 @@ export const PostCard: React.FC<{
                 />
               )}
 
+              {showBigHeart && (
+                <span className="hy-double-heart" aria-hidden="true">
+                  <HeartIcon active size={76} color="#ffffff" />
+                </span>
+              )}
+
               {post.media.length > 1 && (
                 <>
-                  <span className="ig-carousel-count">
-                    {slideIdx + 1}/{post.media.length}
+                  <span className="hy-carousel-pill">
+                    {slideIdx + 1} / {post.media.length}
                   </span>
                   {slideIdx > 0 && (
                     <button
                       type="button"
-                      className="ig-carousel-btn ig-carousel-btn--prev"
+                      className="hy-carousel-arrow is-prev"
                       aria-label="Previous photo"
                       onClick={() => setSlideIdx((i) => i - 1)}
                     >
@@ -290,7 +360,7 @@ export const PostCard: React.FC<{
                   {slideIdx < post.media.length - 1 && (
                     <button
                       type="button"
-                      className="ig-carousel-btn ig-carousel-btn--next"
+                      className="hy-carousel-arrow is-next"
                       aria-label="Next photo"
                       onClick={() => setSlideIdx((i) => i + 1)}
                     >
@@ -302,7 +372,6 @@ export const PostCard: React.FC<{
             </div>
           )}
 
-          {/* Optional Live Firestore Poll */}
           {post.poll && (
             <div className="hy-poll" onClick={(e) => e.stopPropagation()}>
               {post.poll.options.map((opt, idx) => {
@@ -313,12 +382,14 @@ export const PostCard: React.FC<{
                   <button
                     key={`${opt}-${idx}`}
                     type="button"
-                    className={`hy-poll-option ${picked ? 'is-picked' : ''} ${myVote !== undefined ? 'has-voted' : ''}`}
+                    className={`hy-poll-opt ${picked ? 'is-picked' : ''} ${myVote !== undefined ? 'has-voted' : ''}`}
                     onClick={() => void votePoll(post.id, idx)}
                   >
-                    {myVote !== undefined && (
-                      <span className="hy-poll-bar" style={{ width: `${pct}%` }} aria-hidden="true" />
-                    )}
+                    <span
+                      className="hy-poll-fill"
+                      style={{ width: myVote !== undefined ? `${pct}%` : '0%' }}
+                      aria-hidden="true"
+                    />
                     <span className="hy-poll-label">{opt}</span>
                     {myVote !== undefined && <span className="hy-poll-pct">{pct}%</span>}
                   </button>
@@ -331,7 +402,6 @@ export const PostCard: React.FC<{
             </div>
           )}
 
-          {/* Optional Quote Post Card */}
           {quotedPost && quotedAuthor && (
             <div
               className="hy-quote-card"
@@ -362,41 +432,46 @@ export const PostCard: React.FC<{
             </div>
           )}
 
-          {/* Location subtle tag */}
           {post.location && <div className="hy-post-location">{post.location}</div>}
 
-          {/* X + Threads Action Bar: Reply | Repost/Quote | Like | Bookmark | Share */}
-          <div className="hy-post-actions" onClick={(e) => e.stopPropagation()}>
+          {/* X Halo + Threads Action Bar */}
+          <div className="hy-actions" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
-              className="hy-action-btn"
+              className="hy-action hy-action--reply"
               aria-label={`Reply (${post.comments.length})`}
               onClick={() => setModal({ type: 'post', postId: post.id })}
             >
-              <CommentIcon size={18} />
-              {post.comments.length > 0 && <span>{formatCompactNumber(post.comments.length)}</span>}
+              <span className="hy-action-halo">
+                <CommentIcon size={18} />
+              </span>
+              {post.comments.length > 0 && <span className="hy-action-count">{formatCompactNumber(post.comments.length)}</span>}
             </button>
 
-            <div className="hy-repost-wrap">
+            <div className="hy-popover-anchor" ref={repostRef}>
               <button
                 type="button"
-                className={`hy-action-btn hy-action-repost ${isReposted ? 'is-active' : ''}`}
+                className={`hy-action hy-action--repost ${isReposted ? 'is-active' : ''} ${repostAnim ? 'is-spinning' : ''}`}
                 aria-label={isReposted ? 'Repost options (reposted)' : 'Repost or Quote'}
+                aria-expanded={repostMenuOpen}
                 onClick={() => setRepostMenuOpen((v) => !v)}
               >
-                <RepostIcon active={isReposted} size={18} />
+                <span className="hy-action-halo">
+                  <RepostIcon active={isReposted} size={18} />
+                </span>
                 {post.repostedByIds.length > 0 && (
-                  <span>{formatCompactNumber(post.repostedByIds.length)}</span>
+                  <span className="hy-action-count">{formatCompactNumber(post.repostedByIds.length)}</span>
                 )}
               </button>
 
               {repostMenuOpen && (
-                <div className="hy-menu-popover hy-menu-popover--left">
+                <div className="hy-popover hy-popover--left" role="menu">
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setRepostMenuOpen(false);
-                      void toggleRepost(post.id);
+                      triggerRepost();
                     }}
                   >
                     <RepostIcon active={isReposted} size={15} />
@@ -404,6 +479,7 @@ export const PostCard: React.FC<{
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setRepostMenuOpen(false);
                       setModal({ type: 'create', initialMode: 'post', quotedPostId: post.id });
@@ -419,48 +495,64 @@ export const PostCard: React.FC<{
             <button
               id={`like-btn-${post.id}`}
               type="button"
-              className={`hy-action-btn hy-action-like ${isLiked ? 'is-active' : ''}`}
+              className={`hy-action hy-action--like ${isLiked ? 'is-active' : ''} ${likeAnim ? 'is-bursting' : ''}`}
               aria-label={isLiked ? 'Unlike' : 'Like'}
-              onClick={() => toggleLikePost(post.id)}
+              onClick={() => triggerLike(false)}
             >
-              <HeartIcon active={isLiked} size={18} color={isLiked ? 'var(--ig-like)' : 'currentColor'} />
-              {post.likedByIds.length > 0 && <span>{formatCompactNumber(post.likedByIds.length)}</span>}
+              <span className="hy-action-halo">
+                <HeartIcon active={isLiked} size={18} color={isLiked ? 'var(--hy-rose)' : 'currentColor'} />
+                {likeAnim && <span className="hy-like-ring" aria-hidden="true" />}
+              </span>
+              {post.likedByIds.length > 0 && <span className="hy-action-count">{formatCompactNumber(post.likedByIds.length)}</span>}
             </button>
 
             <button
               type="button"
-              className={`hy-action-btn ${isSaved ? 'is-saved' : ''}`}
+              className={`hy-action hy-action--save ${isSaved ? 'is-active' : ''}`}
               aria-label={isSaved ? 'Remove bookmark' : 'Bookmark'}
               onClick={() => toggleSavePost(post.id)}
             >
-              <BookmarkIcon active={isSaved} size={17} />
+              <span className="hy-action-halo">
+                <BookmarkIcon active={isSaved} size={17} />
+              </span>
             </button>
 
             <button
               type="button"
-              className="hy-action-btn"
+              className="hy-action hy-action--share"
               aria-label="Share post"
               onClick={() => setModal({ type: 'share', postId: post.id })}
             >
-              <ShareArrowIcon size={17} />
+              <span className="hy-action-halo">
+                <ShareArrowIcon size={17} />
+              </span>
             </button>
           </div>
-
-          {/* Replies summary teaser (Threads-style) */}
-          {post.comments.length > 0 && (
-            <button
-              type="button"
-              className="hy-replies-teaser"
-              onClick={(e) => {
-                e.stopPropagation();
-                setModal({ type: 'post', postId: post.id });
-              }}
-            >
-              {post.comments.length} {post.comments.length === 1 ? 'reply' : 'replies'} · View thread
-            </button>
-          )}
         </div>
       </div>
+
+      {/* Threads-style Reply Teaser with mini stacked avatars */}
+      {post.comments.length > 0 && (
+        <button
+          type="button"
+          className="hy-replies-teaser"
+          onClick={(e) => {
+            e.stopPropagation();
+            setModal({ type: 'post', postId: post.id });
+          }}
+        >
+          {replyAuthors.length > 0 && (
+            <span className="hy-avatar-stack hy-avatar-stack--reply">
+              {replyAuthors.map((u) => (
+                <img key={u!.id} src={u!.avatar} alt="" />
+              ))}
+            </span>
+          )}
+          <span>
+            {post.comments.length} {post.comments.length === 1 ? 'reply' : 'replies'} · View thread
+          </span>
+        </button>
+      )}
     </article>
   );
 };

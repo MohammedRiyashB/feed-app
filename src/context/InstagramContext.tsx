@@ -243,9 +243,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [authBannerUrl, setAuthBannerUrl] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
-      return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+      return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
     } catch {
-      return 'light';
+      return 'dark';
     }
   });
 

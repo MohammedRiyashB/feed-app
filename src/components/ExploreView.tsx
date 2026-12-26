@@ -12,6 +12,13 @@ import { PostCard } from './PostCard';
 
 type ExploreTab = 'explore' | 'trending' | 'media' | 'people';
 
+const TABS: { id: ExploreTab; label: string }[] = [
+  { id: 'explore', label: 'Explore' },
+  { id: 'trending', label: 'Trending' },
+  { id: 'media', label: 'Media' },
+  { id: 'people', label: 'People' },
+];
+
 export const ExploreView: React.FC = () => {
   const {
     db,
@@ -63,101 +70,113 @@ export const ExploreView: React.FC = () => {
   }, [db.users, currentUser.id, effectiveQuery]);
 
   const trending = useMemo(() => {
-    const map = new Map<string, { label: string; count: number; latestPostId: string; userIds: Set<string> }>();
+    const map = new Map<
+      string,
+      { label: string; count: number; userIds: Set<string>; thumbSrc?: string; latestMs: number }
+    >();
     for (const p of db.posts) {
       const keys = new Set<string>();
       if (p.topic?.trim()) keys.add(p.topic.trim());
       (p.caption.match(/#[a-zA-Z0-9_]+/g) ?? []).forEach((tag) => keys.add(tag));
       if (keys.size === 0 && p.category && p.category !== 'General') keys.add(p.category);
       for (const k of keys) {
-        const entry = map.get(k) ?? { label: k, count: 0, latestPostId: p.id, userIds: new Set<string>() };
+        const entry = map.get(k) ?? {
+          label: k,
+          count: 0,
+          userIds: new Set<string>(),
+          thumbSrc: undefined,
+          latestMs: p.timestampMs,
+        };
         entry.count += 1;
         entry.userIds.add(p.userId);
+        if (!entry.thumbSrc && p.media[0]?.type === 'image') {
+          entry.thumbSrc = p.media[0].src;
+        }
+        if (p.timestampMs > entry.latestMs) entry.latestMs = p.timestampMs;
         map.set(k, entry);
       }
     }
     return Array.from(map.values())
-      .sort((a, b) => b.count - a.count)
+      .sort((a, b) => b.count - a.count || b.latestMs - a.latestMs)
       .slice(0, 12);
   }, [db.posts]);
 
+  const activeTabIdx = TABS.findIndex((t) => t.id === tab);
+
   return (
-    <div className="hy-explore-page">
+    <div className="hy-column-page hy-view-enter">
       <h1 className="sr-only">Explore Feed</h1>
 
-      {/* X-style sticky search header */}
-      <div className="hy-explore-search-bar">
-        <div className="ig-search-input-wrap">
-          <span className="ig-search-icon">
+      {/* Sticky Single-Pill Search Header + Tabs (fixes nested double-pill bug) */}
+      <div className="hy-sticky-top">
+        <div className="hy-explore-search-row">
+          <div className="hy-search-pill">
             <SearchIcon size={16} />
-          </span>
-          <input
-            id="explore-search-input"
-            type="text"
-            className="ig-search-input"
-            placeholder="Search posts, topics, #tags, or people..."
-            value={exploreTag ?? localSearch}
-            onChange={(e) => {
-              if (exploreTag) openExploreTag(null);
-              setLocalSearch(e.target.value);
-            }}
-          />
-          {(exploreTag || localSearch) && (
-            <button
-              type="button"
-              className="ig-search-clear"
-              aria-label="Clear search"
-              onClick={() => {
-                openExploreTag(null);
-                setLocalSearch('');
+            <input
+              id="explore-search-input"
+              type="search"
+              placeholder="Search posts, topics, #tags, or people…"
+              value={exploreTag ?? localSearch}
+              onChange={(e) => {
+                if (exploreTag) openExploreTag(null);
+                setLocalSearch(e.target.value);
               }}
+            />
+            {(exploreTag || localSearch) && (
+              <button
+                type="button"
+                className="hy-search-clear"
+                aria-label="Clear search"
+                onClick={() => {
+                  openExploreTag(null);
+                  setLocalSearch('');
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div
+          className="hy-tabs"
+          role="tablist"
+          aria-label="Explore sections"
+          style={{ '--tab-count': TABS.length, '--tab-index': activeTabIdx } as React.CSSProperties}
+        >
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`hy-tab ${tab === item.id ? 'is-active' : ''}`}
+              onClick={() => setTab(item.id)}
             >
-              ×
+              <span>{item.label}</span>
             </button>
-          )}
+          ))}
+          <span className="hy-tab-indicator" aria-hidden="true" />
         </div>
       </div>
 
-      {/* X-style tabs: Explore | Trending | Media | People */}
-      <div className="hy-feed-tabs" role="tablist" aria-label="Explore sections">
-        {(
-          [
-            { id: 'explore', label: 'Explore' },
-            { id: 'trending', label: 'Trending' },
-            { id: 'media', label: 'Media' },
-            { id: 'people', label: 'People' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`hy-feed-tab ${tab === item.id ? 'is-active' : ''}`}
-            onClick={() => setTab(item.id)}
-          >
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </div>
-
       {exploreTag && (
-        <div className="hy-active-filter-bar">
+        <div className="hy-filter-banner">
           <span>
             Showing results for <strong>{exploreTag}</strong>
           </span>
-          <button type="button" className="ig-link-blue" onClick={() => openExploreTag(null)}>
+          <button type="button" className="hy-link-btn" onClick={() => openExploreTag(null)}>
             Clear
           </button>
         </div>
       )}
 
-      {/* Trending tab or top strip inside Explore */}
+      {/* X-style Trending section with stacked avatars + optional right-side 64×64 thumbnail */}
       {(tab === 'trending' || (tab === 'explore' && !effectiveQuery && trending.length > 0)) && (
-        <section className="hy-trending-section">
-          <h2 className="hy-section-heading">Trending on Feed</h2>
+        <section className="hy-section">
+          <h2 className="hy-section-title">Trending on Feed</h2>
           {trending.length === 0 ? (
-            <p className="hy-empty-sub" style={{ padding: '0 16px 18px' }}>
+            <p className="hy-empty-sub hy-pad-x">
               No trending topics yet. Add topics or #hashtags to posts to see them here.
             </p>
           ) : (
@@ -170,23 +189,31 @@ export const ExploreView: React.FC = () => {
                 <button
                   key={t.label}
                   type="button"
-                  className="hy-trend-list-row"
+                  className="hy-explore-trend"
                   onClick={() => {
                     openExploreTag(t.label);
                     setTab('explore');
                   }}
                 >
-                  <div>
-                    <span className="hy-trend-meta">Trending · {t.count} {t.count === 1 ? 'post' : 'posts'}</span>
+                  <div className="hy-explore-trend-copy">
+                    <span className="hy-trend-kicker">Trending</span>
                     <strong>{t.label}</strong>
-                    {avatars.length > 0 && (
-                      <div className="hy-avatar-stack">
-                        {avatars.map((u) => (
-                          <img key={u!.id} src={u!.avatar} alt="" />
-                        ))}
-                      </div>
-                    )}
+                    <span className="hy-trend-meta">
+                      {avatars.length > 0 && (
+                        <span className="hy-avatar-stack">
+                          {avatars.map((u) => (
+                            <img key={u!.id} src={u!.avatar} alt="" />
+                          ))}
+                        </span>
+                      )}
+                      <span>
+                        {t.count} {t.count === 1 ? 'post' : 'posts'}
+                      </span>
+                    </span>
                   </div>
+                  {t.thumbSrc && (
+                    <img src={t.thumbSrc} alt="" className="hy-explore-trend-thumb" />
+                  )}
                 </button>
               );
             })
@@ -196,36 +223,35 @@ export const ExploreView: React.FC = () => {
 
       {/* People tab */}
       {tab === 'people' && (
-        <section className="hy-people-list">
+        <section className="hy-list">
           {matchingPeople.length === 0 ? (
-            <div className="hy-empty-inline">
-              <p className="hy-empty-title">No matching people</p>
-              <p className="hy-empty-sub">Invite friends to sign up at feedmedia.web.app.</p>
+            <div className="hy-empty">
+              <p className="hy-empty-title">No matching accounts</p>
+              <p className="hy-empty-sub">Try searching a different name or handle.</p>
             </div>
           ) : (
             matchingPeople.map((u) => {
               const following = isFollowing(u.id);
               return (
-                <div key={u.id} className="hy-activity-row">
-                  <button type="button" className="hy-activity-avatar-wrap" onClick={() => openProfile(u.id)}>
-                    <img src={u.avatar} alt={u.username} className="hy-activity-avatar" />
-                  </button>
+                <div key={u.id} className="hy-person-row">
                   <button
                     type="button"
-                    className="hy-activity-content"
-                    style={{ textAlign: 'left' }}
+                    className="hy-person-main"
                     onClick={() => openProfile(u.id)}
                   >
-                    <div className="hy-activity-top">
-                      <strong>{u.fullName}</strong>
-                      {u.verified && <VerifiedBadge size={12} />}
-                    </div>
-                    <p className="hy-activity-text">@{u.username}</p>
-                    {u.bio && <p className="hy-activity-snippet">{u.bio}</p>}
+                    <img src={u.avatar} alt={u.username} />
+                    <span>
+                      <span className="hy-who-name">
+                        <span>{u.fullName}</span>
+                        {u.verified && <VerifiedBadge size={13} />}
+                      </span>
+                      <small>@{u.username}</small>
+                      {u.bio && <span className="hy-person-bio">{u.bio}</span>}
+                    </span>
                   </button>
                   <button
                     type="button"
-                    className={`hy-follow-pill ${following ? 'is-following' : ''}`}
+                    className={`hy-pill-solid ${following ? 'is-following' : ''}`}
                     onClick={() => toggleFollow(u.id)}
                   >
                     {following ? 'Following' : 'Follow'}
@@ -237,56 +263,45 @@ export const ExploreView: React.FC = () => {
         </section>
       )}
 
-      {/* Media 3-column Instagram photo grid */}
+      {/* Instagram-style 3-col Media grid */}
       {tab === 'media' && (
         mediaPosts.length === 0 ? (
-          <div className="hy-empty-inline">
-            <p className="hy-empty-title">No photos yet</p>
-            <p className="hy-empty-sub">Photos shared on Feed will appear in this grid.</p>
+          <div className="hy-empty">
+            <p className="hy-empty-title">No media posts yet</p>
+            <p className="hy-empty-sub">Photos shared on Feed appear here in a crisp grid.</p>
           </div>
         ) : (
-          <div className="ig-explore-grid" style={{ padding: '4px 0 32px' }}>
-            {mediaPosts.map((post) => {
-              const firstMedia = post.media[0];
-              const filterClass =
-                firstMedia.filter && firstMedia.filter !== 'normal'
-                  ? `ig-filter-${firstMedia.filter}`
-                  : '';
+          <div className="hy-media-grid">
+            {mediaPosts.map((p) => {
+              const m = p.media[0];
+              if (!m) return null;
               return (
-                <div
-                  key={post.id}
-                  role="button"
-                  tabIndex={0}
-                  className="ig-grid-tile ig-grid-tile--portrait"
-                  onClick={() => setModal({ type: 'post', postId: post.id })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setModal({ type: 'post', postId: post.id });
-                    }
-                  }}
+                <button
+                  key={p.id}
+                  type="button"
+                  className="hy-media-tile"
+                  aria-label={`View post by ${p.caption || 'member'}`}
+                  onClick={() => setModal({ type: 'post', postId: p.id })}
                 >
-                  {firstMedia.type === 'video' ? (
-                    <video src={firstMedia.src} muted playsInline className={filterClass} />
+                  {m.type === 'video' ? (
+                    <video src={m.src} muted playsInline preload="metadata" />
                   ) : (
-                    <img src={firstMedia.src} alt={firstMedia.alt} className={filterClass} loading="lazy" />
+                    <img src={m.src} alt={m.alt} loading="lazy" />
                   )}
-                  {post.media.length > 1 && (
-                    <span className="ig-tile-type-icon">
-                      <CarouselBadgeIcon size={18} />
+                  {p.media.length > 1 && (
+                    <span className="hy-tile-badge">
+                      <CarouselBadgeIcon size={16} />
                     </span>
                   )}
-                  <div className="ig-tile-overlay">
-                    <span className="ig-tile-stat">
-                      <HeartIcon active size={18} color="#ffffff" />
-                      {formatCompactNumber(post.likedByIds.length)}
+                  <div className="hy-tile-hover">
+                    <span>
+                      <HeartIcon active size={16} color="#fff" /> {formatCompactNumber(p.likedByIds.length)}
                     </span>
-                    <span className="ig-tile-stat">
-                      <CommentIcon size={18} />
-                      {post.comments.length}
+                    <span>
+                      <CommentIcon size={16} /> {formatCompactNumber(p.comments.length)}
                     </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -295,31 +310,22 @@ export const ExploreView: React.FC = () => {
 
       {/* Explore stream */}
       {tab === 'explore' && (
-        <section className="hy-stream">
-          {matchingPosts.length === 0 ? (
-            <div className="hy-empty-inline">
-              <p className="hy-empty-title">
-                {effectiveQuery ? `No results for “${effectiveQuery}”` : 'No posts yet'}
-              </p>
-              <p className="hy-empty-sub">
-                {effectiveQuery
-                  ? 'Try another topic, #hashtag, or username.'
-                  : 'Be the first person on Feed to share a post, thread, or photo.'}
-              </p>
-              {!effectiveQuery && (
-                <button
-                  type="button"
-                  className="hy-follow-pill"
-                  onClick={() => setModal({ type: 'create', initialMode: 'post' })}
-                >
-                  Create post
-                </button>
-              )}
-            </div>
-          ) : (
-            matchingPosts.map((post) => <PostCard key={post.id} post={post} />)
-          )}
-        </section>
+        matchingPosts.length === 0 ? (
+          <div className="hy-empty">
+            <p className="hy-empty-title">Nothing found</p>
+            <p className="hy-empty-sub">
+              {effectiveQuery
+                ? `No posts matched "${effectiveQuery}".`
+                : 'Share the first post on Feed to populate Explore.'}
+            </p>
+          </div>
+        ) : (
+          <div className="hy-stream">
+            {matchingPosts.map((p, i) => (
+              <PostCard key={p.id} post={p} index={i} />
+            ))}
+          </div>
+        )
       )}
     </div>
   );
