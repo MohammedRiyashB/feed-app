@@ -6,8 +6,8 @@ import {
   HeartIcon,
   InstagramGlyph,
   InstagramWordmark,
-  ReelsIcon,
   SunMoonIcon,
+  ThreadIcon,
 } from './Icons';
 
 const MONTHS = [
@@ -32,7 +32,7 @@ const YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 const FOOTER_INFO_TOPICS: Record<string, { title: string; body: string }> = {
   About: {
     title: 'About Feed',
-    body: 'Feed is a live social media web app for sharing photos, stories, and reels and chatting with friends in real time.',
+    body: 'Feed combines fast posts and threads, photo sharing, 24-hour stories, polls, reposts, and real-time direct messaging in one clean app.',
   },
   Help: {
     title: 'Help',
@@ -44,11 +44,11 @@ const FOOTER_INFO_TOPICS: Record<string, { title: string; body: string }> = {
   },
   Terms: {
     title: 'Terms',
-    body: 'Only upload photos, videos, and messages you own or have permission to share. Respect other members and keep conversations safe.',
+    body: 'Only upload photos and messages you own or have permission to share. Respect other members and keep conversations safe.',
   },
   Storage: {
     title: 'Media Storage',
-    body: 'Photos are automatically optimized so they save quickly on the free tier. Video Reels require connecting your server-side UploadThing endpoint (VITE_UPLOADTHING_ENDPOINT).',
+    body: 'Photos are automatically optimized so they save quickly on the free tier. Optional UploadThing integration supports full-resolution cloud uploads.',
   },
   Verified: {
     title: 'Verified Accounts',
@@ -353,7 +353,7 @@ export const AuthGateView: React.FC = () => {
           <div className="ig-auth-signup-card">
             <h1 className="ig-auth-signup-title">Get started on Feed</h1>
             <p className="ig-auth-signup-subtitle">
-              Create your account to share photos, stories, and reels with friends in real time.
+              Create your account to share posts, threads, photos, and stories in real time.
             </p>
 
             <form className="ig-auth-signup-form" onSubmit={handleSignupSubmit} noValidate>
@@ -746,10 +746,10 @@ export const AuthGateView: React.FC = () => {
 
               <div className="ig-auth-card ig-auth-card--right ig-auth-art--ocean">
                 <div className="ig-auth-art-center">
-                  <ReelsIcon size={40} />
-                  <span>Reels</span>
+                  <ThreadIcon size={40} />
+                  <span>Threads</span>
                 </div>
-                <span className="ig-auth-card__reaction">Live</span>
+                <span className="ig-auth-card__reaction">Polls</span>
               </div>
 
               <div className="ig-auth-card ig-auth-card--center ig-auth-art--aurora">

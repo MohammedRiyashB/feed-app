@@ -1,4 +1,4 @@
-import type { AspectChoice, PhotoFilter, ReelMotionTheme } from '../types/instagram';
+import type { AspectChoice, PhotoFilter } from '../types/instagram';
 
 export interface StoryGradientTheme {
   id: string;
@@ -52,13 +52,13 @@ export type LayoutPreset = '2-vertical' | '4-grid';
 
 export interface CreateDraft {
   id: string;
-  mode: 'post' | 'story' | 'reel';
+  mode: 'post' | 'story';
   caption: string;
+  topic: string;
   location: string;
   category: string;
   aspect: AspectChoice;
   filter: PhotoFilter;
-  reelTheme: ReelMotionTheme;
   stickerText: string;
   isCloseFriends: boolean;
   commentsDisabled: boolean;
@@ -66,7 +66,7 @@ export interface CreateDraft {
   savedAt: number;
 }
 
-const DRAFTS_KEY = 'feed_create_drafts_v1';
+const DRAFTS_KEY = 'feed_create_drafts_v2';
 
 export function loadDrafts(): CreateDraft[] {
   try {
@@ -86,7 +86,6 @@ export function saveDraft(draft: CreateDraft): { ok: boolean; drafts: CreateDraf
     localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
     return { ok: true, drafts: next };
   } catch {
-    // Fallback without heavy thumbnail if localStorage quota is tight
     const slim = next.map((item, idx) => (idx === 0 ? { ...item, thumbnail: undefined } : item));
     try {
       localStorage.setItem(DRAFTS_KEY, JSON.stringify(slim));
@@ -196,7 +195,6 @@ export function renderTextStoryCanvas(params: {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle top glow vignette
   const radial = ctx.createRadialGradient(width * 0.5, height * 0.35, 40, width * 0.5, height * 0.35, 540);
   radial.addColorStop(0, 'rgba(255,255,255,0.16)');
   radial.addColorStop(1, 'rgba(0,0,0,0.18)');

@@ -10,6 +10,7 @@ import {
   HeartIcon,
   InfoIcon,
   ReplyIcon,
+  SearchIcon,
   TrashIcon,
   VerifiedBadge,
 } from './Icons';
@@ -36,6 +37,8 @@ export const MessagesView: React.FC = () => {
 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [inboxQuery, setInboxQuery] = useState('');
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'following'>('all');
   const [replyingTo, setReplyingTo] = useState<{ text: string; sender: string } | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -55,6 +58,22 @@ export const MessagesView: React.FC = () => {
         .sort((a, b) => b.updatedAtMs - a.updatedAtMs),
     [db.threads, currentUser.id]
   );
+
+  const filteredThreads = useMemo(() => {
+    const q = inboxQuery.trim().toLowerCase().replace(/^@/, '');
+    return myThreads.filter((t) => {
+      if (inboxFilter === 'unread' && t.unreadCount <= 0) return false;
+      const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
+      if (inboxFilter === 'following' && !currentUser.followingIds.includes(otherId)) return false;
+      if (!q) return true;
+      const other = db.users.find((u) => u.id === otherId);
+      const lastText = t.messages[t.messages.length - 1]?.text ?? '';
+      return (
+        Boolean(other && (other.username.toLowerCase().includes(q) || other.fullName.toLowerCase().includes(q))) ||
+        lastText.toLowerCase().includes(q)
+      );
+    });
+  }, [myThreads, inboxQuery, inboxFilter, currentUser.id, currentUser.followingIds, db.users]);
 
   // Also resolve a virtual empty thread if user clicked "Message" or picked a member in NewMessageModal
   const activeThread = useMemo(() => {
@@ -235,20 +254,77 @@ export const MessagesView: React.FC = () => {
           </span>
         </div>
 
+        <div className="ig-dm-inbox-search">
+          <SearchIcon size={15} />
+          <input
+            type="search"
+            value={inboxQuery}
+            onChange={(e) => setInboxQuery(e.target.value)}
+            placeholder="Search messages"
+            aria-label="Search messages"
+          />
+          {inboxQuery && (
+            <button
+              type="button"
+              className="ig-dm-search-clear"
+              aria-label="Clear search"
+              onClick={() => setInboxQuery('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <div className="ig-dm-inbox-pills" role="tablist" aria-label="Filter conversations">
+          {([
+            ['all', 'All'],
+            ['unread', 'Unread'],
+            ['following', 'Following'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={inboxFilter === key}
+              className={`hy-pill ${inboxFilter === key ? 'is-active' : ''}`}
+              onClick={() => setInboxFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="ig-dm-threads">
-          {myThreads.length === 0 ? (
+          {filteredThreads.length === 0 ? (
             <div style={{ padding: '28px 20px', textAlign: 'center', fontSize: 13, color: 'var(--ig-text-secondary)' }}>
-              <p style={{ marginBottom: 12 }}>No conversations yet.</p>
-              <button
-                type="button"
-                className="ig-btn ig-btn--primary"
-                onClick={() => setModal({ type: 'newMessage' })}
-              >
-                Start a chat
-              </button>
+              <p style={{ marginBottom: 12 }}>
+                {myThreads.length === 0
+                  ? 'No conversations yet.'
+                  : 'No matching chats.'}
+              </p>
+              {myThreads.length === 0 ? (
+                <button
+                  type="button"
+                  className="ig-btn ig-btn--primary"
+                  onClick={() => setModal({ type: 'newMessage' })}
+                >
+                  Start a chat
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="hy-btn-outline"
+                  onClick={() => {
+                    setInboxQuery('');
+                    setInboxFilter('all');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
-            myThreads.map((t) => {
+            filteredThreads.map((t) => {
               const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
               const other = getUser(otherId);
               if (!other) return null;

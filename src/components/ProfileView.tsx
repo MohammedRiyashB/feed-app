@@ -2,18 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import {
-  BookmarkIcon,
   CarouselBadgeIcon,
   CommentIcon,
-  GridIcon,
   HeartIcon,
   LinkChainIcon,
-  PlayIcon,
-  ReelsIcon,
+  ShareArrowIcon,
   SunMoonIcon,
-  TagPersonIcon,
   VerifiedBadge,
 } from './Icons';
+import { PostCard } from './PostCard';
 
 export const ProfileView: React.FC = () => {
   const {
@@ -30,6 +27,7 @@ export const ProfileView: React.FC = () => {
     setModal,
     createCollection,
     toggleTheme,
+    showToast,
   } = useInstagram();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
@@ -49,7 +47,27 @@ export const ProfileView: React.FC = () => {
     [db.posts, user.id]
   );
 
-  const userReels = useMemo(() => userPosts.filter((p) => p.kind === 'reel'), [userPosts]);
+  const mediaPosts = useMemo(() => userPosts.filter((p) => p.media.length > 0), [userPosts]);
+
+  const userReplies = useMemo(() => {
+    const out: { post: (typeof db.posts)[number]; reply: (typeof db.posts)[number]['comments'][number] }[] = [];
+    for (const p of db.posts) {
+      for (const c of p.comments) {
+        if (c.userId === user.id) {
+          out.push({ post: p, reply: c });
+        }
+      }
+    }
+    return out;
+  }, [db.posts, user.id]);
+
+  const repostedPosts = useMemo(
+    () =>
+      db.posts
+        .filter((p) => p.repostedByIds.includes(user.id))
+        .sort((a, b) => b.timestampMs - a.timestampMs),
+    [db.posts, user.id]
+  );
 
   const savedPosts = useMemo(() => {
     const allSaved = db.posts.filter((p) => p.savedByUserIds.includes(currentUser.id));
@@ -59,277 +77,176 @@ export const ProfileView: React.FC = () => {
     return allSaved.filter((p) => col.postIds.includes(p.id));
   }, [db.posts, db.collections, currentUser.id, selectedCollectionId]);
 
-  const taggedPosts = useMemo(
-    () => db.posts.filter((p) => p.tags.some((t) => t.userId === user.id)),
-    [db.posts, user.id]
-  );
-
   const userStories = db.stories.filter((s) => s.userId === user.id);
-  const userHighlights = db.highlights.filter((h) => h.userId === user.id);
 
-  const activeList =
-    tab === 'reels'
-      ? userReels
-      : tab === 'saved' && isMe
-      ? savedPosts
-      : tab === 'tagged'
-      ? taggedPosts
-      : userPosts;
+  const handleShareProfile = () => {
+    const text = `${window.location.origin}/?user=${user.username}`;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    showToast(`Copied @${user.username}'s profile link`);
+  };
 
   return (
-    <div className="ig-profile-page">
-      <header className="ig-profile-header">
-        <div className="ig-profile-header-top">
-          <div className="ig-profile-avatar-wrap">
-            <div
-              className={`ig-profile-avatar-ring ${
-                userStories.length === 0 ? 'ig-profile-avatar-ring--none' : ''
-              }`}
-              onClick={() => {
-                if (userStories.length > 0) {
-                  setModal({ type: 'story', userId: user.id });
-                } else if (isMe) {
-                  setModal({ type: 'create', initialMode: 'story' });
-                }
-              }}
-            >
-              <div className="ig-profile-avatar-inner">
-                <img className="ig-profile-avatar" src={user.avatar} alt={user.username} />
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile-only compact stats next to avatar */}
-          <div className="ig-profile-mobile-stats">
-            <div className="ig-profile-mobile-stat">
-              <strong>{userPosts.length}</strong>
-              <span>posts</span>
-            </div>
-            <button
-              type="button"
-              className="ig-profile-mobile-stat"
-              onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'followers' })}
-            >
-              <strong>{formatCompactNumber(user.followersCount)}</strong>
-              <span>followers</span>
-            </button>
-            <button
-              type="button"
-              className="ig-profile-mobile-stat"
-              onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'following' })}
-            >
-              <strong>{user.followingIds.length}</strong>
-              <span>following</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="ig-profile-info">
-          <div className="ig-profile-top-row">
-            <h1 className="ig-profile-username">
-              <span>{user.username}</span>
+    <div className="hy-profile-page">
+      {/* Threads + X Hybrid Header */}
+      <header className="hy-profile-header">
+        <div className="hy-profile-top-row">
+          <div className="hy-profile-identity">
+            <h1 className="hy-profile-fullname">
+              <span>{user.fullName}</span>
               {user.verified && <VerifiedBadge size={18} />}
             </h1>
-
-            <div className="ig-profile-btn-group">
-              {isMe ? (
-                <>
-                  <button
-                    id="edit-profile-btn"
-                    type="button"
-                    className="ig-btn ig-btn--secondary"
-                    onClick={() => setModal({ type: 'editProfile' })}
-                  >
-                    Edit profile
-                  </button>
-                  <button
-                    type="button"
-                    className="ig-btn ig-btn--secondary"
-                    onClick={() => setModal({ type: 'switchAccount' })}
-                  >
-                    Account
-                  </button>
-                  <button
-                    type="button"
-                    className="ig-btn ig-btn--secondary"
-                    aria-label="Switch appearance"
-                    title="Switch appearance"
-                    onClick={toggleTheme}
-                    style={{ padding: '0 10px' }}
-                  >
-                    <SunMoonIcon isDark={db.theme === 'dark'} size={17} />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className={`ig-btn ${following ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
-                    onClick={() => toggleFollow(user.id)}
-                  >
-                    {following ? 'Following' : 'Follow'}
-                  </button>
-                  <button
-                    type="button"
-                    className="ig-btn ig-btn--secondary"
-                    onClick={() => {
-                      startOrOpenThread(user.id);
-                      setRoute('messages');
-                    }}
-                  >
-                    Message
-                  </button>
-                </>
-              )}
-            </div>
+            <p className="hy-profile-handle">
+              @{user.username}
+              {user.category && <span className="hy-profile-cat"> · {user.category}</span>}
+            </p>
           </div>
 
-          <div className="ig-profile-stats">
-            <span className="ig-profile-stat-btn">
-              <strong>{userPosts.length}</strong> posts
-            </span>
-            <button
-              type="button"
-              className="ig-profile-stat-btn"
-              onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'followers' })}
-            >
-              <strong>{formatCompactNumber(user.followersCount)}</strong> followers
-            </button>
-            <button
-              type="button"
-              className="ig-profile-stat-btn"
-              onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'following' })}
-            >
-              <strong>{user.followingIds.length}</strong> following
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`hy-profile-avatar-btn ${userStories.length > 0 ? 'has-story' : ''}`}
+            onClick={() => {
+              if (userStories.length > 0) setModal({ type: 'story', userId: user.id });
+              else if (isMe) setModal({ type: 'create', initialMode: 'story' });
+            }}
+            aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar`}
+          >
+            <img src={user.avatar} alt={user.username} />
+          </button>
+        </div>
 
-          <div className="ig-profile-bio">
-            <div style={{ fontWeight: 600 }}>{user.fullName}</div>
-            {user.category && (
-              <div style={{ color: 'var(--ig-text-secondary)', marginBottom: 2 }}>
-                {user.category}
-              </div>
-            )}
-            <div style={{ whiteSpace: 'pre-line' }}>{user.bio}</div>
-            {user.website && (
-              <div className="ig-profile-website">
-                <LinkChainIcon size={13} />
-                <span>{user.website}</span>
-              </div>
-            )}
-          </div>
+        {user.bio && <p className="hy-profile-bio">{user.bio}</p>}
+
+        {user.website && (
+          <a
+            href={user.website.startsWith('http') ? user.website : `https://${user.website}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hy-profile-link"
+          >
+            <LinkChainIcon size={13} />
+            <span>{user.website.replace(/^https?:\/\//i, '')}</span>
+          </a>
+        )}
+
+        {/* Clickable Following / Followers counts */}
+        <div className="hy-profile-counts">
+          <button
+            type="button"
+            onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'following' })}
+          >
+            <strong>{formatCompactNumber(user.followingIds.length)}</strong>{' '}
+            <span>Following</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'followers' })}
+          >
+            <strong>{formatCompactNumber(user.followersCount)}</strong>{' '}
+            <span>{user.followersCount === 1 ? 'Follower' : 'Followers'}</span>
+          </button>
+          <span>
+            <strong>{userPosts.length}</strong> {userPosts.length === 1 ? 'Post' : 'Posts'}
+          </span>
+        </div>
+
+        {/* Dual Action Pills (Edit/Share or Follow/Message) */}
+        <div className="hy-profile-actions">
+          {isMe ? (
+            <>
+              <button
+                type="button"
+                className="hy-btn-outline"
+                onClick={() => setModal({ type: 'editProfile' })}
+              >
+                Edit profile
+              </button>
+              <button
+                type="button"
+                className="hy-btn-outline"
+                onClick={handleShareProfile}
+              >
+                <ShareArrowIcon size={15} />
+                <span>Share profile</span>
+              </button>
+              <button
+                type="button"
+                className="hy-btn-icon-outline"
+                aria-label="Toggle theme"
+                onClick={toggleTheme}
+              >
+                <SunMoonIcon isDark={db.theme === 'dark'} size={17} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`hy-follow-pill hy-follow-pill--wide ${following ? 'is-following' : ''}`}
+                onClick={() => toggleFollow(user.id)}
+              >
+                {following ? 'Following' : 'Follow'}
+              </button>
+              <button
+                type="button"
+                className="hy-btn-outline"
+                onClick={() => {
+                  startOrOpenThread(user.id);
+                  setRoute('messages');
+                }}
+              >
+                Message
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      {/* Story Highlights with subtle right fade */}
-      {userHighlights.length > 0 && (
-        <div className="ig-scroll-fade-wrap">
-          <div className="ig-highlights-row no-scrollbar">
-            {userHighlights.map((hl) => (
-              <button
-                key={hl.id}
-                type="button"
-                className="ig-highlight-chip"
-                onClick={() => setModal({ type: 'story', userId: user.id, highlight: hl })}
-              >
-                <div className="ig-highlight-circle">
-                  <img src={hl.coverSrc} alt={hl.title} />
-                </div>
-                <span className="ig-highlight-label">{hl.title}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Profile Tabs (icon-only on mobile <= 767px) */}
-      <div className="ig-profile-tabs" role="tablist" aria-label="Profile sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'posts'}
-          aria-label="Posts"
-          className={`ig-profile-tab ${tab === 'posts' ? 'is-active' : ''}`}
-          onClick={() => setTab('posts')}
-        >
-          <GridIcon size={15} />
-          <span className="ig-profile-tab-label">Posts</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'reels'}
-          aria-label="Reels"
-          className={`ig-profile-tab ${tab === 'reels' ? 'is-active' : ''}`}
-          onClick={() => setTab('reels')}
-        >
-          <ReelsIcon size={16} />
-          <span className="ig-profile-tab-label">Reels</span>
-        </button>
-
-        {isMe && (
+      {/* Hybrid Tabs: Posts | Replies | Media | Reposts | Saved */}
+      <div className="hy-feed-tabs hy-profile-tabs" role="tablist" aria-label="Profile sections">
+        {(
+          [
+            { id: 'posts', label: 'Posts' },
+            { id: 'replies', label: 'Replies' },
+            { id: 'media', label: 'Media' },
+            { id: 'reposts', label: 'Reposts' },
+            ...(isMe ? ([{ id: 'saved', label: 'Saved' }] as const) : []),
+          ] as const
+        ).map((t) => (
           <button
+            key={t.id}
             type="button"
             role="tab"
-            aria-selected={tab === 'saved'}
-            aria-label="Saved"
-            className={`ig-profile-tab ${tab === 'saved' ? 'is-active' : ''}`}
-            onClick={() => setTab('saved')}
+            aria-selected={tab === t.id}
+            className={`hy-feed-tab ${tab === t.id ? 'is-active' : ''}`}
+            onClick={() => setTab(t.id)}
           >
-            <BookmarkIcon size={15} />
-            <span className="ig-profile-tab-label">Saved</span>
+            <span>{t.label}</span>
           </button>
-        )}
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'tagged'}
-          aria-label="Tagged"
-          className={`ig-profile-tab ${tab === 'tagged' ? 'is-active' : ''}`}
-          onClick={() => setTab('tagged')}
-        >
-          <TagPersonIcon size={15} />
-          <span className="ig-profile-tab-label">Tagged</span>
-        </button>
+        ))}
       </div>
 
       {/* Saved Collections Bar */}
       {tab === 'saved' && isMe && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-            padding: '14px 4px',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="hy-collections-bar">
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`ig-chip ${selectedCollectionId === 'all' ? 'is-active' : ''}`}
+              className={`hy-pill ${selectedCollectionId === 'all' ? 'is-active' : ''}`}
               onClick={() => setSelectedCollectionId('all')}
             >
-              All Posts
+              All saved
             </button>
-            {db.collections
-              .filter((c) => c.userId === currentUser.id)
-              .map((col) => (
-                <button
-                  key={col.id}
-                  type="button"
-                  className={`ig-chip ${selectedCollectionId === col.id ? 'is-active' : ''}`}
-                  onClick={() => setSelectedCollectionId(col.id)}
-                >
-                  {col.name} ({col.postIds.length})
-                </button>
-              ))}
+            {db.collections.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`hy-pill ${selectedCollectionId === c.id ? 'is-active' : ''}`}
+                onClick={() => setSelectedCollectionId(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
           </div>
-
           <form
             style={{ display: 'flex', gap: 6 }}
             onSubmit={(e) => {
@@ -342,91 +259,155 @@ export const ProfileView: React.FC = () => {
             <input
               type="text"
               className="ig-input-field"
-              placeholder="+ New collection"
+              placeholder="New collection..."
               value={newCollectionName}
               onChange={(e) => setNewCollectionName(e.target.value)}
-              style={{ width: 150, height: 32, padding: '0 10px' }}
+              style={{ height: 32, width: 140, padding: '0 10px' }}
             />
-            {newCollectionName.trim() && (
-              <button type="submit" className="ig-btn ig-btn--primary">
-                Add
-              </button>
-            )}
+            <button type="submit" className="hy-pill is-active">
+              Add
+            </button>
           </form>
         </div>
       )}
 
-      {/* Modern 3:4 Portrait Grid (Reels tab uses taller vertical ratio + play count) */}
-      {activeList.length === 0 ? (
-        <div style={{ padding: '64px 20px', textAlign: 'center', color: 'var(--ig-text-secondary)' }}>
-          <p style={{ fontWeight: 600, fontSize: 18, color: 'var(--ig-text)', marginBottom: 6 }}>
-            No {tab} yet
-          </p>
-          {isMe && tab === 'posts' && (
-            <button
-              type="button"
-              className="ig-btn ig-btn--primary"
-              onClick={() => setModal({ type: 'create', initialMode: 'post' })}
-            >
-              Share your first photo
-            </button>
+      {/* Tab Contents */}
+      {tab === 'posts' && (
+        <div className="hy-stream">
+          {userPosts.length === 0 ? (
+            <div className="hy-empty-inline">
+              <p className="hy-empty-title">No posts yet</p>
+              {isMe && (
+                <button
+                  type="button"
+                  className="hy-follow-pill"
+                  onClick={() => setModal({ type: 'create', initialMode: 'post' })}
+                >
+                  Write your first post
+                </button>
+              )}
+            </div>
+          ) : (
+            userPosts.map((post) => <PostCard key={post.id} post={post} />)
           )}
         </div>
-      ) : (
-        <div className="ig-profile-grid">
-          {activeList.map((post) => {
-            const m = post.media[0];
-            const filterClass =
-              m.filter && m.filter !== 'normal' ? `ig-filter-${m.filter}` : '';
-            const isReelCard = tab === 'reels';
-            const estViews = Math.max(1200, post.likedByIds.length * 420 + post.comments.length * 90);
-            return (
-              <div
-                key={post.id}
-                role="button"
-                tabIndex={0}
-                className={`ig-grid-tile ${isReelCard ? 'ig-grid-tile--reel' : 'ig-grid-tile--portrait'}`}
-                onClick={() => setModal({ type: 'post', postId: post.id })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setModal({ type: 'post', postId: post.id });
-                  }
-                }}
-              >
-                <img
-                  src={m.src}
-                  alt={m.alt}
-                  className={filterClass}
-                  style={{ objectPosition: 'center 22%' }}
-                  loading="lazy"
-                />
-                <span className="ig-tile-type-icon">
-                  {post.kind === 'reel' ? (
-                    <ReelsIcon size={18} />
-                  ) : post.kind === 'carousel' ? (
-                    <CarouselBadgeIcon size={18} />
-                  ) : null}
-                </span>
-                {isReelCard && (
-                  <span className="ig-tile-views">
-                    <PlayIcon size={13} />
-                    {formatCompactNumber(estViews)}
-                  </span>
-                )}
-                <div className="ig-tile-overlay">
-                  <span className="ig-tile-stat">
-                    <HeartIcon active size={18} color="#fff" />
-                    {formatCompactNumber(post.likedByIds.length)}
-                  </span>
-                  <span className="ig-tile-stat">
-                    <CommentIcon size={18} />
-                    {post.comments.length}
-                  </span>
+      )}
+
+      {tab === 'replies' && (
+        <div className="hy-stream">
+          {userReplies.length === 0 ? (
+            <div className="hy-empty-inline">
+              <p className="hy-empty-title">No replies yet</p>
+              <p className="hy-empty-sub">Replies to posts and threads will show up here.</p>
+            </div>
+          ) : (
+            userReplies.map(({ post, reply }) => {
+              const parentAuthor = getUser(post.userId);
+              return (
+                <div key={reply.id} className="hy-reply-item">
+                  <button
+                    type="button"
+                    className="hy-reply-parent"
+                    onClick={() => setModal({ type: 'post', postId: post.id })}
+                  >
+                    Replying to @{parentAuthor?.username ?? 'user'}: “{(post.caption || 'Photo post').slice(0, 72)}”
+                  </button>
+                  <div className="hy-reply-body">
+                    <img src={user.avatar} alt={user.username} />
+                    <div>
+                      <strong>{user.fullName}</strong> <span>@{user.username} · {reply.createdAt}</span>
+                      <p>{reply.text}</p>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {tab === 'media' && (
+        mediaPosts.length === 0 ? (
+          <div className="hy-empty-inline">
+            <p className="hy-empty-title">No media yet</p>
+          </div>
+        ) : (
+          <div className="ig-explore-grid" style={{ padding: '4px 0 32px' }}>
+            {mediaPosts.map((post) => {
+              const firstMedia = post.media[0];
+              const filterClass =
+                firstMedia.filter && firstMedia.filter !== 'normal'
+                  ? `ig-filter-${firstMedia.filter}`
+                  : '';
+              return (
+                <div
+                  key={post.id}
+                  role="button"
+                  tabIndex={0}
+                  className="ig-grid-tile ig-grid-tile--portrait"
+                  onClick={() => setModal({ type: 'post', postId: post.id })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setModal({ type: 'post', postId: post.id });
+                    }
+                  }}
+                >
+                  {firstMedia.type === 'video' ? (
+                    <video src={firstMedia.src} muted playsInline className={filterClass} />
+                  ) : (
+                    <img src={firstMedia.src} alt={firstMedia.alt} className={filterClass} loading="lazy" />
+                  )}
+                  {post.media.length > 1 && (
+                    <span className="ig-tile-type-icon">
+                      <CarouselBadgeIcon size={18} />
+                    </span>
+                  )}
+                  <div className="ig-tile-overlay">
+                    <span className="ig-tile-stat">
+                      <HeartIcon active size={18} color="#fff" />
+                      {formatCompactNumber(post.likedByIds.length)}
+                    </span>
+                    <span className="ig-tile-stat">
+                      <CommentIcon size={18} />
+                      {post.comments.length}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {tab === 'reposts' && (
+        <div className="hy-stream">
+          {repostedPosts.length === 0 ? (
+            <div className="hy-empty-inline">
+              <p className="hy-empty-title">No reposts yet</p>
+            </div>
+          ) : (
+            repostedPosts.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                repostedByName={isMe ? 'You' : user.fullName}
+              />
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'saved' && isMe && (
+        <div className="hy-stream">
+          {savedPosts.length === 0 ? (
+            <div className="hy-empty-inline">
+              <p className="hy-empty-title">No saved posts yet</p>
+              <p className="hy-empty-sub">Tap the bookmark icon on any post to keep it here.</p>
+            </div>
+          ) : (
+            savedPosts.map((post) => <PostCard key={post.id} post={post} />)
+          )}
         </div>
       )}
     </div>

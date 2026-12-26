@@ -39,7 +39,6 @@ import type {
   Post,
   PostMedia,
   ProfileTab,
-  ReelMotionTheme,
   SavedCollection,
   StoryHighlight,
   StoryItem,
@@ -48,19 +47,21 @@ import type {
 } from '../types/instagram';
 
 export interface CreatePostPayload {
-  kind: 'post' | 'carousel' | 'reel';
+  kind?: 'post' | 'carousel' | 'thread';
   images: string[];
-  mediaType?: 'image' | 'reel' | 'video';
+  mediaType?: 'image' | 'video';
   aspect: AspectChoice;
   filter: PhotoFilter;
   brightness: number;
   contrast: number;
   saturate: number;
   caption: string;
+  topic?: string;
   location: string;
   category: string;
+  quotedPostId?: string;
+  pollOptions?: string[];
   commentsDisabled: boolean;
-  reelTheme?: ReelMotionTheme;
 }
 
 export interface CreateStoryPayload {
@@ -75,7 +76,7 @@ export type ActiveModal =
   | { type: 'none' }
   | { type: 'post'; postId: string }
   | { type: 'story'; userId: string; highlight?: StoryHighlight }
-  | { type: 'create'; initialMode?: 'post' | 'story' | 'reel' }
+  | { type: 'create'; initialMode?: 'post' | 'story'; quotedPostId?: string }
   | { type: 'share'; postId: string }
   | { type: 'likes'; postId: string }
   | { type: 'followers'; userId: string; tab: 'followers' | 'following' }
@@ -140,6 +141,8 @@ interface InstagramContextValue {
   signOutAccount: () => Promise<void>;
   toggleTheme: () => void;
   toggleLikePost: (postId: string, forceLike?: boolean) => void;
+  toggleRepost: (postId: string) => Promise<void>;
+  votePoll: (postId: string, optionIndex: number) => Promise<void>;
   toggleSavePost: (postId: string, collectionId?: string) => void;
   createCollection: (name: string, initialPostId?: string) => void;
   addComment: (postId: string, text: string) => void;
@@ -252,6 +255,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [fsPosts, setFsPosts] = useState<Post[]>([]);
   const [fsComments, setFsComments] = useState<(Comment & { likedByIds: string[] })[]>([]);
   const [fsLikes, setFsLikes] = useState<{ postId: string; ownerId: string }[]>([]);
+  const [fsReposts, setFsReposts] = useState<{ postId: string; ownerId: string }[]>([]);
+  const [fsPollVotes, setFsPollVotes] = useState<
+    { postId: string; ownerId: string; optionIndex: number }[]
+  >([]);
   const [fsSaves, setFsSaves] = useState<{ postId: string; ownerId: string }[]>([]);
   const [fsCollectionsMeta, setFsCollectionsMeta] = useState<
     { id: string; ownerId: string; name: string }[]
@@ -356,6 +363,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFsPosts([]);
       setFsComments([]);
       setFsLikes([]);
+      setFsReposts([]);
+      setFsPollVotes([]);
       setFsSaves([]);
       setFsCollectionsMeta([]);
       setFsCollectionItems([]);
@@ -468,18 +477,24 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               snap.docs.map((d) => {
                 const data = d.data();
                 const ts = Number(data.timestampMs || Date.now());
+                const rawPoll = Array.isArray(data.pollOptions)
+                  ? (data.pollOptions as string[]).filter((s) => typeof s === 'string' && s.trim().length > 0)
+                  : [];
                 return {
                   id: d.id,
                   userId: String(data.authorId),
-                  kind: (data.kind as Post['kind']) || 'post',
+                  kind: (data.kind === 'carousel' || data.kind === 'thread' ? data.kind : 'post') as Post['kind'],
                   media: Array.isArray(data.media) ? (data.media as PostMedia[]) : [],
                   aspect: (data.aspect as AspectChoice) || '4/5',
                   caption: String(data.caption || ''),
+                  topic: data.topic ? String(data.topic) : undefined,
                   location: data.location ? String(data.location) : undefined,
-                  category: String(data.category || 'Photography'),
-                  audioTitle: data.audioTitle ? String(data.audioTitle) : undefined,
+                  category: String(data.category || 'General'),
+                  quotedPostId: data.quotedPostId ? String(data.quotedPostId) : undefined,
+                  poll: rawPoll.length >= 2 ? { options: rawPoll, votes: {} } : undefined,
                   tags: [],
                   likedByIds: [],
+                  repostedByIds: [],
                   savedByUserIds: [],
                   comments: [],
                   commentsDisabled: Boolean(data.commentsDisabled),
@@ -528,6 +543,37 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             );
           },
           logErr('likes')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(firestoreDb, 'reposts'),
+          (snap) => {
+            setFsReposts(
+              snap.docs.map((d) => ({
+                postId: String(d.data().postId),
+                ownerId: String(d.data().ownerId),
+              }))
+            );
+          },
+          logErr('reposts')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(firestoreDb, 'pollVotes'),
+          (snap) => {
+            setFsPollVotes(
+              snap.docs.map((d) => ({
+                postId: String(d.data().postId),
+                ownerId: String(d.data().ownerId),
+                optionIndex: Number(d.data().optionIndex ?? 0),
+              }))
+            );
+          },
+          logErr('pollVotes')
         )
       );
 
@@ -927,6 +973,18 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       likesByPost.get(l.postId)!.push(l.ownerId);
     }
 
+    const repostsByPost = new Map<string, string[]>();
+    for (const r of fsReposts) {
+      if (!repostsByPost.has(r.postId)) repostsByPost.set(r.postId, []);
+      repostsByPost.get(r.postId)!.push(r.ownerId);
+    }
+
+    const pollVotesByPost = new Map<string, Record<string, number>>();
+    for (const v of fsPollVotes) {
+      if (!pollVotesByPost.has(v.postId)) pollVotesByPost.set(v.postId, {});
+      pollVotesByPost.get(v.postId)![v.ownerId] = v.optionIndex;
+    }
+
     const savedSet = new Set(fsSaves.map((s) => s.postId));
 
     const commentsByPost = new Map<string, Comment[]>();
@@ -939,6 +997,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .map((p) => ({
         ...p,
         likedByIds: Array.from(new Set(likesByPost.get(p.id) ?? [])),
+        repostedByIds: Array.from(new Set(repostsByPost.get(p.id) ?? [])),
+        poll: p.poll
+          ? { options: p.poll.options, votes: pollVotesByPost.get(p.id) ?? {} }
+          : undefined,
         savedByUserIds: savedSet.has(p.id) ? [activeUid] : [],
         comments: commentsByPost.get(p.id) ?? [],
       }))
@@ -1026,6 +1088,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fsPosts,
     fsComments,
     fsLikes,
+    fsReposts,
+    fsPollVotes,
     fsSaves,
     fsCollectionsMeta,
     fsCollectionItems,
@@ -1127,6 +1191,56 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [fsLikes, fsPosts, pushNotification, showToast]
   );
 
+  const toggleRepost = useCallback(
+    async (postId: string): Promise<void> => {
+      const user = auth.currentUser;
+      if (!user) return;
+      const repostId = `${postId}_${user.uid}`;
+      const already = fsReposts.some((r) => r.postId === postId && r.ownerId === user.uid);
+      try {
+        const ref = doc(firestoreDb, 'reposts', repostId);
+        if (already) {
+          await deleteDoc(ref);
+          showToast('Removed repost');
+        } else {
+          await setDoc(ref, {
+            postId,
+            ownerId: user.uid,
+            createdAtMs: Date.now(),
+          });
+          const target = fsPosts.find((p) => p.id === postId);
+          if (target) {
+            void pushNotification(target.userId, 'repost', 'reposted your post.', postId);
+          }
+          showToast('Reposted');
+        }
+      } catch (err) {
+        console.error('Repost error:', err);
+        showToast('Could not update repost.');
+      }
+    },
+    [fsReposts, fsPosts, pushNotification, showToast]
+  );
+
+  const votePoll = useCallback(
+    async (postId: string, optionIndex: number): Promise<void> => {
+      const user = auth.currentUser;
+      if (!user) return;
+      try {
+        await setDoc(doc(firestoreDb, 'pollVotes', `${postId}_${user.uid}`), {
+          postId,
+          ownerId: user.uid,
+          optionIndex,
+          createdAtMs: Date.now(),
+        });
+      } catch (err) {
+        console.error('Poll vote error:', err);
+        showToast('Could not submit vote.');
+      }
+    },
+    [showToast]
+  );
+
   const toggleSavePost = useCallback(
     async (postId: string, collectionId?: string) => {
       const user = auth.currentUser;
@@ -1211,7 +1325,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
         const target = fsPosts.find((p) => p.id === postId);
         if (target) {
-          void pushNotification(target.userId, 'comment', `commented: ${clean.slice(0, 80)}`, postId);
+          void pushNotification(target.userId, 'reply', `replied: ${clean.slice(0, 80)}`, postId);
         }
       } catch (err) {
         console.error('Comment error:', err);
@@ -1474,43 +1588,62 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!user) return;
       const now = Date.now();
       const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
-      const safeAlt = (payload.caption || 'Shared media').slice(0, 300);
-      const media: PostMedia[] = payload.images.slice(0, 5).map((src, idx) => ({
+      const safeAlt = (payload.caption || 'Shared photo').slice(0, 300);
+      const cleanImages = payload.images.slice(0, 5);
+      const media: PostMedia[] = cleanImages.map((src, idx) => ({
         id: `m-${now}-${idx}`,
-        type:
-          payload.mediaType === 'video'
-            ? 'video'
-            : payload.kind === 'reel'
-            ? 'reel'
-            : 'image',
+        type: payload.mediaType === 'video' ? 'video' : 'image',
         src,
         alt: safeAlt,
         filter: payload.filter,
         brightness: payload.brightness,
         contrast: payload.contrast,
         saturate: payload.saturate,
-        reelTheme: payload.reelTheme ?? 'tokyo-rain',
       }));
+      const cleanPoll = (payload.pollOptions ?? [])
+        .map((opt) => opt.trim().slice(0, 60))
+        .filter(Boolean)
+        .slice(0, 4);
+      const cleanCaption = payload.caption.trim().slice(0, 2200);
+      const cleanTopic = payload.topic?.trim().slice(0, 40) || '';
+      const cleanQuote = payload.quotedPostId?.trim().slice(0, 128) || '';
+
+      if (media.length === 0 && !cleanCaption && cleanPoll.length < 2 && !cleanQuote) {
+        showToast('Write something or add a photo to post.');
+        return;
+      }
+
+      const kind: Post['kind'] =
+        media.length > 1
+          ? 'carousel'
+          : media.length === 0
+          ? 'thread'
+          : payload.kind === 'thread'
+          ? 'thread'
+          : 'post';
+
       try {
         await addDoc(collection(firestoreDb, 'posts'), {
           authorId: user.uid,
           authorUsername: safeUsername,
           authorName: currentUser.fullName.slice(0, 80),
           authorAvatar: currentUser.avatar.slice(0, 200000),
-          kind: payload.kind === 'reel' ? 'reel' : payload.images.length > 1 ? 'carousel' : 'post',
+          kind,
           media,
           aspect: payload.aspect,
-          caption: payload.caption.trim().slice(0, 2200),
+          caption: cleanCaption,
+          ...(cleanTopic ? { topic: cleanTopic } : {}),
           location: payload.location.trim().slice(0, 120),
-          category: (payload.category || 'Photography').slice(0, 40),
-          audioTitle: payload.kind === 'reel' ? `Original Audio • ${safeUsername}` : '',
+          category: (payload.category || cleanTopic || 'General').slice(0, 40),
+          ...(cleanQuote ? { quotedPostId: cleanQuote } : {}),
+          ...(cleanPoll.length >= 2 ? { pollOptions: cleanPoll } : {}),
           commentsDisabled: payload.commentsDisabled,
           isPublic: true,
           timestampMs: now,
         });
         setModal({ type: 'none' });
-        setRouteState(payload.kind === 'reel' ? 'reels' : 'home');
-        showToast(payload.kind === 'reel' ? 'Your reel has been shared' : 'Your post has been shared');
+        setRouteState('home');
+        showToast(cleanQuote ? 'Quote posted' : kind === 'thread' ? 'Posted to Feed' : 'Your post has been shared');
       } catch (err) {
         console.error('Create post error:', err);
         showToast('Failed to publish. Try a smaller photo or try again.');
@@ -1668,6 +1801,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     signOutAccount,
     toggleTheme,
     toggleLikePost,
+    toggleRepost,
+    votePoll,
     toggleSavePost,
     createCollection,
     addComment,

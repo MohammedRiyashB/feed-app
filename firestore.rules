@@ -91,38 +91,54 @@ service cloud.firestore {
     function isValidPostMedia(item) {
       return item is map
         && item.keys().hasAll(['id', 'type', 'src'])
-        && item.keys().hasOnly(['id', 'type', 'src', 'alt', 'filter', 'brightness', 'contrast', 'saturate', 'reelTheme'])
+        && item.keys().hasOnly(['id', 'type', 'src', 'alt', 'filter', 'brightness', 'contrast', 'saturate'])
         && item.id is string && item.id.size() > 0 && item.id.size() <= 64
-        && item.type in ['image', 'reel', 'video']
+        && item.type in ['image', 'video']
         && item.src is string && item.src.size() > 0 && item.src.size() <= 450000
         && (!('alt' in item) || (item.alt is string && item.alt.size() <= 300))
         && (!('filter' in item) || (item.filter in ['normal', 'clarendon', 'gingham', 'moon', 'lark', 'reyes', 'juno', 'slumber']))
         && (!('brightness' in item) || (item.brightness is number && item.brightness >= 0.5 && item.brightness <= 2.0))
         && (!('contrast' in item) || (item.contrast is number && item.contrast >= 0.5 && item.contrast <= 2.0))
-        && (!('saturate' in item) || (item.saturate is number && item.saturate >= 0.0 && item.saturate <= 2.5))
-        && (!('reelTheme' in item) || (item.reelTheme in ['tokyo-rain', 'coastal-swell', 'synth-pulse', 'matcha-steam', 'hearth-glow']));
+        && (!('saturate' in item) || (item.saturate is number && item.saturate >= 0.0 && item.saturate <= 2.5));
+    }
+
+    function isValidPollOptions(opts) {
+      return opts is list
+        && opts.size() >= 2 && opts.size() <= 4
+        && (opts.size() < 1 || (opts[0] is string && opts[0].size() > 0 && opts[0].size() <= 60))
+        && (opts.size() < 2 || (opts[1] is string && opts[1].size() > 0 && opts[1].size() <= 60))
+        && (opts.size() < 3 || (opts[2] is string && opts[2].size() > 0 && opts[2].size() <= 60))
+        && (opts.size() < 4 || (opts[3] is string && opts[3].size() > 0 && opts[3].size() <= 60));
     }
 
     function isValidFeedPost(data) {
       return hasRequiredFields(['authorId', 'authorUsername', 'kind', 'media', 'aspect', 'isPublic', 'timestampMs'])
-        && hasOnlyAllowedFields(['authorId', 'authorUsername', 'authorName', 'authorAvatar', 'kind', 'media', 'aspect', 'caption', 'location', 'category', 'audioTitle', 'commentsDisabled', 'isPublic', 'timestampMs'])
+        && hasOnlyAllowedFields(['authorId', 'authorUsername', 'authorName', 'authorAvatar', 'kind', 'media', 'aspect', 'caption', 'topic', 'location', 'category', 'quotedPostId', 'pollOptions', 'commentsDisabled', 'isPublic', 'timestampMs'])
         && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
         && data.authorUsername is string && data.authorUsername.size() > 0 && data.authorUsername.size() <= 40
         && data.authorUsername.matches('^[a-z0-9._]+$')
         && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 80))
         && (!('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 200000))
-        && data.kind in ['post', 'carousel', 'reel']
-        && data.media is list && data.media.size() >= 1 && data.media.size() <= 5
+        && data.kind in ['post', 'carousel', 'thread']
+        && data.media is list && data.media.size() <= 5
         && (data.media.size() < 1 || isValidPostMedia(data.media[0]))
         && (data.media.size() < 2 || isValidPostMedia(data.media[1]))
         && (data.media.size() < 3 || isValidPostMedia(data.media[2]))
         && (data.media.size() < 4 || isValidPostMedia(data.media[3]))
         && (data.media.size() < 5 || isValidPostMedia(data.media[4]))
+        && (
+          data.media.size() >= 1
+          || ('caption' in data && data.caption is string && data.caption.size() > 0)
+          || ('pollOptions' in data && isValidPollOptions(data.pollOptions))
+          || ('quotedPostId' in data && data.quotedPostId is string && data.quotedPostId.size() > 0)
+        )
         && data.aspect in ['4/5', '1/1', '4/3']
         && (!('caption' in data) || (data.caption is string && data.caption.size() <= 2200))
+        && (!('topic' in data) || (data.topic is string && data.topic.size() <= 40))
         && (!('location' in data) || (data.location is string && data.location.size() <= 120))
         && (!('category' in data) || (data.category is string && data.category.size() <= 40))
-        && (!('audioTitle' in data) || (data.audioTitle is string && data.audioTitle.size() <= 120))
+        && (!('quotedPostId' in data) || (data.quotedPostId is string && data.quotedPostId.size() <= 128))
+        && (!('pollOptions' in data) || isValidPollOptions(data.pollOptions))
         && (!('commentsDisabled' in data) || data.commentsDisabled is bool)
         && data.isPublic is bool
         && data.timestampMs is int && data.timestampMs > 0;
@@ -146,6 +162,23 @@ service cloud.firestore {
         && hasOnlyAllowedFields(['postId', 'ownerId', 'createdAtMs'])
         && data.postId is string && data.postId.size() > 0 && data.postId.size() <= 128
         && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidRepost(data) {
+      return hasRequiredFields(['postId', 'ownerId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['postId', 'ownerId', 'createdAtMs'])
+        && data.postId is string && data.postId.size() > 0 && data.postId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidPollVote(data) {
+      return hasRequiredFields(['postId', 'ownerId', 'optionIndex', 'createdAtMs'])
+        && hasOnlyAllowedFields(['postId', 'ownerId', 'optionIndex', 'createdAtMs'])
+        && data.postId is string && data.postId.size() > 0 && data.postId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.optionIndex is int && data.optionIndex >= 0 && data.optionIndex <= 3
         && data.createdAtMs is int && data.createdAtMs > 0;
     }
 
@@ -231,7 +264,7 @@ service cloud.firestore {
         && data.recipientId is string && data.recipientId.size() > 0 && data.recipientId.size() <= 128
         && data.actorId is string && data.actorId == request.auth.uid
         && data.recipientId != data.actorId
-        && data.type in ['like', 'comment', 'follow', 'mention']
+        && data.type in ['like', 'comment', 'reply', 'follow', 'repost', 'mention']
         && (!('postId' in data) || (data.postId is string && data.postId.size() <= 128))
         && data.text is string && data.text.size() > 0 && data.text.size() <= 200
         && data.read is bool
@@ -301,6 +334,31 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && likeId == (request.resource.data.postId + '_' + request.auth.uid)
         && isValidPostLike(request.resource.data)
+        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /reposts/{repostId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && repostId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidRepost(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /pollVotes/{voteId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && voteId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPollVote(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && voteId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPollVote(request.resource.data)
         && areImmutableFieldsUnchanged(['postId', 'ownerId']);
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ActivityView } from './components/ActivityView';
 import { AuthGateView } from './components/AuthGateView';
 import { ExploreView } from './components/ExploreView';
 import { HomeFeed } from './components/HomeFeed';
@@ -7,7 +8,6 @@ import { MessagesView } from './components/MessagesView';
 import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
 import { ProfileView } from './components/ProfileView';
-import { ReelsView } from './components/ReelsView';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
 
 const AppWorkspace: React.FC = () => {
@@ -66,7 +66,6 @@ const AppWorkspace: React.FC = () => {
     );
   }
 
-  // Strict live auth gate — users must sign in or create an account to enter Feed
   if (!authUser) {
     return (
       <>
@@ -95,7 +94,7 @@ const AppWorkspace: React.FC = () => {
         <div key={route} className="ig-route-enter">
           {route === 'home' && <HomeFeed />}
           {route === 'explore' && <ExploreView />}
-          {route === 'reels' && <ReelsView />}
+          {route === 'activity' && <ActivityView />}
           {route === 'messages' && <MessagesView />}
           {route === 'profile' && <ProfileView />}
         </div>

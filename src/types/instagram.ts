@@ -1,8 +1,8 @@
-export type NavRoute = 'home' | 'explore' | 'reels' | 'messages' | 'profile';
+export type NavRoute = 'home' | 'explore' | 'activity' | 'messages' | 'profile';
 
 export type DrawerPanel = 'none' | 'search' | 'notifications';
 
-export type ProfileTab = 'posts' | 'reels' | 'saved' | 'tagged';
+export type ProfileTab = 'posts' | 'replies' | 'media' | 'reposts' | 'saved';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -17,8 +17,6 @@ export type PhotoFilter =
   | 'slumber';
 
 export type AspectChoice = '4/5' | '1/1' | '4/3';
-
-export type ReelMotionTheme = 'tokyo-rain' | 'coastal-swell' | 'synth-pulse' | 'matcha-steam' | 'hearth-glow';
 
 export interface User {
   id: string;
@@ -48,39 +46,45 @@ export interface Comment {
 
 export interface PostMedia {
   id: string;
-  type: 'image' | 'reel' | 'video';
+  type: 'image' | 'video';
   src: string;
   alt: string;
   filter?: PhotoFilter;
   brightness?: number;
   contrast?: number;
   saturate?: number;
-  reelTheme?: ReelMotionTheme;
+}
+
+export interface PostPoll {
+  options: string[];
+  votes: Record<string, number>; // userId -> optionIndex
 }
 
 export interface PersonTag {
   userId: string;
   username: string;
-  x: number; // percentage 0..100
-  y: number; // percentage 0..100
+  x: number;
+  y: number;
 }
 
 export interface Post {
   id: string;
   userId: string;
-  kind: 'post' | 'carousel' | 'reel';
+  kind: 'post' | 'carousel' | 'thread';
   media: PostMedia[];
   aspect: AspectChoice;
   caption: string;
+  topic?: string;
   location?: string;
   category: string;
-  audioTitle?: string;
+  quotedPostId?: string;
+  poll?: PostPoll;
   tags: PersonTag[];
   likedByIds: string[];
+  repostedByIds: string[];
   savedByUserIds: string[];
   comments: Comment[];
   commentsDisabled?: boolean;
-  viewsCount?: number;
   createdAt: string;
   timestampMs: number;
 }
@@ -127,7 +131,7 @@ export interface MessageThread {
 
 export interface NotificationItem {
   id: string;
-  type: 'like' | 'comment' | 'follow' | 'mention';
+  type: 'like' | 'comment' | 'reply' | 'follow' | 'repost' | 'mention';
   actorId: string;
   postId?: string;
   text: string;

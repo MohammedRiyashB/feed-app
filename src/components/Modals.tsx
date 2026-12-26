@@ -10,9 +10,10 @@ import {
   CommentIcon,
   HeartIcon,
   MessagesIcon,
+  QuoteIcon,
+  RepostIcon,
   VerifiedBadge,
 } from './Icons';
-import { MotionReelCanvas } from './MotionReelCanvas';
 import { RichText } from './RichText';
 import { StoryViewer } from './StoryViewer';
 
@@ -40,7 +41,12 @@ export const ModalsRoot: React.FC = () => {
     );
   }
   if (modal.type === 'create') {
-    return <CreateStudioModal initialMode={modal.initialMode} />;
+    return (
+      <CreateStudioModal
+        initialMode={modal.initialMode}
+        quotedPostId={modal.quotedPostId}
+      />
+    );
   }
   if (modal.type === 'post') {
     return <PostDetailModal postId={modal.postId} />;
@@ -81,12 +87,15 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
     currentUser,
     getUser,
     toggleLikePost,
+    toggleRepost,
+    votePoll,
     toggleSavePost,
     createCollection,
     addComment,
     toggleLikeComment,
     deletePost,
     openProfile,
+    openExploreTag,
     setModal,
   } = useInstagram();
 
@@ -101,12 +110,19 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
   if (!author) return null;
 
   const isLiked = post.likedByIds.includes(currentUser.id);
+  const isReposted = post.repostedByIds.includes(currentUser.id);
   const isSaved = post.savedByUserIds.includes(currentUser.id);
   const activeMedia = post.media[slideIdx] ?? post.media[0];
   const filterClass =
-    activeMedia.filter && activeMedia.filter !== 'normal'
+    activeMedia?.filter && activeMedia.filter !== 'normal'
       ? `ig-filter-${activeMedia.filter}`
       : '';
+  const quotedPost = post.quotedPostId
+    ? db.posts.find((p) => p.id === post.quotedPostId)
+    : undefined;
+  const quotedAuthor = quotedPost ? getUser(quotedPost.userId) : undefined;
+  const pollTotal = post.poll ? Object.keys(post.poll.votes).length : 0;
+  const myVote = post.poll ? post.poll.votes[currentUser.id] : undefined;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +136,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
       className="ig-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Post details"
+      aria-label="Thread details"
       onClick={() => setModal({ type: 'none' })}
     >
       <button
@@ -132,43 +148,50 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
         <CloseIcon size={20} />
       </button>
 
-      <div className="ig-post-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="ig-post-modal__media">
-          {activeMedia.type === 'reel' ? (
-            <MotionReelCanvas
-              src={activeMedia.src}
-              theme={activeMedia.reelTheme}
-              filter={activeMedia.filter}
-              playing
-              className="ig-post-img"
-            />
-          ) : (
-            <img src={activeMedia.src} alt={activeMedia.alt} className={filterClass} />
-          )}
+      <div
+        className={`ig-post-modal ${!activeMedia ? 'is-thread-only' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {activeMedia && (
+          <div className="ig-post-modal__media">
+            {activeMedia.type === 'video' ? (
+              <video
+                src={activeMedia.src}
+                controls
+                muted
+                loop
+                playsInline
+                className={filterClass}
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              />
+            ) : (
+              <img src={activeMedia.src} alt={activeMedia.alt} className={filterClass} />
+            )}
 
-          {post.media.length > 1 && (
-            <>
-              {slideIdx > 0 && (
-                <button
-                  type="button"
-                  className="ig-carousel-btn ig-carousel-btn--prev"
-                  onClick={() => setSlideIdx((i) => i - 1)}
-                >
-                  <ChevronIcon dir="left" size={14} />
-                </button>
-              )}
-              {slideIdx < post.media.length - 1 && (
-                <button
-                  type="button"
-                  className="ig-carousel-btn ig-carousel-btn--next"
-                  onClick={() => setSlideIdx((i) => i + 1)}
-                >
-                  <ChevronIcon dir="right" size={14} />
-                </button>
-              )}
-            </>
-          )}
-        </div>
+            {post.media.length > 1 && (
+              <>
+                {slideIdx > 0 && (
+                  <button
+                    type="button"
+                    className="ig-carousel-btn ig-carousel-btn--prev"
+                    onClick={() => setSlideIdx((i) => i - 1)}
+                  >
+                    <ChevronIcon dir="left" size={14} />
+                  </button>
+                )}
+                {slideIdx < post.media.length - 1 && (
+                  <button
+                    type="button"
+                    className="ig-carousel-btn ig-carousel-btn--next"
+                    onClick={() => setSlideIdx((i) => i + 1)}
+                  >
+                    <ChevronIcon dir="right" size={14} />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         <div className="ig-post-modal__pane">
           <div
@@ -192,104 +215,176 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
               />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  {author.username}
+                  {author.fullName}
                   {author.verified && <VerifiedBadge size={12} />}
                 </div>
-                {post.location && (
-                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
-                    {post.location}
-                  </div>
-                )}
+                <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                  @{author.username}
+                  {post.topic ? ` · ${post.topic}` : ''}
+                  {post.location ? ` · ${post.location}` : ''}
+                </div>
               </div>
             </button>
 
-            {author.id === currentUser.id && (
-              <button
-                type="button"
-                style={{ fontSize: 12, fontWeight: 600, color: 'var(--ig-like)' }}
-                onClick={() => deletePost(post.id)}
-              >
-                Delete
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {author.id === currentUser.id && (
+                <button
+                  type="button"
+                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--ig-like)' }}
+                  onClick={() => deletePost(post.id)}
+                >
+                  Delete
+                </button>
+              )}
+              {!activeMedia && (
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setModal({ type: 'none' })}
+                  style={{ color: 'var(--ig-text-secondary)', display: 'inline-flex' }}
+                >
+                  <CloseIcon size={18} />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="ig-post-modal__comments">
-            {post.caption && (
-              <div style={{ display: 'flex', gap: 10 }}>
-                <img
-                  src={author.avatar}
-                  alt={author.username}
-                  style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                />
-                <div style={{ fontSize: 14, lineHeight: 1.45 }}>
-                  <button
-                    type="button"
-                    className="ig-username"
-                    style={{ marginRight: 6 }}
-                    onClick={() => openProfile(author.id)}
-                  >
-                    {author.username}
-                  </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--ig-border-subtle)' }}>
+              {post.caption && (
+                <div style={{ fontSize: 15, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
                   <RichText text={post.caption} />
-                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', marginTop: 4 }}>
-                    {post.createdAt}
-                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {post.comments.map((c) => {
-              const commenter = getUser(c.userId);
-              if (!commenter) return null;
-              const liked = c.likedByIds.includes(currentUser.id);
-              return (
-                <div key={c.id} style={{ display: 'flex', gap: 10, justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <img
-                      src={commenter.avatar}
-                      alt={commenter.username}
-                      style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                    />
-                    <div style={{ fontSize: 14 }}>
+              {post.topic && (
+                <button
+                  type="button"
+                  className="hy-post-topic"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => {
+                    setModal({ type: 'none' });
+                    openExploreTag(post.topic!);
+                  }}
+                >
+                  › {post.topic}
+                </button>
+              )}
+
+              {post.poll && (
+                <div className="hy-poll">
+                  {post.poll.options.map((opt, idx) => {
+                    const count = Object.values(post.poll!.votes).filter((v) => v === idx).length;
+                    const pct = pollTotal > 0 ? Math.round((count / pollTotal) * 100) : 0;
+                    const picked = myVote === idx;
+                    return (
                       <button
+                        key={`${opt}-${idx}`}
                         type="button"
-                        className="ig-username"
-                        style={{ marginRight: 6 }}
-                        onClick={() => openProfile(commenter.id)}
+                        className={`hy-poll-option ${picked ? 'is-picked' : ''} ${myVote !== undefined ? 'has-voted' : ''}`}
+                        onClick={() => void votePoll(post.id, idx)}
                       >
-                        {commenter.username}
+                        {myVote !== undefined && (
+                          <span className="hy-poll-bar" style={{ width: `${pct}%` }} aria-hidden="true" />
+                        )}
+                        <span className="hy-poll-label">{opt}</span>
+                        {myVote !== undefined && <span className="hy-poll-pct">{pct}%</span>}
                       </button>
-                      <RichText text={c.text} />
-                      <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', marginTop: 3 }}>
-                        {c.createdAt}
-                        {c.likedByIds.length > 0 && ` • ${c.likedByIds.length} likes`}
+                    );
+                  })}
+                  <span className="hy-poll-meta">{pollTotal} {pollTotal === 1 ? 'vote' : 'votes'}</span>
+                </div>
+              )}
+
+              {quotedPost && quotedAuthor && (
+                <div
+                  className="hy-quote-card"
+                  onClick={() => setModal({ type: 'post', postId: quotedPost.id })}
+                >
+                  <div className="hy-quote-head">
+                    <img src={quotedAuthor.avatar} alt={quotedAuthor.username} />
+                    <strong>{quotedAuthor.fullName}</strong>
+                    {quotedAuthor.verified && <VerifiedBadge size={12} />}
+                    <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
+                  </div>
+                  {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption}</p>}
+                  {quotedPost.media[0] && (
+                    <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
+                  )}
+                </div>
+              )}
+
+              <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                {post.createdAt} · {formatCompactNumber(post.likedByIds.length)} likes · {formatCompactNumber(post.repostedByIds.length)} reposts · {post.comments.length} replies
+              </div>
+            </div>
+
+            {post.comments.length === 0 ? (
+              <p style={{ fontSize: 13, color: 'var(--ig-text-secondary)', textAlign: 'center', padding: '16px 0' }}>
+                No replies yet. Start the thread below.
+              </p>
+            ) : (
+              post.comments.map((c) => {
+                const commenter = getUser(c.userId);
+                if (!commenter) return null;
+                const liked = c.likedByIds.includes(currentUser.id);
+                return (
+                  <div key={c.id} style={{ display: 'flex', gap: 10, justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <img
+                        src={commenter.avatar}
+                        alt={commenter.username}
+                        style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                      />
+                      <div style={{ fontSize: 14 }}>
+                        <button
+                          type="button"
+                          className="ig-username"
+                          style={{ marginRight: 6 }}
+                          onClick={() => openProfile(commenter.id)}
+                        >
+                          {commenter.username}
+                        </button>
+                        <RichText text={c.text} />
+                        <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', marginTop: 3 }}>
+                          {c.createdAt}
+                          {c.likedByIds.length > 0 && ` • ${c.likedByIds.length} likes`}
+                        </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleLikeComment(post.id, c.id)}
+                      style={{ alignSelf: 'flex-start', paddingTop: 4 }}
+                    >
+                      <HeartIcon active={liked} size={13} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleLikeComment(post.id, c.id)}
-                    style={{ alignSelf: 'flex-start', paddingTop: 4 }}
-                  >
-                    <HeartIcon active={liked} size={13} />
-                  </button>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
-          {/* Actions & Save to Collection */}
           <div style={{ borderTop: '1px solid var(--ig-border)', padding: '10px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-              <div style={{ display: 'flex', gap: 14 }}>
-                <button type="button" onClick={() => toggleLikePost(post.id)}>
-                  <HeartIcon active={isLiked} size={24} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                <button type="button" aria-label="Like" onClick={() => toggleLikePost(post.id)}>
+                  <HeartIcon active={isLiked} size={22} color={isLiked ? 'var(--ig-like)' : 'currentColor'} />
                 </button>
-                <button type="button" onClick={() => setModal({ type: 'share', postId: post.id })}>
-                  <MessagesIcon size={23} />
+                <button type="button" aria-label="Repost" onClick={() => void toggleRepost(post.id)}>
+                  <RepostIcon active={isReposted} size={21} />
                 </button>
-                {!post.commentsDisabled && <CommentIcon size={23} />}
+                <button
+                  type="button"
+                  aria-label="Quote post"
+                  onClick={() => setModal({ type: 'create', initialMode: 'post', quotedPostId: post.id })}
+                >
+                  <QuoteIcon size={19} />
+                </button>
+                <button type="button" aria-label="Share in Messages" onClick={() => setModal({ type: 'share', postId: post.id })}>
+                  <MessagesIcon size={21} />
+                </button>
+                {!post.commentsDisabled && <CommentIcon size={21} />}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -300,8 +395,8 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                 >
                   Save to collection
                 </button>
-                <button type="button" onClick={() => toggleSavePost(post.id)}>
-                  <BookmarkIcon active={isSaved} size={23} />
+                <button type="button" aria-label="Bookmark" onClick={() => toggleSavePost(post.id)}>
+                  <BookmarkIcon active={isSaved} size={21} />
                 </button>
               </div>
             </div>
@@ -356,10 +451,6 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
               </div>
             )}
 
-            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>
-              {formatCompactNumber(post.likedByIds.length)} likes
-            </div>
-
             {!post.commentsDisabled && (
               <form
                 onSubmit={handleSubmit}
@@ -373,7 +464,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                 <input
                   type="text"
                   className="ig-add-comment-input"
-                  placeholder="Add a comment..."
+                  placeholder={`Reply to @${author.username}...`}
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
                 />
@@ -382,7 +473,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                   className="ig-post-comment-btn"
                   disabled={!commentText.trim()}
                 >
-                  Post
+                  Reply
                 </button>
               </form>
             )}

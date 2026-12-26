@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import type { Post } from '../types/instagram';
@@ -6,30 +6,21 @@ import {
   BookmarkIcon,
   ChevronIcon,
   CommentIcon,
-  EmojiSmileIcon,
   HeartIcon,
-  MessagesIcon,
   MoreDotsIcon,
-  MusicNoteIcon,
-  ReelsIcon,
-  TagPersonIcon,
+  PlusIcon,
+  QuoteIcon,
+  RepostIcon,
+  ShareArrowIcon,
   VerifiedBadge,
-  VolumeIcon,
 } from './Icons';
-import { MotionReelCanvas } from './MotionReelCanvas';
 import { RichText } from './RichText';
 
-const QUICK_EMOJIS = ['❤️', '🔥', '🙌', '😍', '👏', '✨'];
-
-function truncateAtWordBoundary(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  const slice = text.slice(0, maxLen);
-  const lastSpace = slice.lastIndexOf(' ');
-  const cut = lastSpace > maxLen * 0.45 ? slice.slice(0, lastSpace) : slice;
-  return `${cut.replace(/[.,;:\s]+$/, '')}... `;
-}
-
-export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
+export const PostCard: React.FC<{
+  post: Post;
+  repostedByName?: string;
+  showThreadLine?: boolean;
+}> = ({ post, repostedByName, showThreadLine = false }) => {
   const {
     db,
     currentUser,
@@ -37,644 +28,439 @@ export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
     isFollowing,
     toggleFollow,
     toggleLikePost,
+    toggleRepost,
+    votePoll,
     toggleSavePost,
-    addComment,
-    toggleLikeComment,
     deletePost,
     openProfile,
     openExploreTag,
     setModal,
-    setRoute,
     showToast,
   } = useInstagram();
 
-  const author = getUser(post.userId);
   const [slideIdx, setSlideIdx] = useState(0);
-  const [heartBurstKey, setHeartBurstKey] = useState(0);
-  const [showTags, setShowTags] = useState(false);
-  const [captionExpanded, setCaptionExpanded] = useState(false);
-  const [commentText, setCommentText] = useState('');
-  const [showEmojiBar, setShowEmojiBar] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const [reelPlaying, setReelPlaying] = useState(true);
-  const [reelMuted, setReelMuted] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [repostMenuOpen, setRepostMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
-  const commentInputRef = useRef<HTMLInputElement | null>(null);
-  const lastTapRef = useRef(0);
-
+  const author = getUser(post.userId);
   if (!author) return null;
 
+  const isMe = author.id === currentUser.id;
+  const following = isFollowing(author.id);
+  const hasStory = db.stories.some((s) => s.userId === author.id);
   const isLiked = post.likedByIds.includes(currentUser.id);
+  const isReposted = post.repostedByIds.includes(currentUser.id);
   const isSaved = post.savedByUserIds.includes(currentUser.id);
-  const authorStories = db.stories.filter((s) => s.userId === author.id);
-  const hasStory = authorStories.length > 0;
-  const allStoriesSeen =
-    hasStory && authorStories.every((s) => s.viewedByIds.includes(currentUser.id));
 
-  const followingAuthor = isFollowing(author.id);
-  const isOwnPost = author.id === currentUser.id;
-  const isReel = post.kind === 'reel';
-  const totalSlides = post.media.length;
+  const quotedPost = post.quotedPostId
+    ? db.posts.find((p) => p.id === post.quotedPostId)
+    : undefined;
+  const quotedAuthor = quotedPost ? getUser(quotedPost.userId) : undefined;
 
-  const firstLiker = post.likedByIds
-    .map((id) => getUser(id))
-    .find((u) => u && u.id !== currentUser.id);
+  const activeMedia = post.media[slideIdx] ?? post.media[0];
+  const filterClass =
+    activeMedia?.filter && activeMedia.filter !== 'normal' ? `ig-filter-${activeMedia.filter}` : '';
+  const customFilterStyle =
+    activeMedia &&
+    ((activeMedia.brightness ?? 1) !== 1 ||
+      (activeMedia.contrast ?? 1) !== 1 ||
+      (activeMedia.saturate ?? 1) !== 1)
+      ? `brightness(${activeMedia.brightness ?? 1}) contrast(${activeMedia.contrast ?? 1}) saturate(${
+          activeMedia.saturate ?? 1
+        })`
+      : undefined;
 
-  const triggerDoubleTapLike = () => {
-    setHeartBurstKey((k) => k + 1);
-    toggleLikePost(post.id, true);
-  };
+  const isLongText = post.caption.length > 260;
+  const displayedCaption =
+    isLongText && !expanded ? `${post.caption.slice(0, 260).replace(/\s+\S*$/, '')}…` : post.caption;
 
-  const handleMediaClick = () => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      triggerDoubleTapLike();
-    } else if (isReel) {
-      setReelPlaying((p) => !p);
-    }
-    lastTapRef.current = now;
-  };
-
-  const handleSubmitComment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!commentText.trim()) return;
-    addComment(post.id, commentText);
-    setCommentText('');
-    setShowEmojiBar(false);
-  };
-
-  const slideAspectClass =
-    post.aspect === '1/1'
-      ? 'ig-post-media-slide--square'
-      : post.aspect === '4/3'
-      ? 'ig-post-media-slide--landscape'
-      : '';
-
-  const longCaption = post.caption.length > 108;
-  const shownCaption =
-    !longCaption || captionExpanded ? post.caption : truncateAtWordBoundary(post.caption, 108);
+  // Real Poll tally
+  const pollTotal = post.poll ? Object.keys(post.poll.votes).length : 0;
+  const myVote = post.poll ? post.poll.votes[currentUser.id] : undefined;
 
   return (
-    <article className="ig-post-card" id={`post-card-${post.id}`}>
-      {/* Header */}
-      <header className="ig-post-header">
-        <div className="ig-post-author">
-          <button
-            type="button"
-            className={`ig-avatar-ring-sm ${
-              !hasStory
-                ? 'ig-avatar-ring-sm--none'
-                : allStoriesSeen
-                ? 'ig-avatar-ring-sm--seen'
-                : ''
-            }`}
-            onClick={() =>
-              hasStory
-                ? setModal({ type: 'story', userId: author.id })
-                : openProfile(author.id)
-            }
-            aria-label={hasStory ? `View ${author.username}'s story` : `Open ${author.username}'s profile`}
-          >
-            <div className="ig-avatar-ring-sm-inner">
-              <img className="ig-avatar-sm" src={author.avatar} alt={author.username} />
-            </div>
-          </button>
+    <article
+      className="hy-post"
+      aria-label={`Post by ${author.username}`}
+      onClick={() => setModal({ type: 'post', postId: post.id })}
+    >
+      {repostedByName && (
+        <div className="hy-post-repost-banner">
+          <RepostIcon size={13} />
+          <span>{repostedByName} reposted</span>
+        </div>
+      )}
 
-          <div className="ig-post-meta">
-            <div className="ig-post-meta-top">
+      <div className="hy-post-layout">
+        {/* Left Avatar + Threads quick follow '+' + connector line */}
+        <div className="hy-post-gutter">
+          <div className="hy-post-avatar-wrap">
+            <button
+              type="button"
+              className={`hy-post-avatar-ring ${hasStory ? 'has-story' : ''}`}
+              aria-label={hasStory ? `View ${author.username}'s story` : `View ${author.username}'s profile`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (hasStory) setModal({ type: 'story', userId: author.id });
+                else openProfile(author.id);
+              }}
+            >
+              <img src={author.avatar} alt={author.username} />
+            </button>
+
+            {!isMe && !following && (
               <button
                 type="button"
-                className="ig-username"
-                onClick={() => openProfile(author.id)}
+                className="hy-avatar-follow-badge"
+                aria-label={`Follow ${author.username}`}
+                title={`Follow @${author.username}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFollow(author.id);
+                }}
               >
-                {author.username}
+                <PlusIcon size={10} />
               </button>
-              {author.verified && <VerifiedBadge size={13} />}
-              <span className="ig-dot-sep">•</span>
-              <span className="ig-time-ago">{post.createdAt}</span>
-              {!isOwnPost && !followingAuthor && (
-                <>
-                  <span className="ig-dot-sep">•</span>
+            )}
+          </div>
+
+          {(showThreadLine || post.comments.length > 0) && <span className="hy-thread-line" aria-hidden="true" />}
+        </div>
+
+        {/* Right Content Column */}
+        <div className="hy-post-body">
+          {/* Header Row: Full name ✓ @handle > topic · time ... */}
+          <div className="hy-post-header">
+            <div className="hy-post-author-line">
+              <button
+                type="button"
+                className="hy-post-name"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProfile(author.id);
+                }}
+              >
+                {author.fullName}
+              </button>
+              {author.verified && <VerifiedBadge size={14} />}
+              <button
+                type="button"
+                className="hy-post-handle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProfile(author.id);
+                }}
+              >
+                @{author.username}
+              </button>
+              {post.topic && (
+                <button
+                  type="button"
+                  className="hy-post-topic"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openExploreTag(post.topic!);
+                  }}
+                >
+                  › {post.topic}
+                </button>
+              )}
+              <span className="hy-post-time">· {post.createdAt}</span>
+            </div>
+
+            <div className="hy-post-menu-wrap" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className="hy-post-more-btn"
+                aria-label="Post options"
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                <MoreDotsIcon size={18} />
+              </button>
+
+              {menuOpen && (
+                <div className="hy-menu-popover">
                   <button
                     type="button"
-                    className="ig-follow-inline"
-                    onClick={() => toggleFollow(author.id)}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(`${window.location.origin}/?post=${post.id}`).catch(() => {});
+                      showToast('Link copied');
+                      setMenuOpen(false);
+                    }}
                   >
-                    Follow
+                    Copy link
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSavePost(post.id);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    {isSaved ? 'Remove bookmark' : 'Bookmark'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setModal({ type: 'share', postId: post.id });
+                    }}
+                  >
+                    Send in Messages
+                  </button>
+                  {isMe && (
+                    <button
+                      type="button"
+                      className="is-danger"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        deletePost(post.id);
+                      }}
+                    >
+                      Delete post
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Caption / Thread Text */}
+          {post.caption && (
+            <div className="hy-post-text">
+              <RichText text={displayedCaption} />
+              {isLongText && (
+                <button
+                  type="button"
+                  className="hy-more-toggle"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setExpanded((v) => !v);
+                  }}
+                >
+                  {expanded ? ' Show less' : ' Show more'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Optional Rounded Media Container (Photos / Carousel) */}
+          {activeMedia && (
+            <div
+              className="hy-post-media"
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={() => toggleLikePost(post.id, true)}
+            >
+              {activeMedia.type === 'video' ? (
+                <video
+                  src={activeMedia.src}
+                  controls
+                  muted
+                  loop
+                  playsInline
+                  className={filterClass}
+                  style={{ filter: customFilterStyle }}
+                />
+              ) : (
+                <img
+                  src={activeMedia.src}
+                  alt={activeMedia.alt}
+                  loading="lazy"
+                  className={filterClass}
+                  style={{ filter: customFilterStyle }}
+                />
+              )}
+
+              {post.media.length > 1 && (
+                <>
+                  <span className="ig-carousel-count">
+                    {slideIdx + 1}/{post.media.length}
+                  </span>
+                  {slideIdx > 0 && (
+                    <button
+                      type="button"
+                      className="ig-carousel-btn ig-carousel-btn--prev"
+                      aria-label="Previous photo"
+                      onClick={() => setSlideIdx((i) => i - 1)}
+                    >
+                      <ChevronIcon dir="left" size={14} />
+                    </button>
+                  )}
+                  {slideIdx < post.media.length - 1 && (
+                    <button
+                      type="button"
+                      className="ig-carousel-btn ig-carousel-btn--next"
+                      aria-label="Next photo"
+                      onClick={() => setSlideIdx((i) => i + 1)}
+                    >
+                      <ChevronIcon dir="right" size={14} />
+                    </button>
+                  )}
                 </>
               )}
             </div>
-            {post.audioTitle ? (
-              <button
-                type="button"
-                className="ig-location-link"
-                style={{ display: 'flex', alignItems: 'center', gap: 4, textAlign: 'left' }}
-                onClick={() => setRoute('reels')}
-              >
-                <MusicNoteIcon size={11} />
-                <span>{post.audioTitle}</span>
-              </button>
-            ) : (
-              post.location && (
-                <button
-                  type="button"
-                  className="ig-location-link"
-                  style={{ textAlign: 'left' }}
-                  onClick={() => openExploreTag(post.location!)}
-                >
-                  {post.location}
-                </button>
-              )
-            )}
-          </div>
-        </div>
+          )}
 
-        <button
-          type="button"
-          className="ig-icon-btn"
-          aria-label="Post options"
-          onClick={() => setOptionsOpen(true)}
-        >
-          <MoreDotsIcon />
-        </button>
-      </header>
-
-      {/* Media Canvas / Carousel */}
-      <div
-        className="ig-post-media"
-        onDoubleClick={triggerDoubleTapLike}
-        onClick={handleMediaClick}
-      >
-        <div
-          className="ig-post-media-track"
-          style={{ transform: `translateX(-${slideIdx * 100}%)` }}
-        >
-          {post.media.map((m) => {
-            const filterClass = m.filter && m.filter !== 'normal' ? `ig-filter-${m.filter}` : '';
-            const customFilter =
-              m.brightness || m.contrast || m.saturate
-                ? `brightness(${m.brightness ?? 1}) contrast(${m.contrast ?? 1}) saturate(${
-                    m.saturate ?? 1
-                  })`
-                : undefined;
-
-            return (
-              <div key={m.id} className={`ig-post-media-slide ${slideAspectClass}`}>
-                {m.type === 'video' ? (
-                  <video
-                    src={m.src}
-                    autoPlay={reelPlaying}
-                    muted={reelMuted}
-                    loop
-                    playsInline
-                    className={`ig-post-img ${filterClass}`}
-                    style={customFilter ? { filter: customFilter } : undefined}
-                  />
-                ) : m.type === 'reel' ? (
-                  <MotionReelCanvas
-                    src={m.src}
-                    theme={m.reelTheme}
-                    filter={m.filter}
-                    playing={reelPlaying}
-                    className="ig-post-img"
-                  />
-                ) : (
-                  <img
-                    src={m.src}
-                    alt={m.alt}
-                    className={`ig-post-img ${filterClass}`}
-                    style={customFilter ? { filter: customFilter } : undefined}
-                    loading="lazy"
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Double-tap heart animation */}
-        {heartBurstKey > 0 && (
-          <div key={heartBurstKey} className="ig-heart-burst">
-            <HeartIcon active size={92} color="#ffffff" />
-          </div>
-        )}
-
-        {/* Reel Indicators */}
-        {isReel && (
-          <>
-            <button
-              type="button"
-              aria-label="Open in Reels"
-              onClick={(e) => {
-                e.stopPropagation();
-                setRoute('reels');
-              }}
-              style={{
-                position: 'absolute',
-                top: 12,
-                right: 12,
-                color: '#fff',
-                background: 'rgba(0,0,0,0.55)',
-                borderRadius: 999,
-                padding: '5px 10px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                fontSize: 12,
-                fontWeight: 600,
-                zIndex: 4,
-              }}
-            >
-              <ReelsIcon size={14} />
-              Reel
-            </button>
-            <button
-              type="button"
-              aria-label={reelMuted ? 'Unmute reel' : 'Mute reel'}
-              onClick={(e) => {
-                e.stopPropagation();
-                setReelMuted((v) => !v);
-              }}
-              style={{
-                position: 'absolute',
-                bottom: 12,
-                right: 12,
-                width: 30,
-                height: 30,
-                borderRadius: '50%',
-                background: 'rgba(0,0,0,0.68)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                zIndex: 5,
-              }}
-            >
-              <VolumeIcon muted={reelMuted} size={15} />
-            </button>
-          </>
-        )}
-
-        {/* Carousel Controls */}
-        {totalSlides > 1 && (
-          <>
-            <span className="ig-carousel-count">
-              {slideIdx + 1}/{totalSlides}
-            </span>
-            {slideIdx > 0 && (
-              <button
-                type="button"
-                className="ig-carousel-btn ig-carousel-btn--prev"
-                aria-label="Previous photo"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx((i) => Math.max(0, i - 1));
-                }}
-              >
-                <ChevronIcon dir="left" size={14} />
-              </button>
-            )}
-            {slideIdx < totalSlides - 1 && (
-              <button
-                type="button"
-                className="ig-carousel-btn ig-carousel-btn--next"
-                aria-label="Next photo"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx((i) => Math.min(totalSlides - 1, i + 1));
-                }}
-              >
-                <ChevronIcon dir="right" size={14} />
-              </button>
-            )}
-            <div className="ig-carousel-dots">
-              {post.media.map((m, idx) => (
-                <span
-                  key={m.id}
-                  className={`ig-carousel-dot ${idx === slideIdx ? 'is-active' : ''}`}
-                />
-              ))}
+          {/* Optional Live Firestore Poll */}
+          {post.poll && (
+            <div className="hy-poll" onClick={(e) => e.stopPropagation()}>
+              {post.poll.options.map((opt, idx) => {
+                const count = Object.values(post.poll!.votes).filter((v) => v === idx).length;
+                const pct = pollTotal > 0 ? Math.round((count / pollTotal) * 100) : 0;
+                const picked = myVote === idx;
+                return (
+                  <button
+                    key={`${opt}-${idx}`}
+                    type="button"
+                    className={`hy-poll-option ${picked ? 'is-picked' : ''} ${myVote !== undefined ? 'has-voted' : ''}`}
+                    onClick={() => void votePoll(post.id, idx)}
+                  >
+                    {myVote !== undefined && (
+                      <span className="hy-poll-bar" style={{ width: `${pct}%` }} aria-hidden="true" />
+                    )}
+                    <span className="hy-poll-label">{opt}</span>
+                    {myVote !== undefined && <span className="hy-poll-pct">{pct}%</span>}
+                  </button>
+                );
+              })}
+              <span className="hy-poll-meta">
+                {pollTotal} {pollTotal === 1 ? 'vote' : 'votes'}
+                {myVote !== undefined ? ' · Tap another option to change' : ''}
+              </span>
             </div>
-          </>
-        )}
+          )}
 
-        {/* People Tags Toggle */}
-        {post.tags.length > 0 && slideIdx === 0 && (
-          <>
-            <button
-              type="button"
-              className="ig-tag-toggle-btn"
-              aria-label="Show tagged people"
+          {/* Optional Quote Post Card */}
+          {quotedPost && quotedAuthor && (
+            <div
+              className="hy-quote-card"
+              role="button"
+              tabIndex={0}
               onClick={(e) => {
                 e.stopPropagation();
-                setShowTags((v) => !v);
+                setModal({ type: 'post', postId: quotedPost.id });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setModal({ type: 'post', postId: quotedPost.id });
+                }
               }}
             >
-              <TagPersonIcon size={14} />
-            </button>
-            {showTags &&
-              post.tags.map((t) => (
-                <button
-                  key={t.userId}
-                  type="button"
-                  className="ig-tag-pill"
-                  style={{ left: `${t.x}%`, top: `${t.y}%` }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openProfile(t.userId);
-                  }}
-                >
-                  {t.username}
-                </button>
-              ))}
-          </>
-        )}
-      </div>
+              <div className="hy-quote-head">
+                <img src={quotedAuthor.avatar} alt={quotedAuthor.username} />
+                <strong>{quotedAuthor.fullName}</strong>
+                {quotedAuthor.verified && <VerifiedBadge size={12} />}
+                <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
+              </div>
+              {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption.slice(0, 180)}</p>}
+              {quotedPost.media[0] && (
+                <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
+              )}
+            </div>
+          )}
 
-      {/* Action Buttons */}
-      <div className="ig-post-actions">
-        <div className="ig-post-actions-left">
-          <button
-            id={`like-btn-${post.id}`}
-            type="button"
-            className={`ig-action-btn ${isLiked ? 'is-liked' : ''}`}
-            aria-label={isLiked ? 'Unlike post' : 'Like post'}
-            onClick={() => toggleLikePost(post.id)}
-          >
-            <HeartIcon active={isLiked} size={24} />
-          </button>
+          {/* Location subtle tag */}
+          {post.location && <div className="hy-post-location">{post.location}</div>}
 
-          {!post.commentsDisabled && (
+          {/* X + Threads Action Bar: Reply | Repost/Quote | Like | Bookmark | Share */}
+          <div className="hy-post-actions" onClick={(e) => e.stopPropagation()}>
             <button
-              id={`comment-btn-${post.id}`}
               type="button"
-              className="ig-action-btn"
-              aria-label="Comment on post"
+              className="hy-action-btn"
+              aria-label={`Reply (${post.comments.length})`}
               onClick={() => setModal({ type: 'post', postId: post.id })}
             >
-              <CommentIcon size={24} />
+              <CommentIcon size={18} />
+              {post.comments.length > 0 && <span>{formatCompactNumber(post.comments.length)}</span>}
             </button>
-          )}
 
-          <button
-            id={`share-btn-${post.id}`}
-            type="button"
-            className="ig-action-btn"
-            aria-label="Share post"
-            onClick={() => setModal({ type: 'share', postId: post.id })}
-          >
-            <MessagesIcon size={23} />
-          </button>
-        </div>
+            <div className="hy-repost-wrap">
+              <button
+                type="button"
+                className={`hy-action-btn hy-action-repost ${isReposted ? 'is-active' : ''}`}
+                aria-label={isReposted ? 'Repost options (reposted)' : 'Repost or Quote'}
+                onClick={() => setRepostMenuOpen((v) => !v)}
+              >
+                <RepostIcon active={isReposted} size={18} />
+                {post.repostedByIds.length > 0 && (
+                  <span>{formatCompactNumber(post.repostedByIds.length)}</span>
+                )}
+              </button>
 
-        <button
-          id={`save-btn-${post.id}`}
-          type="button"
-          className={`ig-action-btn ${isSaved ? 'is-saved' : ''}`}
-          aria-label={isSaved ? 'Remove from saved' : 'Save post'}
-          onClick={() => toggleSavePost(post.id)}
-        >
-          <BookmarkIcon active={isSaved} size={23} />
-        </button>
-      </div>
-
-      {/* Likes Counter */}
-      {post.likedByIds.length > 0 && (
-        <button
-          type="button"
-          className="ig-likes-row"
-          onClick={() => setModal({ type: 'likes', postId: post.id })}
-        >
-          <div className="ig-likes-stack">
-            {post.likedByIds.slice(0, 3).map((uid) => {
-              const u = getUser(uid);
-              return u ? <img key={uid} src={u.avatar} alt={u.username} /> : null;
-            })}
-          </div>
-          <span>
-            {firstLiker && post.likedByIds.length > 1 ? (
-              <>
-                Liked by <strong>{firstLiker.username}</strong> and{' '}
-                <strong>{formatCompactNumber(post.likedByIds.length - 1)}</strong> others
-              </>
-            ) : (
-              <>
-                {formatCompactNumber(post.likedByIds.length)}{' '}
-                {post.likedByIds.length === 1 ? 'like' : 'likes'}
-              </>
-            )}
-          </span>
-        </button>
-      )}
-
-      {/* Caption */}
-      {post.caption && (
-        <div className="ig-caption-row">
-          <button
-            type="button"
-            className="ig-username"
-            style={{ marginRight: 6 }}
-            onClick={() => openProfile(author.id)}
-          >
-            {author.username}
-          </button>
-          <RichText text={shownCaption} />
-          {longCaption && !captionExpanded && (
-            <button
-              type="button"
-              className="ig-more-text-btn"
-              onClick={() => setCaptionExpanded(true)}
-            >
-              more
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Comments Preview */}
-      {!post.commentsDisabled && post.comments.length > 0 && (
-        <>
-          {post.comments.length > 2 && (
-            <button
-              type="button"
-              className="ig-view-comments-btn"
-              onClick={() => setModal({ type: 'post', postId: post.id })}
-            >
-              View all {post.comments.length} comments
-            </button>
-          )}
-          <div className="ig-comment-preview-list">
-            {post.comments.slice(-2).map((c) => {
-              const commenter = getUser(c.userId);
-              if (!commenter) return null;
-              const commentLiked = c.likedByIds.includes(currentUser.id);
-              return (
-                <div key={c.id} className="ig-comment-preview">
-                  <div style={{ minWidth: 0 }}>
-                    <button
-                      type="button"
-                      className="ig-username"
-                      style={{ marginRight: 6 }}
-                      onClick={() => openProfile(commenter.id)}
-                    >
-                      {commenter.username}
-                    </button>
-                    <RichText text={c.text} />
-                  </div>
+              {repostMenuOpen && (
+                <div className="hy-menu-popover hy-menu-popover--left">
                   <button
                     type="button"
-                    aria-label="Like comment"
-                    onClick={() => toggleLikeComment(post.id, c.id)}
-                    style={{ flexShrink: 0, paddingTop: 2 }}
+                    onClick={() => {
+                      setRepostMenuOpen(false);
+                      void toggleRepost(post.id);
+                    }}
                   >
-                    <HeartIcon active={commentLiked} size={13} />
+                    <RepostIcon active={isReposted} size={15} />
+                    <span>{isReposted ? 'Undo repost' : 'Repost'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRepostMenuOpen(false);
+                      setModal({ type: 'create', initialMode: 'post', quotedPostId: post.id });
+                    }}
+                  >
+                    <QuoteIcon size={15} />
+                    <span>Quote</span>
                   </button>
                 </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {/* Inline Add Comment */}
-      {!post.commentsDisabled ? (
-        <form className="ig-add-comment-row" onSubmit={handleSubmitComment}>
-          <button
-            type="button"
-            className="ig-icon-btn"
-            aria-label="Emoji quick reactions"
-            onClick={() => setShowEmojiBar((v) => !v)}
-            style={{ color: 'var(--ig-text-secondary)', padding: 2 }}
-          >
-            <EmojiSmileIcon size={18} />
-          </button>
-          <input
-            ref={commentInputRef}
-            type="text"
-            className="ig-add-comment-input"
-            placeholder="Add a comment..."
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-          />
-          {commentText.trim().length > 0 && (
-            <button type="submit" className="ig-post-comment-btn">
-              Post
-            </button>
-          )}
-          {showEmojiBar && (
-            <div className="ig-emoji-popover">
-              {QUICK_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  className="ig-emoji-popover__btn"
-                  onClick={() => {
-                    setCommentText((prev) => `${prev}${em}`);
-                    commentInputRef.current?.focus();
-                  }}
-                >
-                  {em}
-                </button>
-              ))}
+              )}
             </div>
-          )}
-        </form>
-      ) : (
-        <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', paddingTop: 4 }}>
-          Comments are turned off for this post.
-        </div>
-      )}
 
-      {/* Post Options Modal */}
-      {optionsOpen && (
-        <div className="ig-modal-backdrop" onClick={() => setOptionsOpen(false)}>
-          <div className="ig-modal-card" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
-            {isOwnPost && (
-              <button
-                type="button"
-                style={{
-                  padding: '14px 16px',
-                  fontWeight: 700,
-                  color: 'var(--ig-like)',
-                  borderBottom: '1px solid var(--ig-border)',
-                }}
-                onClick={() => {
-                  setOptionsOpen(false);
-                  deletePost(post.id);
-                }}
-              >
-                Delete
-              </button>
-            )}
-            {!isOwnPost && (
-              <button
-                type="button"
-                style={{
-                  padding: '14px 16px',
-                  fontWeight: 700,
-                  color: followingAuthor ? 'var(--ig-like)' : 'var(--ig-primary)',
-                  borderBottom: '1px solid var(--ig-border)',
-                }}
-                onClick={() => {
-                  toggleFollow(author.id);
-                  setOptionsOpen(false);
-                }}
-              >
-                {followingAuthor ? `Unfollow @${author.username}` : `Follow @${author.username}`}
-              </button>
-            )}
+            <button
+              id={`like-btn-${post.id}`}
+              type="button"
+              className={`hy-action-btn hy-action-like ${isLiked ? 'is-active' : ''}`}
+              aria-label={isLiked ? 'Unlike' : 'Like'}
+              onClick={() => toggleLikePost(post.id)}
+            >
+              <HeartIcon active={isLiked} size={18} color={isLiked ? 'var(--ig-like)' : 'currentColor'} />
+              {post.likedByIds.length > 0 && <span>{formatCompactNumber(post.likedByIds.length)}</span>}
+            </button>
+
             <button
               type="button"
-              style={{ padding: '14px 16px', borderBottom: '1px solid var(--ig-border)' }}
-              onClick={() => {
-                setOptionsOpen(false);
+              className={`hy-action-btn ${isSaved ? 'is-saved' : ''}`}
+              aria-label={isSaved ? 'Remove bookmark' : 'Bookmark'}
+              onClick={() => toggleSavePost(post.id)}
+            >
+              <BookmarkIcon active={isSaved} size={17} />
+            </button>
+
+            <button
+              type="button"
+              className="hy-action-btn"
+              aria-label="Share post"
+              onClick={() => setModal({ type: 'share', postId: post.id })}
+            >
+              <ShareArrowIcon size={17} />
+            </button>
+          </div>
+
+          {/* Replies summary teaser (Threads-style) */}
+          {post.comments.length > 0 && (
+            <button
+              type="button"
+              className="hy-replies-teaser"
+              onClick={(e) => {
+                e.stopPropagation();
                 setModal({ type: 'post', postId: post.id });
               }}
             >
-              Go to post
+              {post.comments.length} {post.comments.length === 1 ? 'reply' : 'replies'} · View thread
             </button>
-            <button
-              type="button"
-              style={{ padding: '14px 16px', borderBottom: '1px solid var(--ig-border)' }}
-              onClick={() => {
-                setOptionsOpen(false);
-                setModal({ type: 'share', postId: post.id });
-              }}
-            >
-              Share to Direct Message
-            </button>
-            <button
-              type="button"
-              style={{ padding: '14px 16px', borderBottom: '1px solid var(--ig-border)' }}
-              onClick={() => {
-                navigator.clipboard?.writeText(window.location.href).catch(() => {});
-                setOptionsOpen(false);
-                showToast('Link copied to clipboard');
-              }}
-            >
-              Copy link
-            </button>
-            <button
-              type="button"
-              style={{ padding: '14px 16px', borderBottom: '1px solid var(--ig-border)' }}
-              onClick={() => {
-                setOptionsOpen(false);
-                openProfile(author.id);
-              }}
-            >
-              About this account
-            </button>
-            <button
-              type="button"
-              style={{ padding: '14px 16px', color: 'var(--ig-text-secondary)' }}
-              onClick={() => setOptionsOpen(false)}
-            >
-              Cancel
-            </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </article>
   );
 };

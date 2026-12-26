@@ -15,7 +15,7 @@ import {
   type StoryFontStyle,
 } from '../services/createStudioHelpers';
 import { isUploadThingConfigured, uploadMediaFile } from '../services/mediaStorage';
-import type { AspectChoice, PhotoFilter, ReelMotionTheme } from '../types/instagram';
+import type { AspectChoice, PhotoFilter } from '../types/instagram';
 import {
   AspectCropIcon,
   CameraIcon,
@@ -31,10 +31,11 @@ import {
   MultiSelectIcon,
   PlayIcon,
   PlusIcon,
+  PollIcon,
   SettingsGearIcon,
-  TemplatesIcon,
   TrashIcon,
   UploadCloudIcon,
+  VerifiedBadge,
 } from './Icons';
 
 interface SessionAsset {
@@ -56,69 +57,24 @@ const FILTERS: { id: PhotoFilter; label: string }[] = [
   { id: 'slumber', label: 'Slumber' },
 ];
 
-const REEL_THEMES: { id: ReelMotionTheme; label: string }[] = [
-  { id: 'tokyo-rain', label: 'Rain Shimmer' },
-  { id: 'coastal-swell', label: 'Mist Drift' },
-  { id: 'synth-pulse', label: 'Pulse Wave' },
-  { id: 'matcha-steam', label: 'Sunlit Dust' },
-];
-
-const REEL_TEMPLATES: {
-  id: string;
-  title: string;
-  subtitle: string;
-  theme: ReelMotionTheme;
-  filter: PhotoFilter;
-  captionStarter: string;
-}[] = [
-  {
-    id: 'daily-vlog',
-    title: 'Daily Check-In',
-    subtitle: 'Sunlit Dust · Warm everyday reel',
-    theme: 'matcha-steam',
-    filter: 'lark',
-    captionStarter: 'Little moments from today #daily #moments',
-  },
-  {
-    id: 'night-city',
-    title: 'Night Drive',
-    subtitle: 'Rain Shimmer · Moody contrast cut',
-    theme: 'tokyo-rain',
-    filter: 'clarendon',
-    captionStarter: 'After-hours energy #night #city',
-  },
-  {
-    id: 'weekend-dump',
-    title: 'Weekend Recap',
-    subtitle: 'Mist Drift · Calm cinematic feel',
-    theme: 'coastal-swell',
-    filter: 'gingham',
-    captionStarter: 'Weekend rewind #weekend #friends',
-  },
-  {
-    id: 'pulse-edit',
-    title: 'Beat Drop',
-    subtitle: 'Pulse Wave · Bold vivid look',
-    theme: 'synth-pulse',
-    filter: 'juno',
-    captionStarter: 'Turning the volume up #music #reels',
-  },
-];
-
-const QUICK_TAGS = ['#photography', '#minimal', '#daily', '#friends', '#moments'];
+const QUICK_TAGS = ['#tech', '#design', '#daily', '#thoughts', '#moments'];
 const STORY_FILTER_CYCLE: PhotoFilter[] = ['normal', 'clarendon', 'gingham', 'moon', 'lark', 'juno'];
 const ASPECT_CYCLE: AspectChoice[] = ['1/1', '4/5', '4/3'];
 
 type StoryTool = 'camera' | 'create' | 'boomerang' | 'layout';
 type MediaFilter = 'all' | 'photos' | 'videos';
 
-export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'reel' }> = ({
-  initialMode = 'post',
-}) => {
-  const { currentUser, createPost, createStory, setModal, showToast } = useInstagram();
+export const CreateStudioModal: React.FC<{
+  initialMode?: 'post' | 'story';
+  quotedPostId?: string;
+}> = ({ initialMode = 'post', quotedPostId }) => {
+  const { db, currentUser, getUser, createPost, createStory, setModal, showToast } = useInstagram();
 
-  const [mode, setMode] = useState<'post' | 'story' | 'reel'>(initialMode);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [mode, setMode] = useState<'post' | 'story'>(initialMode);
+  const [step, setStep] = useState<1 | 2 | 3>(quotedPostId ? 3 : 1);
+
+  const quotedPost = quotedPostId ? db.posts.find((p) => p.id === quotedPostId) : undefined;
+  const quotedAuthor = quotedPost ? getUser(quotedPost.userId) : undefined;
 
   // Session gallery (strictly real media uploaded or captured by the user — zero dummy assets)
   const [sessionMedia, setSessionMedia] = useState<SessionAsset[]>([]);
@@ -157,9 +113,8 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
   const [layoutSlots, setLayoutSlots] = useState<(string | null)[]>([null, null, null, null]);
   const [activeLayoutSlotIdx, setActiveLayoutSlotIdx] = useState<number | null>(null);
 
-  // Reel Drawers
+  // Drafts drawer
   const [draftsOpen, setDraftsOpen] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [drafts, setDrafts] = useState<CreateDraft[]>(() => loadDrafts());
 
   // Edit & Share state
@@ -170,12 +125,14 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
   const [warmth, setWarmth] = useState(0);
   const [fade, setFade] = useState(0);
   const [caption, setCaption] = useState('');
+  const [topic, setTopic] = useState('');
   const [location, setLocation] = useState('');
-  const [category, setCategory] = useState('Photography');
+  const [category, setCategory] = useState('General');
+  const [showPoll, setShowPoll] = useState(false);
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [stickerText, setStickerText] = useState('');
   const [isCloseFriends, setIsCloseFriends] = useState(false);
   const [commentsDisabled, setCommentsDisabled] = useState(false);
-  const [reelTheme, setReelTheme] = useState<ReelMotionTheme>('tokyo-rain');
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -200,7 +157,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
     }
   }, []);
 
-  // Activate live camera only when in Story Step 1 camera/boomerang mode
   useEffect(() => {
     const needsCamera =
       mode === 'story' && step === 1 && !published && (storyTool === 'camera' || storyTool === 'boomerang');
@@ -245,7 +201,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
     };
   }, [mode, step, storyTool, cameraFacing, published, stopCameraStream]);
 
-  // Apply hardware torch when flash is toggled (best-effort on supported mobile cameras)
   useEffect(() => {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track || typeof track.applyConstraints !== 'function') return;
@@ -277,28 +232,22 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       layoutSlots.some(Boolean));
 
   const requestClose = useCallback(() => {
-    if (isDirty) {
-      setConfirmDiscard(true);
-    } else {
+    if (isDirty) setConfirmDiscard(true);
+    else {
       stopCameraStream();
       setModal({ type: 'none' });
     }
   }, [isDirty, stopCameraStream, setModal]);
 
-  // Keyboard shortcuts: Escape closes/discards, Left/Right moves carousel preview
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (confirmDiscard) {
-          setConfirmDiscard(false);
-        } else if (draftsOpen || templatesOpen || settingsOpen || recentsMenuOpen) {
+        if (confirmDiscard) setConfirmDiscard(false);
+        else if (draftsOpen || settingsOpen || recentsMenuOpen) {
           setDraftsOpen(false);
-          setTemplatesOpen(false);
           setSettingsOpen(false);
           setRecentsMenuOpen(false);
-        } else {
-          requestClose();
-        }
+        } else requestClose();
       } else if (selectedAssets.length > 1 && step <= 2) {
         if (e.key === 'ArrowLeft') setPreviewIdx((i) => Math.max(0, i - 1));
         if (e.key === 'ArrowRight') setPreviewIdx((i) => Math.min(selectedAssets.length - 1, i + 1));
@@ -306,26 +255,14 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    confirmDiscard,
-    draftsOpen,
-    templatesOpen,
-    settingsOpen,
-    recentsMenuOpen,
-    requestClose,
-    selectedAssets.length,
-    step,
-  ]);
+  }, [confirmDiscard, draftsOpen, settingsOpen, recentsMenuOpen, requestClose, selectedAssets.length, step]);
 
   const appendAsset = (url: string, isVideo: boolean, name: string, provider: SessionAsset['provider']) => {
     const id = `asset-${nextAssetCounterRef.current++}`;
     const newAsset: SessionAsset = { id, url, isVideo, name, provider };
     setSessionMedia((prev) => [newAsset, ...prev]);
     if (mode === 'post' && multiSelect) {
-      setSelectedIds((prev) => {
-        if (prev.length >= 5) return prev;
-        return [...prev, id];
-      });
+      setSelectedIds((prev) => (prev.length >= 5 ? prev : [...prev, id]));
     } else {
       setSelectedIds([id]);
       setPreviewIdx(0);
@@ -336,10 +273,8 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
     return newAsset;
   };
 
-  const ingestFiles = async (rawFiles: File[], targetMode: 'post' | 'story' | 'reel' = mode) => {
-    const allowed = rawFiles.filter(
-      (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
-    );
+  const ingestFiles = async (rawFiles: File[], targetMode: 'post' | 'story' = mode) => {
+    const allowed = rawFiles.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
     if (allowed.length === 0) {
       setUploadError('Please select a valid photo or video file.');
       return;
@@ -349,14 +284,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
     setUploading(true);
     try {
       const slice = targetMode === 'post' ? allowed.slice(0, 5) : [allowed[0]];
-      const purpose =
-        targetMode === 'story'
-          ? 'story'
-          : targetMode === 'reel'
-          ? 'reel'
-          : slice.length > 1 || multiSelect
-          ? 'carousel'
-          : 'post';
+      const purpose = targetMode === 'story' ? 'story' : slice.length > 1 || multiSelect ? 'carousel' : 'post';
       const results = await Promise.all(
         slice.map(async (file) => {
           const uploaded = await uploadMediaFile(file, purpose);
@@ -376,10 +304,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
 
       if (targetMode === 'post' && (multiSelect || added.length > 1)) {
         setMultiSelect(true);
-        setSelectedIds((prev) => {
-          const merged = [...prev, ...added.map((a) => a.id)];
-          return merged.slice(0, 5);
-        });
+        setSelectedIds((prev) => [...prev, ...added.map((a) => a.id)].slice(0, 5));
       } else {
         setSelectedIds([added[0].id]);
         setPreviewIdx(0);
@@ -389,7 +314,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       setPanX(0);
       setPanY(0);
 
-      // In Story mode, picking a real photo moves straight into Edit preview like Instagram
       if (targetMode === 'story') {
         setStoryTool('camera');
         setStep(2);
@@ -457,9 +381,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       setZoom(1);
       setPanX(0);
       setPanY(0);
-      if (mode === 'story') {
-        setStep(2);
-      }
+      if (mode === 'story') setStep(2);
     }
   };
 
@@ -474,10 +396,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
   };
 
   const handleCycleAspect = () => {
-    setAspect((prev) => {
-      const idx = ASPECT_CYCLE.indexOf(prev);
-      return ASPECT_CYCLE[(idx + 1) % ASPECT_CYCLE.length];
-    });
+    setAspect((prev) => ASPECT_CYCLE[(ASPECT_CYCLE.indexOf(prev) + 1) % ASPECT_CYCLE.length]);
     setShowGrid(true);
     window.setTimeout(() => setShowGrid(false), 1100);
   };
@@ -503,13 +422,12 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
     setShowGrid(false);
   };
 
-  const handleModeChange = (nextMode: 'post' | 'story' | 'reel') => {
+  const handleModeChange = (nextMode: 'post' | 'story') => {
     setMode(nextMode);
     setStep(1);
     setUploadError(null);
     setRecentsMenuOpen(false);
     setDraftsOpen(false);
-    setTemplatesOpen(false);
     setSettingsOpen(false);
     if (nextMode !== 'post') {
       setMultiSelect(false);
@@ -578,7 +496,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       return;
     }
 
-    // Fallback when camera is unavailable on desktop/headless
     fileInputRef.current?.click();
   };
 
@@ -587,11 +504,11 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       id: `draft-${Date.now()}`,
       mode,
       caption,
+      topic,
       location,
       category,
       aspect,
       filter,
-      reelTheme,
       stickerText,
       isCloseFriends,
       commentsDisabled,
@@ -607,11 +524,11 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
   const handleApplyDraft = (draft: CreateDraft) => {
     setMode(draft.mode);
     setCaption(draft.caption);
+    setTopic(draft.topic || '');
     setLocation(draft.location);
     setCategory(draft.category);
     setAspect(draft.aspect);
     setFilter(draft.filter);
-    setReelTheme(draft.reelTheme);
     setStickerText(draft.stickerText);
     setIsCloseFriends(draft.isCloseFriends);
     setCommentsDisabled(draft.commentsDisabled);
@@ -619,6 +536,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       appendAsset(draft.thumbnail, false, 'draft.jpg', 'canvas');
     }
     setDraftsOpen(false);
+    setStep(3);
     showToast('Draft loaded');
   };
 
@@ -640,25 +558,32 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       void handleStoryShutter();
       return;
     }
-    if (selectedAssets.length === 0) {
-      showToast('Select at least one photo or video first.');
+    if (mode === 'post' && step === 1 && selectedAssets.length === 0) {
+      // Allow jumping directly to text-only thread/poll composer
+      setStep(3);
       return;
     }
     setStep((s) => (s === 1 ? 2 : 3));
   };
 
+  const canPublishPost =
+    selectedAssets.length > 0 ||
+    caption.trim().length > 0 ||
+    Boolean(quotedPostId) ||
+    (showPoll && pollOptions.filter((o) => o.trim()).length >= 2);
+
   const handlePublish = async () => {
-    if (selectedAssets.length === 0 || publishing || published) return;
+    if (publishing || published) return;
+    if (mode === 'story' && selectedAssets.length === 0) return;
+    if (mode === 'post' && !canPublishPost) return;
+
     setPublishing(true);
     setUploadError(null);
     try {
       const processedUrls = await Promise.all(
         selectedAssets.map(async (asset) => {
-          if (asset.isVideo || asset.provider === 'uploadthing') {
-            return asset.url;
-          }
-          const needsCropBake =
-            mode === 'post' && (zoom > 1 || panX !== 0 || panY !== 0);
+          if (asset.isVideo || asset.provider === 'uploadthing') return asset.url;
+          const needsCropBake = mode === 'post' && (zoom > 1 || panX !== 0 || panY !== 0);
           if (needsCropBake) {
             return renderCroppedImageCanvas({
               src: asset.url,
@@ -682,21 +607,23 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
           isCloseFriends,
         });
       } else {
-        const hasVideo = selectedAssets[0].isVideo;
+        const hasVideo = selectedAssets[0]?.isVideo;
         await createPost({
-          kind: mode === 'reel' ? 'reel' : processedUrls.length > 1 ? 'carousel' : 'post',
+          kind: processedUrls.length > 1 ? 'carousel' : processedUrls.length === 0 ? 'thread' : 'post',
           images: processedUrls,
-          mediaType: hasVideo ? 'video' : mode === 'reel' ? 'reel' : 'image',
+          mediaType: hasVideo ? 'video' : 'image',
           aspect,
           filter,
           brightness,
           contrast,
           saturate,
           caption,
+          topic,
           location,
           category,
+          quotedPostId,
+          pollOptions: showPoll ? pollOptions.filter((o) => o.trim()) : undefined,
           commentsDisabled,
-          reelTheme,
         });
       }
       stopCameraStream();
@@ -709,24 +636,15 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
   };
 
   const maxCaption = mode === 'story' ? 300 : 2200;
-  const canProceedFromStep1 =
-    mode === 'story'
-      ? storyTool === 'create'
-        ? true
-        : storyTool === 'layout'
-        ? layoutSlots.slice(0, layoutPreset === '2-vertical' ? 2 : 4).every(Boolean)
-        : selectedAssets.length > 0
-      : selectedAssets.length > 0;
-
   const isStoryFullCamera = mode === 'story' && step === 1 && !published;
   const headerTitle = published
     ? 'Shared'
     : publishing
     ? 'Publishing...'
+    : quotedPostId
+    ? 'Quote post'
     : step === 1
-    ? mode === 'reel'
-      ? 'New reel'
-      : mode === 'story'
+    ? mode === 'story'
       ? 'Add to story'
       : 'New post'
     : step === 2
@@ -741,7 +659,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       aria-label={headerTitle}
       onClick={() => requestClose()}
     >
-      {/* Hidden real file inputs */}
       <input
         ref={fileInputRef}
         id="create-file-upload"
@@ -768,28 +685,29 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
       />
 
       <div
-        className={`ig-studio-shell ${isStoryFullCamera ? 'is-story-cam' : ''} ${
-          mode === 'reel' && step === 1 ? 'is-reel-picker' : ''
-        }`}
+        className={`ig-studio-shell ${isStoryFullCamera ? 'is-story-cam' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Unified inline header (NO overlapping floating close button!) */}
         {!isStoryFullCamera && (
           <header className="ig-studio-header">
             <button
               id="create-close-or-back-btn"
               type="button"
               className="ig-studio-header__btn"
-              aria-label={step > 1 && !published ? 'Previous step' : 'Close create dialog'}
+              aria-label={step > 1 && !published && !quotedPostId ? 'Previous step' : 'Close create dialog'}
               onClick={() => {
-                if (step > 1 && !published) {
-                  setStep((s) => (s === 3 ? 2 : 1));
+                if (step > 1 && !published && !quotedPostId) {
+                  setStep((s) => (s === 3 ? (selectedAssets.length > 0 ? 2 : 1) : 1));
                 } else {
                   requestClose();
                 }
               }}
             >
-              {step > 1 && !published ? <ChevronIcon dir="left" size={22} /> : <CloseIcon size={22} />}
+              {step > 1 && !published && !quotedPostId ? (
+                <ChevronIcon dir="left" size={22} />
+              ) : (
+                <CloseIcon size={22} />
+              )}
             </button>
 
             <h2 className="ig-studio-header__title">{headerTitle}</h2>
@@ -804,43 +722,30 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                   Done
                 </button>
               ) : step < 3 ? (
-                <>
-                  {mode === 'reel' && step === 1 && (
-                    <button
-                      type="button"
-                      className="ig-studio-header__btn"
-                      aria-label="Reel settings"
-                      onClick={() => setSettingsOpen((v) => !v)}
-                    >
-                      <SettingsGearIcon size={20} />
-                    </button>
-                  )}
-                  <button
-                    id="create-next-btn"
-                    type="button"
-                    className="ig-studio-next-btn"
-                    disabled={!canProceedFromStep1 || uploading}
-                    onClick={handleNextStep}
-                  >
-                    Next
-                  </button>
-                </>
+                <button
+                  id="create-next-btn"
+                  type="button"
+                  className="ig-studio-next-btn"
+                  disabled={uploading || (mode === 'story' && storyTool !== 'create' && storyTool !== 'layout' && selectedAssets.length === 0)}
+                  onClick={handleNextStep}
+                >
+                  {mode === 'post' && selectedAssets.length === 0 ? 'Write' : 'Next'}
+                </button>
               ) : (
                 <button
                   id="create-publish-btn"
                   type="button"
                   className="ig-studio-next-btn"
-                  disabled={selectedAssets.length === 0 || publishing}
+                  disabled={(mode === 'post' ? !canPublishPost : selectedAssets.length === 0) || publishing}
                   onClick={() => void handlePublish()}
                 >
-                  {publishing ? 'Sharing...' : 'Share'}
+                  {publishing ? 'Sharing...' : 'Post'}
                 </button>
               )}
             </div>
           </header>
         )}
 
-        {/* Inline Error Toast/Banner */}
         {uploadError && !published && (
           <div className="ig-studio-error" role="alert">
             <span>{uploadError}</span>
@@ -850,7 +755,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
           </div>
         )}
 
-        {/* PUBLISHED SUCCESS STATE */}
         {published ? (
           <div className="ig-create-published ig-anim-rise">
             <div className="ig-create-published__ring">
@@ -872,7 +776,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
           <div className="ig-story-cam-stage">
             {screenFlashing && <div className="ig-story-screen-flash" aria-hidden="true" />}
 
-            {/* Main 9:16 Surface */}
             <div
               className={`ig-story-cam-viewport ${boomerangPreview ? 'is-boomerang' : ''}`}
               style={storyTool === 'create' ? { background: activeGradient.css } : undefined}
@@ -970,9 +873,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                   playsInline
                   muted
                   className={`ig-story-cam-video ${filterClass}`}
-                  style={{
-                    transform: cameraFacing === 'user' ? 'scaleX(-1)' : undefined,
-                  }}
+                  style={{ transform: cameraFacing === 'user' ? 'scaleX(-1)' : undefined }}
                 />
               ) : (
                 <div className="ig-story-cam-fallback">
@@ -980,9 +881,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                     <CameraIcon size={32} />
                   </div>
                   <h3>{cameraState === 'idle' ? 'Opening camera...' : 'Camera unavailable'}</h3>
-                  <p>
-                    Upload a photo from your device, build a layout collage, or create a gradient text story.
-                  </p>
+                  <p>Upload a photo from your device, build a layout collage, or create a text story.</p>
                   <div className="ig-story-cam-fallback__actions">
                     <button
                       type="button"
@@ -1002,7 +901,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 </div>
               )}
 
-              {/* Top Overlay Bar (× | Flash | Gear) */}
               <div className="ig-story-cam-top">
                 <button
                   type="button"
@@ -1030,7 +928,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 </button>
               </div>
 
-              {/* Quick Settings Popover */}
               {settingsOpen && (
                 <div className="ig-studio-popover">
                   <label className="ig-toggle-row">
@@ -1054,7 +951,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 </div>
               )}
 
-              {/* Left Vertical Tool Rail (Aa Create | Boomerang | Layout | Collapse) */}
               <div className="ig-story-tool-rail">
                 <button
                   type="button"
@@ -1097,7 +993,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 </button>
               </div>
 
-              {/* Bottom Shutter & Effect Swatch Bar */}
               <div className="ig-story-shutter-row">
                 <div className="ig-story-swatch-strip">
                   {storyTool === 'create' ? (
@@ -1172,7 +1067,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
               </div>
             </div>
 
-            {/* Bottom Dock: Gallery thumb | Mode Pill | Flip Camera */}
             <div className="ig-story-cam-dock">
               <button
                 type="button"
@@ -1188,7 +1082,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
               </button>
 
               <nav className="ig-studio-mode-pill" aria-label="Create mode">
-                {(['post', 'story', 'reel'] as const).map((m) => (
+                {(['post', 'story'] as const).map((m) => (
                   <button
                     key={m}
                     id={`create-mode-${m}`}
@@ -1212,183 +1106,160 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
             </div>
           </div>
         ) : step === 1 ? (
-          /* ================= STEP 1: NEW POST / NEW REEL PICKER ================= */
-          <div className={`ig-studio-step1 ${mode === 'reel' ? 'is-reel-layout' : ''}`}>
-            {/* Post mode: Large Square/Aspect Crop Preview */}
-            {mode === 'post' && (
-              <div
-                className={`ig-studio-crop-stage ${dragging ? 'is-dragging' : ''}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={handleDrop}
-              >
-                {activeAsset ? (
-                  <div
-                    className="ig-studio-crop-frame"
-                    style={{ aspectRatio: aspect.replace('/', ' / ') }}
-                    onPointerDown={handlePreviewPointerDown}
-                    onPointerMove={handlePreviewPointerMove}
-                    onPointerUp={handlePreviewPointerUp}
-                    onPointerCancel={handlePreviewPointerUp}
+          /* ================= STEP 1: NEW POST / PHOTO PICKER ================= */
+          <div className="ig-studio-step1">
+            <div
+              className={`ig-studio-crop-stage ${dragging ? 'is-dragging' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+            >
+              {activeAsset ? (
+                <div
+                  className="ig-studio-crop-frame"
+                  style={{ aspectRatio: aspect.replace('/', ' / ') }}
+                  onPointerDown={handlePreviewPointerDown}
+                  onPointerMove={handlePreviewPointerMove}
+                  onPointerUp={handlePreviewPointerUp}
+                  onPointerCancel={handlePreviewPointerUp}
+                >
+                  {activeAsset.isVideo ? (
+                    <video
+                      src={activeAsset.url}
+                      controls
+                      muted
+                      loop
+                      playsInline
+                      className={filterClass}
+                      style={{ filter: customFilterStyle }}
+                    />
+                  ) : (
+                    <img
+                      src={activeAsset.url}
+                      alt="Selected preview"
+                      draggable={false}
+                      className={filterClass}
+                      style={{
+                        filter: customFilterStyle,
+                        transform: `translate(${panX * 0.25}%, ${panY * 0.25}%) scale(${zoom})`,
+                      }}
+                    />
+                  )}
+
+                  {!activeAsset.isVideo && (
+                    <div className={`ig-crop-grid ${showGrid ? 'is-bright' : ''}`} aria-hidden="true">
+                      <span className="v1" />
+                      <span className="v2" />
+                      <span className="h1" />
+                      <span className="h2" />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="ig-crop-aspect-btn"
+                    aria-label={`Change aspect ratio (currently ${aspect})`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCycleAspect();
+                    }}
                   >
-                    {activeAsset.isVideo ? (
-                      <video
-                        src={activeAsset.url}
-                        controls
-                        muted
-                        loop
-                        playsInline
-                        className={filterClass}
-                        style={{ filter: customFilterStyle }}
-                      />
-                    ) : (
-                      <img
-                        src={activeAsset.url}
-                        alt="Selected preview"
-                        draggable={false}
-                        className={filterClass}
-                        style={{
-                          filter: customFilterStyle,
-                          transform: `translate(${panX * 0.25}%, ${panY * 0.25}%) scale(${zoom})`,
-                        }}
-                      />
-                    )}
+                    <AspectCropIcon size={17} />
+                    <span>{aspect.replace('/', ':')}</span>
+                  </button>
 
-                    {/* 3×3 Rule-of-Thirds Crop Grid (matches Reference Screenshot 1) */}
-                    {!activeAsset.isVideo && (
-                      <div className={`ig-crop-grid ${showGrid ? 'is-bright' : ''}`} aria-hidden="true">
-                        <span className="v1" />
-                        <span className="v2" />
-                        <span className="h1" />
-                        <span className="h2" />
-                      </div>
-                    )}
-
-                    {/* Bottom-Left Aspect Ratio Toggle Button */}
+                  {selectedAssets.length > 1 && (
+                    <>
+                      <span className="ig-carousel-count">
+                        {previewIdx + 1}/{selectedAssets.length}
+                      </span>
+                      {previewIdx > 0 && (
+                        <button
+                          type="button"
+                          className="ig-carousel-btn ig-carousel-btn--prev"
+                          aria-label="Previous slide"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewIdx((i) => i - 1);
+                          }}
+                        >
+                          <ChevronIcon dir="left" size={14} />
+                        </button>
+                      )}
+                      {previewIdx < selectedAssets.length - 1 && (
+                        <button
+                          type="button"
+                          className="ig-carousel-btn ig-carousel-btn--next"
+                          aria-label="Next slide"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewIdx((i) => i + 1);
+                          }}
+                        >
+                          <ChevronIcon dir="right" size={14} />
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="ig-create-empty-drop">
+                  <UploadCloudIcon size={48} />
+                  <h3>{uploading ? 'Optimizing your upload...' : 'Select photos or write a thread'}</h3>
+                  <p>Upload up to 5 photos, or tap “Write” to post text, topics, or a poll.</p>
+                  <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <label htmlFor="create-file-upload" className="ig-btn ig-btn--primary" style={{ cursor: 'pointer' }}>
+                      Select photos
+                    </label>
                     <button
                       type="button"
-                      className="ig-crop-aspect-btn"
-                      aria-label={`Change aspect ratio (currently ${aspect})`}
-                      title={`Aspect ratio: ${aspect.replace('/', ':')}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCycleAspect();
-                      }}
+                      className="ig-btn ig-btn--secondary"
+                      onClick={() => setStep(3)}
                     >
-                      <AspectCropIcon size={17} />
-                      <span>{aspect.replace('/', ':')}</span>
+                      Write thread
                     </button>
-
-                    {/* Carousel Slide Arrows */}
-                    {selectedAssets.length > 1 && (
-                      <>
-                        <span className="ig-carousel-count">
-                          {previewIdx + 1}/{selectedAssets.length}
-                        </span>
-                        {previewIdx > 0 && (
-                          <button
-                            type="button"
-                            className="ig-carousel-btn ig-carousel-btn--prev"
-                            aria-label="Previous slide"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPreviewIdx((i) => i - 1);
-                            }}
-                          >
-                            <ChevronIcon dir="left" size={14} />
-                          </button>
-                        )}
-                        {previewIdx < selectedAssets.length - 1 && (
-                          <button
-                            type="button"
-                            className="ig-carousel-btn ig-carousel-btn--next"
-                            aria-label="Next slide"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPreviewIdx((i) => i + 1);
-                            }}
-                          >
-                            <ChevronIcon dir="right" size={14} />
-                          </button>
-                        )}
-                      </>
-                    )}
                   </div>
-                ) : (
-                  <label htmlFor="create-file-upload" className="ig-create-empty-drop">
-                    <UploadCloudIcon size={50} />
-                    <h3>{uploading ? 'Optimizing your upload...' : 'Select photos to share'}</h3>
-                    <p>
-                      {uploadThingReady
-                        ? 'Upload up to 5 photos or videos via UploadThing CDN'
-                        : 'Select up to 5 photos (connect UploadThing endpoint for videos)'}
-                    </p>
-                    <span className="ig-btn ig-btn--primary" style={{ marginTop: 8 }}>
-                      Select from device
-                    </span>
-                  </label>
-                )}
+                </div>
+              )}
 
-                {dragging && (
-                  <div className="ig-create-drop-overlay">
-                    <UploadCloudIcon size={38} />
-                    <span>Drop media to upload</span>
-                  </div>
-                )}
-              </div>
-            )}
+              {dragging && (
+                <div className="ig-create-drop-overlay">
+                  <UploadCloudIcon size={38} />
+                  <span>Drop media to upload</span>
+                </div>
+              )}
+            </div>
 
-            {/* Right Panel (Desktop) / Bottom Picker Sheet (Mobile) */}
             <div className="ig-studio-picker-pane">
-              {/* Reel Top Quick Action Pills (matches Reference Screenshot 3) */}
-              {mode === 'reel' && (
-                <div className="ig-reel-quick-pills">
-                  <button
-                    type="button"
-                    className={`ig-reel-pill-btn ${draftsOpen ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setDrafts(loadDrafts());
-                      setDraftsOpen((v) => !v);
-                      setTemplatesOpen(false);
-                    }}
-                  >
-                    <DraftsIcon size={18} />
-                    <span>Drafts{drafts.length > 0 ? ` (${drafts.length})` : ''}</span>
-                  </button>
+              <div className="ig-studio-quick-pills">
+                <button
+                  type="button"
+                  className={`ig-studio-pill-btn ${draftsOpen ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setDrafts(loadDrafts());
+                    setDraftsOpen((v) => !v);
+                  }}
+                >
+                  <DraftsIcon size={18} />
+                  <span>Drafts{drafts.length > 0 ? ` (${drafts.length})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ig-studio-pill-btn"
+                  onClick={() => {
+                    setShowPoll(true);
+                    setStep(3);
+                  }}
+                >
+                  <PollIcon size={18} />
+                  <span>Poll</span>
+                </button>
+              </div>
 
-                  <button
-                    type="button"
-                    className={`ig-reel-pill-btn ${templatesOpen ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setTemplatesOpen((v) => !v);
-                      setDraftsOpen(false);
-                    }}
-                  >
-                    <TemplatesIcon size={18} />
-                    <span>Templates</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Reel Settings Popover */}
-              {mode === 'reel' && settingsOpen && (
-                <div className="ig-studio-inline-drawer">
-                  <label className="ig-toggle-row">
-                    <span>Turn off commenting</span>
-                    <input
-                      type="checkbox"
-                      checked={commentsDisabled}
-                      onChange={(e) => setCommentsDisabled(e.target.checked)}
-                    />
-                  </label>
-                </div>
-              )}
-
-              {/* Drafts Drawer */}
-              {mode === 'reel' && draftsOpen && (
+              {draftsOpen && (
                 <div className="ig-studio-inline-drawer">
                   <div className="ig-studio-drawer-head">
                     <strong>Saved Drafts</strong>
@@ -1397,9 +1268,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                     </button>
                   </div>
                   {drafts.length === 0 ? (
-                    <p className="ig-studio-muted">
-                      No drafts yet. Save any post or reel in Step 3 to pick up where you left off.
-                    </p>
+                    <p className="ig-studio-muted">No drafts yet. Save any post to resume later.</p>
                   ) : (
                     <div className="ig-studio-drafts-list">
                       {drafts.map((d) => (
@@ -1430,39 +1299,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 </div>
               )}
 
-              {/* Templates Drawer */}
-              {mode === 'reel' && templatesOpen && (
-                <div className="ig-studio-inline-drawer">
-                  <div className="ig-studio-drawer-head">
-                    <strong>Reel Templates</strong>
-                    <button type="button" onClick={() => setTemplatesOpen(false)}>
-                      Close
-                    </button>
-                  </div>
-                  <div className="ig-studio-template-grid">
-                    {REEL_TEMPLATES.map((tpl) => (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        className={`ig-studio-template-card ${reelTheme === tpl.theme ? 'is-active' : ''}`}
-                        onClick={() => {
-                          setReelTheme(tpl.theme);
-                          setFilter(tpl.filter);
-                          setCaption((prev) => prev || tpl.captionStarter);
-                          setTemplatesOpen(false);
-                          showToast(`Template applied: ${tpl.title}`);
-                        }}
-                      >
-                        <strong>{tpl.title}</strong>
-                        <small>{tpl.subtitle}</small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Zoom Slider when an image is loaded in Post mode */}
-              {mode === 'post' && activeAsset && !activeAsset.isVideo && (
+              {activeAsset && !activeAsset.isVideo && (
                 <div className="ig-studio-zoom-bar">
                   <span>Zoom</span>
                   <input
@@ -1482,7 +1319,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 </div>
               )}
 
-              {/* Sub-bar: Recents v  |  Select Pill (matches Screenshots 1 & 3) */}
               <div className="ig-studio-subbar">
                 <div className="ig-studio-recents-wrap">
                   <button
@@ -1491,109 +1327,69 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                     onClick={() => setRecentsMenuOpen((v) => !v)}
                   >
                     <span>
-                      {mediaFilter === 'all'
-                        ? 'Recents'
-                        : mediaFilter === 'photos'
-                        ? 'Photos'
-                        : 'Videos'}
+                      {mediaFilter === 'all' ? 'Recents' : mediaFilter === 'photos' ? 'Photos' : 'Videos'}
                     </span>
                     <ChevronIcon dir="down" size={14} />
                   </button>
 
                   {recentsMenuOpen && (
                     <div className="ig-studio-recents-menu">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMediaFilter('all');
-                          setRecentsMenuOpen(false);
-                        }}
-                      >
+                      <button type="button" onClick={() => { setMediaFilter('all'); setRecentsMenuOpen(false); }}>
                         All session media
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMediaFilter('photos');
-                          setRecentsMenuOpen(false);
-                        }}
-                      >
+                      <button type="button" onClick={() => { setMediaFilter('photos'); setRecentsMenuOpen(false); }}>
                         Photos only
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMediaFilter('videos');
-                          setRecentsMenuOpen(false);
-                        }}
-                      >
+                      <button type="button" onClick={() => { setMediaFilter('videos'); setRecentsMenuOpen(false); }}>
                         Videos only
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRecentsMenuOpen(false);
-                          fileInputRef.current?.click();
-                        }}
-                      >
+                      <button type="button" onClick={() => { setRecentsMenuOpen(false); fileInputRef.current?.click(); }}>
                         + Add from device
                       </button>
                     </div>
                   )}
                 </div>
 
-                {mode === 'post' && (
-                  <button
-                    type="button"
-                    className={`ig-studio-select-pill ${multiSelect ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setMultiSelect((prev) => {
-                        const next = !prev;
-                        if (!next && selectedIds.length > 1) {
-                          setSelectedIds([selectedIds[0]]);
-                          setPreviewIdx(0);
-                        }
-                        return next;
-                      });
-                    }}
-                  >
-                    <MultiSelectIcon size={15} />
-                    <span>
-                      {multiSelect
-                        ? selectedIds.length > 0
-                          ? `Select (${selectedIds.length}/5)`
-                          : 'Select'
-                        : 'Select'}
-                    </span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={`ig-studio-select-pill ${multiSelect ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setMultiSelect((prev) => {
+                      const next = !prev;
+                      if (!next && selectedIds.length > 1) {
+                        setSelectedIds([selectedIds[0]]);
+                        setPreviewIdx(0);
+                      }
+                      return next;
+                    });
+                  }}
+                >
+                  <MultiSelectIcon size={15} />
+                  <span>{multiSelect && selectedIds.length > 0 ? `Select (${selectedIds.length}/5)` : 'Select'}</span>
+                </button>
               </div>
 
-              {/* Thumbnail Grid: 4-col square (Post) / 3-col 9:16 portrait (Reel) */}
-              <div className={`ig-studio-grid ${mode === 'reel' ? 'is-reel-grid' : 'is-post-grid'}`}>
-                {/* Tile 1: Camera capture */}
+              <div className="ig-studio-grid is-post-grid">
                 <button
                   type="button"
                   className="ig-studio-tile ig-studio-tile--action"
                   aria-label="Open camera"
                   onClick={() => cameraCaptureInputRef.current?.click()}
                 >
-                  <CameraIcon size={mode === 'reel' ? 28 : 24} />
+                  <CameraIcon size={24} />
                   <span>Camera</span>
                 </button>
 
-                {/* Tile 2: Add from device */}
                 <button
                   type="button"
                   className="ig-studio-tile ig-studio-tile--action"
-                  aria-label="Add photos or videos from device"
+                  aria-label="Add photos from device"
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <PlusIcon size={mode === 'reel' ? 28 : 24} />
+                  <PlusIcon size={24} />
                   <span>{uploading ? 'Loading...' : 'Add media'}</span>
                 </button>
 
-                {/* Real user session media */}
                 {filteredMedia.map((item) => {
                   const selIndex = selectedIds.indexOf(item.id);
                   const isSelected = selIndex >= 0;
@@ -1615,16 +1411,16 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                         <img src={item.url} alt={item.name} />
                       )}
 
-                      {multiSelect && (
+                      {multiSelect ? (
                         <span className={`ig-studio-tile-badge ${isSelected ? 'is-numbered' : ''}`}>
                           {isSelected ? selIndex + 1 : ''}
                         </span>
-                      )}
-
-                      {!multiSelect && isSelected && (
-                        <span className="ig-studio-tile-badge is-numbered">
-                          <CheckIcon size={12} />
-                        </span>
+                      ) : (
+                        isSelected && (
+                          <span className="ig-studio-tile-badge is-numbered">
+                            <CheckIcon size={12} />
+                          </span>
+                        )
                       )}
 
                       <span
@@ -1646,16 +1442,9 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                 })}
               </div>
 
-              {mode === 'reel' && !uploadThingReady && (
-                <p className="ig-studio-storage-hint">
-                  Photos work immediately as Reels. Connect <code>VITE_UPLOADTHING_ENDPOINT</code> to upload MP4/WebM videos.
-                </p>
-              )}
-
-              {/* Bottom Mode Pill Switcher */}
               <div className="ig-studio-mode-dock">
                 <nav className="ig-studio-mode-pill" aria-label="Create mode">
-                  {(['post', 'story', 'reel'] as const).map((m) => (
+                  {(['post', 'story'] as const).map((m) => (
                     <button
                       key={m}
                       id={`create-mode-${m}`}
@@ -1671,16 +1460,13 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
             </div>
           </div>
         ) : (
-          /* ================= STEP 2 (EDIT) & STEP 3 (SHARE) ================= */
-          <div className="ig-studio-edit-body">
-            <div className="ig-studio-edit-preview">
-              {activeAsset && (
+          /* ================= STEP 2 (EDIT) & STEP 3 (SHARE / THREAD / QUOTE / POLL) ================= */
+          <div className={`ig-studio-edit-body ${!activeAsset ? 'is-text-only' : ''}`}>
+            {activeAsset && (
+              <div className="ig-studio-edit-preview">
                 <div
                   className="ig-create-preview-frame"
-                  style={{
-                    aspectRatio:
-                      mode === 'story' || mode === 'reel' ? '9 / 16' : aspect.replace('/', ' / '),
-                  }}
+                  style={{ aspectRatio: mode === 'story' ? '9 / 16' : aspect.replace('/', ' / ') }}
                 >
                   {activeAsset.isVideo ? (
                     <video
@@ -1690,12 +1476,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                       loop
                       playsInline
                       className={filterClass}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        filter: customFilterStyle,
-                      }}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', filter: customFilterStyle }}
                     />
                   ) : (
                     <img
@@ -1705,67 +1486,22 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                       style={{
                         filter: customFilterStyle,
                         transform:
-                          mode === 'post'
-                            ? `translate(${panX * 0.25}%, ${panY * 0.25}%) scale(${zoom})`
-                            : undefined,
+                          mode === 'post' ? `translate(${panX * 0.25}%, ${panY * 0.25}%) scale(${zoom})` : undefined,
                       }}
                     />
                   )}
-                  {mode === 'story' && stickerText && (
-                    <div className="ig-story-sticker">{stickerText}</div>
-                  )}
-                  {selectedAssets.length > 1 && (
-                    <>
-                      <span className="ig-carousel-count">
-                        {previewIdx + 1}/{selectedAssets.length}
-                      </span>
-                      {previewIdx > 0 && (
-                        <button
-                          type="button"
-                          className="ig-carousel-btn ig-carousel-btn--prev"
-                          aria-label="Previous slide"
-                          onClick={() => setPreviewIdx((i) => i - 1)}
-                        >
-                          <ChevronIcon dir="left" size={14} />
-                        </button>
-                      )}
-                      {previewIdx < selectedAssets.length - 1 && (
-                        <button
-                          type="button"
-                          className="ig-carousel-btn ig-carousel-btn--next"
-                          aria-label="Next slide"
-                          onClick={() => setPreviewIdx((i) => i + 1)}
-                        >
-                          <ChevronIcon dir="right" size={14} />
-                        </button>
-                      )}
-                    </>
-                  )}
+                  {mode === 'story' && stickerText && <div className="ig-story-sticker">{stickerText}</div>}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             <div key={step} className="ig-create-controls ig-anim-rise">
               {step === 2 && activeAsset && (
                 <>
                   <div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 8,
-                      }}
-                    >
-                      <span className="ig-create-section-label" style={{ marginBottom: 0 }}>
-                        FILTERS
-                      </span>
-                      <button
-                        type="button"
-                        className="ig-link-blue"
-                        style={{ fontSize: 12 }}
-                        onClick={resetAdjustments}
-                      >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span className="ig-create-section-label" style={{ marginBottom: 0 }}>FILTERS</span>
+                      <button type="button" className="ig-link-blue" style={{ fontSize: 12 }} onClick={resetAdjustments}>
                         Reset
                       </button>
                     </div>
@@ -1782,12 +1518,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                               src={activeAsset.url}
                               muted
                               className={f.id !== 'normal' ? `ig-filter-${f.id}` : ''}
-                              style={{
-                                width: '100%',
-                                aspectRatio: '1 / 1',
-                                objectFit: 'cover',
-                                borderRadius: 8,
-                              }}
+                              style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }}
                             />
                           ) : (
                             <img
@@ -1802,100 +1533,27 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                     </div>
                   </div>
 
-                  {mode === 'reel' && (
-                    <div>
-                      <div className="ig-create-section-label">MOTION EFFECT</div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {REEL_THEMES.map((rt) => (
-                          <button
-                            key={rt.id}
-                            type="button"
-                            className={`ig-chip ${reelTheme === rt.id ? 'is-active' : ''}`}
-                            onClick={() => setReelTheme(rt.id)}
-                          >
-                            {rt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   <div className="ig-adjust-group">
                     <div className="ig-create-section-label">ADJUSTMENTS</div>
                     <label className="ig-slider-row">
-                      <div>
-                        <span>Brightness</span>
-                        <span>{Math.round((brightness - 1) * 100)}</span>
-                      </div>
-                      <input
-                        type="range"
-                        className="ig-range-slider"
-                        min={0.7}
-                        max={1.3}
-                        step={0.05}
-                        value={brightness}
-                        onChange={(e) => setBrightness(Number(e.target.value))}
-                      />
+                      <div><span>Brightness</span><span>{Math.round((brightness - 1) * 100)}</span></div>
+                      <input type="range" className="ig-range-slider" min={0.7} max={1.3} step={0.05} value={brightness} onChange={(e) => setBrightness(Number(e.target.value))} />
                     </label>
                     <label className="ig-slider-row">
-                      <div>
-                        <span>Contrast</span>
-                        <span>{Math.round((contrast - 1) * 100)}</span>
-                      </div>
-                      <input
-                        type="range"
-                        className="ig-range-slider"
-                        min={0.7}
-                        max={1.4}
-                        step={0.05}
-                        value={contrast}
-                        onChange={(e) => setContrast(Number(e.target.value))}
-                      />
+                      <div><span>Contrast</span><span>{Math.round((contrast - 1) * 100)}</span></div>
+                      <input type="range" className="ig-range-slider" min={0.7} max={1.4} step={0.05} value={contrast} onChange={(e) => setContrast(Number(e.target.value))} />
                     </label>
                     <label className="ig-slider-row">
-                      <div>
-                        <span>Saturation</span>
-                        <span>{Math.round((saturate - 1) * 100)}</span>
-                      </div>
-                      <input
-                        type="range"
-                        className="ig-range-slider"
-                        min={0}
-                        max={1.6}
-                        step={0.05}
-                        value={saturate}
-                        onChange={(e) => setSaturate(Number(e.target.value))}
-                      />
+                      <div><span>Saturation</span><span>{Math.round((saturate - 1) * 100)}</span></div>
+                      <input type="range" className="ig-range-slider" min={0} max={1.6} step={0.05} value={saturate} onChange={(e) => setSaturate(Number(e.target.value))} />
                     </label>
                     <label className="ig-slider-row">
-                      <div>
-                        <span>Warmth</span>
-                        <span>{Math.round(warmth * 100)}</span>
-                      </div>
-                      <input
-                        type="range"
-                        className="ig-range-slider"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={warmth}
-                        onChange={(e) => setWarmth(Number(e.target.value))}
-                      />
+                      <div><span>Warmth</span><span>{Math.round(warmth * 100)}</span></div>
+                      <input type="range" className="ig-range-slider" min={0} max={1} step={0.05} value={warmth} onChange={(e) => setWarmth(Number(e.target.value))} />
                     </label>
                     <label className="ig-slider-row">
-                      <div>
-                        <span>Fade</span>
-                        <span>{Math.round(fade * 100)}</span>
-                      </div>
-                      <input
-                        type="range"
-                        className="ig-range-slider"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={fade}
-                        onChange={(e) => setFade(Number(e.target.value))}
-                      />
+                      <div><span>Fade</span><span>{Math.round(fade * 100)}</span></div>
+                      <input type="range" className="ig-range-slider" min={0} max={1} step={0.05} value={fade} onChange={(e) => setFade(Number(e.target.value))} />
                     </label>
                   </div>
                 </>
@@ -1910,21 +1568,34 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                       style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover' }}
                     />
                     <strong style={{ fontSize: 14 }}>{currentUser.username}</strong>
+                    {mode === 'post' && (
+                      <input
+                        type="text"
+                        maxLength={32}
+                        className="hy-topic-input"
+                        placeholder="› Add topic"
+                        value={topic}
+                        onChange={(e) => setTopic(e.target.value)}
+                      />
+                    )}
                   </div>
 
                   <div>
                     <textarea
                       id="create-caption-input"
                       className="ig-input-field"
-                      rows={4}
+                      rows={activeAsset ? 4 : 5}
                       maxLength={maxCaption}
                       placeholder={
                         mode === 'story'
                           ? 'Add a caption to your story...'
-                          : 'Write a caption with #hashtags and @mentions...'
+                          : quotedPost
+                          ? 'Add your commentary...'
+                          : "What's new? Share a post, #hashtag, @mention, or link..."
                       }
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
+                      autoFocus={!activeAsset}
                     />
                     <div className="ig-create-caption-meta">
                       <div className="ig-create-quick-tags">
@@ -1933,20 +1604,82 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                             key={tag}
                             type="button"
                             onClick={() =>
-                              setCaption((prev) =>
-                                `${prev}${prev ? ' ' : ''}${tag}`.slice(0, maxCaption)
-                              )
+                              setCaption((prev) => `${prev}${prev ? ' ' : ''}${tag}`.slice(0, maxCaption))
                             }
                           >
                             {tag}
                           </button>
                         ))}
                       </div>
-                      <span>
-                        {caption.length}/{maxCaption}
-                      </span>
+                      <span>{caption.length}/{maxCaption}</span>
                     </div>
                   </div>
+
+                  {quotedPost && quotedAuthor && (
+                    <div className="hy-quote-card">
+                      <div className="hy-quote-head">
+                        <img src={quotedAuthor.avatar} alt={quotedAuthor.username} />
+                        <strong>{quotedAuthor.fullName}</strong>
+                        {quotedAuthor.verified && <VerifiedBadge size={12} />}
+                        <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
+                      </div>
+                      {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption.slice(0, 160)}</p>}
+                      {quotedPost.media[0] && (
+                        <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
+                      )}
+                    </div>
+                  )}
+
+                  {mode === 'post' && showPoll && (
+                    <div className="hy-composer-poll">
+                      {pollOptions.map((opt, idx) => (
+                        <div key={idx} className="hy-composer-poll-row">
+                          <input
+                            type="text"
+                            maxLength={60}
+                            placeholder={`Option ${idx + 1}`}
+                            value={opt}
+                            onChange={(e) =>
+                              setPollOptions((prev) =>
+                                prev.map((v, i) => (i === idx ? e.target.value : v))
+                              )
+                            }
+                          />
+                          {pollOptions.length > 2 && (
+                            <button
+                              type="button"
+                              aria-label="Remove option"
+                              onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
+                            >
+                              <CloseIcon size={14} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      <div className="hy-composer-poll-foot">
+                        {pollOptions.length < 4 && (
+                          <button
+                            type="button"
+                            className="ig-link-blue"
+                            style={{ fontSize: 12 }}
+                            onClick={() => setPollOptions((prev) => [...prev, ''])}
+                          >
+                            + Add option
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}
+                          onClick={() => {
+                            setShowPoll(false);
+                            setPollOptions(['', '']);
+                          }}
+                        >
+                          Remove poll
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {mode === 'story' ? (
                     <>
@@ -1969,6 +1702,25 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                     </>
                   ) : (
                     <>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="hy-pill"
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          <GalleryIcon size={14} />
+                          <span>{selectedAssets.length > 0 ? 'Add photo' : 'Attach photo'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`hy-pill ${showPoll ? 'is-active' : ''}`}
+                          onClick={() => setShowPoll((v) => !v)}
+                        >
+                          <PollIcon size={14} />
+                          <span>Poll</span>
+                        </button>
+                      </div>
+
                       <div className="ig-studio-meta-grid">
                         <input
                           type="text"
@@ -1983,17 +1735,17 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                           value={category}
                           onChange={(e) => setCategory(e.target.value)}
                         >
+                          <option value="General">General</option>
+                          <option value="Tech">Tech</option>
+                          <option value="Design">Design</option>
                           <option value="Photography">Photography</option>
-                          <option value="Coffee & Food">Coffee & Food</option>
-                          <option value="Nature">Nature</option>
-                          <option value="Music">Music</option>
-                          <option value="Ceramics">Ceramics</option>
-                          <option value="Architecture">Architecture</option>
+                          <option value="News">News</option>
+                          <option value="Sports">Sports</option>
                         </select>
                       </div>
 
                       <label className="ig-toggle-row">
-                        <span>Turn off commenting</span>
+                        <span>Turn off replies</span>
                         <input
                           type="checkbox"
                           checked={commentsDisabled}
@@ -2004,20 +1756,16 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
                   )}
 
                   <div className="ig-studio-share-actions">
-                    <button
-                      type="button"
-                      className="ig-btn ig-btn--secondary"
-                      onClick={handleSaveDraft}
-                    >
+                    <button type="button" className="ig-btn ig-btn--secondary" onClick={handleSaveDraft}>
                       Save draft
                     </button>
                     <button
                       type="button"
                       className="ig-btn ig-btn--primary"
-                      disabled={selectedAssets.length === 0 || publishing}
+                      disabled={(mode === 'post' ? !canPublishPost : selectedAssets.length === 0) || publishing}
                       onClick={() => void handlePublish()}
                     >
-                      {publishing ? 'Sharing...' : `Share ${mode}`}
+                      {publishing ? 'Sharing...' : quotedPost ? 'Post quote' : `Share ${mode}`}
                     </button>
                   </div>
                 </>
@@ -2026,7 +1774,6 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
           </div>
         )}
 
-        {/* Discard Draft Confirmation Sheet */}
         {confirmDiscard && (
           <div className="ig-studio-discard-backdrop" onClick={() => setConfirmDiscard(false)}>
             <div className="ig-studio-discard-card" onClick={(e) => e.stopPropagation()}>
@@ -2045,11 +1792,7 @@ export const CreateStudioModal: React.FC<{ initialMode?: 'post' | 'story' | 'ree
               <button type="button" className="ig-studio-discard-btn" onClick={handleSaveDraft}>
                 Save draft
               </button>
-              <button
-                type="button"
-                className="ig-studio-discard-btn"
-                onClick={() => setConfirmDiscard(false)}
-              >
+              <button type="button" className="ig-studio-discard-btn" onClick={() => setConfirmDiscard(false)}>
                 Keep editing
               </button>
             </div>

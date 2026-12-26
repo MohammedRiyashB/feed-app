@@ -103,7 +103,7 @@ export function compressImageToBudget(
  */
 export async function uploadMediaFile(
   file: File,
-  purpose: 'avatar' | 'post' | 'carousel' | 'story' | 'reel' | 'dm'
+  purpose: 'avatar' | 'post' | 'carousel' | 'story' | 'dm'
 ): Promise<UploadedMediaResult> {
   const isVideo = file.type.startsWith('video/');
 
