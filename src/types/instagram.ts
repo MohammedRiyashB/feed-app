@@ -46,7 +46,7 @@ export interface Comment {
 
 export interface PostMedia {
   id: string;
-  type: 'image' | 'reel';
+  type: 'image' | 'reel' | 'video';
   src: string;
   alt: string;
   filter?: PhotoFilter;
@@ -141,7 +141,7 @@ export interface SavedCollection {
   postIds: string[];
 }
 
-export interface DemoDatabase {
+export interface AppDatabase {
   currentUserId: string;
   theme: ThemeMode;
   users: User[];

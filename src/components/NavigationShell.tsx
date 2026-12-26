@@ -35,8 +35,6 @@ export const NavigationShell: React.FC = () => {
     addRecentSearch,
     removeRecentSearch,
     clearRecentSearches,
-    authUser,
-    openAuthGate,
     signOutAccount,
     showToast,
   } = useInstagram();
@@ -283,44 +281,22 @@ export const NavigationShell: React.FC = () => {
               >
                 <span className="ig-more-item--left">
                   <img className="ig-nav-avatar" src={currentUser.avatar} alt="" />
-                  <span>{authUser ? 'Account' : 'Demo account'}</span>
+                  <span>Account</span>
                 </span>
               </button>
 
-              {authUser && (
-                <>
-                  <div className="ig-more-divider" />
-                  <button
-                    id="menu-sign-out"
-                    type="button"
-                    className="ig-more-item"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      void signOutAccount();
-                    }}
-                  >
-                    <span>Sign out</span>
-                  </button>
-                </>
-              )}
-              {!authUser && (
-                <>
-                  <div className="ig-more-divider" />
-                  <button
-                    id="menu-sign-in-direct"
-                    type="button"
-                    className="ig-more-item"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      openAuthGate('login');
-                    }}
-                  >
-                    <span style={{ color: 'var(--ig-primary)', fontWeight: 600 }}>
-                      Log in or create account
-                    </span>
-                  </button>
-                </>
-              )}
+              <div className="ig-more-divider" />
+              <button
+                id="menu-sign-out"
+                type="button"
+                className="ig-more-item"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void signOutAccount();
+                }}
+              >
+                <span>Sign out</span>
+              </button>
             </div>
           )}
         </div>
@@ -596,7 +572,12 @@ export const NavigationShell: React.FC = () => {
             </div>
           </div>
           <div className="ig-drawer__body">
-            {(['Today', 'This Week', 'Earlier'] as const).map((bucket) => {
+            {db.notifications.length === 0 ? (
+              <div style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--ig-text-secondary)', fontSize: 13.5 }}>
+                Activity on your posts, stories, and followers will appear here.
+              </div>
+            ) : (
+              (['Today', 'This Week', 'Earlier'] as const).map((bucket) => {
               const items = db.notifications.filter((n) => n.bucket === bucket);
               if (items.length === 0) return null;
               return (
@@ -658,7 +639,8 @@ export const NavigationShell: React.FC = () => {
                   })}
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </section>
       )}

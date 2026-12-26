@@ -188,8 +188,22 @@ export const ExploreView: React.FC = () => {
 
       {/* Asymmetric 3-Column Explore Bento Grid */}
       {filteredPosts.length === 0 ? (
-        <div style={{ padding: '64px 20px', textAlign: 'center', color: 'var(--ig-text-secondary)' }}>
-          No posts match “{effectiveQuery}”.
+        <div className="ig-empty-state" style={{ marginTop: 18 }}>
+          <h2>{effectiveQuery ? `No results for “${effectiveQuery}”` : 'No posts yet'}</h2>
+          <p>
+            {effectiveQuery
+              ? 'Try another keyword, hashtag, or location.'
+              : 'Be the first person on Feed to share a photo or reel.'}
+          </p>
+          {!effectiveQuery && (
+            <button
+              type="button"
+              className="ig-btn ig-btn--primary"
+              onClick={() => setModal({ type: 'create', initialMode: 'post' })}
+            >
+              Share first post
+            </button>
+          )}
         </div>
       ) : (
         <div className="ig-explore-grid">
@@ -215,7 +229,11 @@ export const ExploreView: React.FC = () => {
                   }
                 }}
               >
-                <img src={firstMedia.src} alt={firstMedia.alt} className={filterClass} loading="lazy" />
+                {firstMedia.type === 'video' ? (
+                  <video src={firstMedia.src} muted playsInline className={filterClass} />
+                ) : (
+                  <img src={firstMedia.src} alt={firstMedia.alt} className={filterClass} loading="lazy" />
+                )}
 
                 <span className="ig-tile-type-icon">
                   {post.kind === 'reel' ? (

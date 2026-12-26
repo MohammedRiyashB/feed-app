@@ -11,16 +11,8 @@ import { ReelsView } from './components/ReelsView';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
 
 const AppWorkspace: React.FC = () => {
-  const {
-    authUser,
-    authReady,
-    guestMode,
-    route,
-    drawer,
-    toast,
-    authBannerUrl,
-    dismissAuthBanner,
-  } = useInstagram();
+  const { authUser, authReady, route, drawer, toast, authBannerUrl, dismissAuthBanner } =
+    useInstagram();
   const isCompact = drawer !== 'none' || route === 'messages';
 
   const authBanner = authBannerUrl ? (
@@ -74,7 +66,8 @@ const AppWorkspace: React.FC = () => {
     );
   }
 
-  if (!authUser && !guestMode) {
+  // Strict live auth gate — users must sign in or create an account to enter Feed
+  if (!authUser) {
     return (
       <>
         {authBanner}

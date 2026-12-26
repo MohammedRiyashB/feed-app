@@ -136,7 +136,17 @@ export const ReelsView: React.FC = () => {
   if (!activeReel) {
     return (
       <div className="ig-reels-page">
-        <p style={{ color: 'var(--ig-text-secondary)' }}>No Reels available yet.</p>
+        <div className="ig-empty-state">
+          <h2>No Reels yet</h2>
+          <p>Create the first Reel on Feed to kick off the stream.</p>
+          <button
+            type="button"
+            className="ig-btn ig-btn--primary"
+            onClick={() => setModal({ type: 'create', initialMode: 'reel' })}
+          >
+            Create a Reel
+          </button>
+        </div>
       </div>
     );
   }
@@ -172,14 +182,26 @@ export const ReelsView: React.FC = () => {
           }`}
           onClick={handleStageClick}
         >
-          <MotionReelCanvas
-            src={activeReel.media[0].src}
-            theme={activeReel.media[0].reelTheme}
-            filter={activeReel.media[0].filter}
-            playing={playing}
-            onProgress={setProgress}
-            className="ig-reel-canvas"
-          />
+          {activeReel.media[0].type === 'video' ? (
+            <video
+              src={activeReel.media[0].src}
+              autoPlay={playing}
+              muted={muted}
+              loop
+              playsInline
+              className="ig-reel-canvas"
+              style={{ objectFit: 'cover' }}
+            />
+          ) : (
+            <MotionReelCanvas
+              src={activeReel.media[0].src}
+              theme={activeReel.media[0].reelTheme}
+              filter={activeReel.media[0].filter}
+              playing={playing}
+              onProgress={setProgress}
+              className="ig-reel-canvas"
+            />
+          )}
           <div className="ig-reel-gradient" />
 
           {/* Top Bar */}

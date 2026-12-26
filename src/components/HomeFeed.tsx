@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
-import { VerifiedBadge } from './Icons';
+import { GalleryIcon, VerifiedBadge } from './Icons';
 import { PostCard } from './PostCard';
 import { StoriesTray } from './StoriesTray';
 
@@ -10,8 +10,6 @@ export const HomeFeed: React.FC = () => {
   const {
     db,
     currentUser,
-    authUser,
-    openAuthGate,
     signOutAccount,
     isFollowing,
     toggleFollow,
@@ -28,11 +26,10 @@ export const HomeFeed: React.FC = () => {
       );
     }
     if (feedFilter === 'favorites') {
-      const closeIds = new Set(db.users.filter((u) => u.isCloseFriend).map((u) => u.id));
-      return sorted.filter((p) => closeIds.has(p.userId) || p.savedByUserIds.includes(currentUser.id));
+      return sorted.filter((p) => p.savedByUserIds.includes(currentUser.id));
     }
     return sorted;
-  }, [db.posts, db.users, currentUser, feedFilter]);
+  }, [db.posts, currentUser, feedFilter]);
 
   const suggestions = useMemo(() => {
     return db.users
@@ -48,7 +45,6 @@ export const HomeFeed: React.FC = () => {
 
         <StoriesTray />
 
-        {/* Feed Filter Bar */}
         <div className="ig-feed-tabs">
           <div className="ig-feed-tab-group" role="tablist" aria-label="Feed view">
             <button
@@ -79,35 +75,49 @@ export const HomeFeed: React.FC = () => {
               className={`ig-feed-tab ${feedFilter === 'favorites' ? 'is-active' : ''}`}
               onClick={() => setFeedFilter('favorites')}
             >
-              Favorites
+              Saved
             </button>
           </div>
         </div>
 
-        {/* Feed Stream */}
         <div className="ig-feed-posts">
           {visiblePosts.length === 0 ? (
-            <div
-              style={{
-                padding: '48px 20px',
-                textAlign: 'center',
-                border: '1px solid var(--ig-border)',
-                borderRadius: 12,
-              }}
-            >
-              <p style={{ fontWeight: 600, fontSize: 16, marginBottom: 8 }}>
-                No posts in this feed yet
+            <div className="ig-empty-state">
+              <div className="ig-empty-state__icon">
+                <GalleryIcon size={30} />
+              </div>
+              <h2>
+                {feedFilter === 'for_you'
+                  ? 'Welcome to Feed'
+                  : feedFilter === 'following'
+                  ? 'No posts from people you follow yet'
+                  : 'No saved posts yet'}
+              </h2>
+              <p>
+                {feedFilter === 'for_you'
+                  ? 'Share your first photo, story, or reel — real posts from everyone on Feed will show up right here.'
+                  : feedFilter === 'following'
+                  ? 'Follow people on Feed or switch back to For you to discover live posts.'
+                  : 'Tap the bookmark icon on any post to save it here.'}
               </p>
-              <p style={{ color: 'var(--ig-text-secondary)', marginBottom: 16 }}>
-                Follow creators or switch back to For you to discover more photography.
-              </p>
-              <button
-                type="button"
-                className="ig-btn ig-btn--primary"
-                onClick={() => setFeedFilter('for_you')}
-              >
-                Show For you
-              </button>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="ig-btn ig-btn--primary"
+                  onClick={() => setModal({ type: 'create', initialMode: 'post' })}
+                >
+                  Create post
+                </button>
+                {feedFilter !== 'for_you' && (
+                  <button
+                    type="button"
+                    className="ig-btn ig-btn--secondary"
+                    onClick={() => setFeedFilter('for_you')}
+                  >
+                    Show For you
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             visiblePosts.map((post) => <PostCard key={post.id} post={post} />)
@@ -136,65 +146,72 @@ export const HomeFeed: React.FC = () => {
             id="rail-switch-account-btn"
             type="button"
             className="ig-link-blue"
-            onClick={() => (authUser ? void signOutAccount() : openAuthGate('login'))}
+            onClick={() => void signOutAccount()}
           >
-            {authUser ? 'Sign out' : 'Log in'}
+            Sign out
           </button>
         </div>
 
         <div className="ig-rail-heading">
-          <span>Suggested for you</span>
-          <button
-            type="button"
-            className="ig-rail-see-all"
-            onClick={() => setModal({ type: 'suggestions' })}
-          >
-            See All
-          </button>
+          <span>People on Feed</span>
+          {suggestions.length > 0 && (
+            <button
+              type="button"
+              className="ig-rail-see-all"
+              onClick={() => setModal({ type: 'suggestions' })}
+            >
+              See All
+            </button>
+          )}
         </div>
 
         <div className="ig-suggestion-list">
-          {suggestions.map((u) => {
-            const following = isFollowing(u.id);
-            return (
-              <div key={u.id} className="ig-suggestion-row">
-                <button
-                  type="button"
-                  className="ig-rail-user"
-                  onClick={() => openProfile(u.id)}
-                >
-                  <img
-                    src={u.avatar}
-                    alt={u.username}
-                    style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover' }}
-                  />
-                  <div style={{ textAlign: 'left', minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      {u.username}
-                      {u.verified && <VerifiedBadge size={12} />}
+          {suggestions.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--ig-text-secondary)', lineHeight: 1.45 }}>
+              Invite friends to sign up at feedmedia.web.app to connect and share in real time.
+            </div>
+          ) : (
+            suggestions.map((u) => {
+              const following = isFollowing(u.id);
+              return (
+                <div key={u.id} className="ig-suggestion-row">
+                  <button
+                    type="button"
+                    className="ig-rail-user"
+                    onClick={() => openProfile(u.id)}
+                  >
+                    <img
+                      src={u.avatar}
+                      alt={u.username}
+                      style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover' }}
+                    />
+                    <div style={{ textAlign: 'left', minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {u.username}
+                        {u.verified && <VerifiedBadge size={12} />}
+                      </div>
+                      <div className="ig-rail-sub" style={{ fontSize: 12 }}>
+                        {u.category || u.fullName}
+                      </div>
                     </div>
-                    <div className="ig-rail-sub" style={{ fontSize: 12 }}>
-                      {u.category ?? 'Suggested for you'}
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  className="ig-link-blue"
-                  style={{ color: following ? 'var(--ig-text-secondary)' : 'var(--ig-primary)' }}
-                  onClick={() => toggleFollow(u.id)}
-                >
-                  {following ? 'Following' : 'Follow'}
-                </button>
-              </div>
-            );
-          })}
+                  </button>
+                  <button
+                    type="button"
+                    className="ig-link-blue"
+                    style={{ color: following ? 'var(--ig-text-secondary)' : 'var(--ig-primary)' }}
+                    onClick={() => toggleFollow(u.id)}
+                  >
+                    {following ? 'Following' : 'Follow'}
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
 
         <div className="ig-rail-footer">
-          About • Help • Press • API • Jobs • Privacy • Terms • Locations • Language
-          <br />
-          © 2026 FEED
+          About · Help · Privacy · Terms · Locations
+          <div style={{ marginTop: 8 }}>© 2026 FEED</div>
         </div>
       </aside>
     </div>

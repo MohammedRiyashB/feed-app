@@ -221,7 +221,17 @@ export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
 
             return (
               <div key={m.id} className={`ig-post-media-slide ${slideAspectClass}`}>
-                {m.type === 'reel' ? (
+                {m.type === 'video' ? (
+                  <video
+                    src={m.src}
+                    autoPlay={reelPlaying}
+                    muted={reelMuted}
+                    loop
+                    playsInline
+                    className={`ig-post-img ${filterClass}`}
+                    style={customFilter ? { filter: customFilter } : undefined}
+                  />
+                ) : m.type === 'reel' ? (
                   <MotionReelCanvas
                     src={m.src}
                     theme={m.reelTheme}

@@ -9,6 +9,7 @@ import {
   MessagesIcon,
   PauseIcon,
   PlayIcon,
+  TrashIcon,
   VerifiedBadge,
   VolumeIcon,
 } from './Icons';
@@ -28,6 +29,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     setModal,
     markStoryViewed,
     toggleLikeStory,
+    deleteStory,
     replyToStory,
     openProfile,
   } = useInstagram();
@@ -317,6 +319,16 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
               >
                 <VolumeIcon muted={muted} size={17} />
               </button>
+              {activeUser.id === currentUser.id && !highlight && (
+                <button
+                  type="button"
+                  className="ig-story-icon-ctrl"
+                  aria-label="Delete story"
+                  onClick={() => deleteStory(activeStory.id)}
+                >
+                  <TrashIcon size={15} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -361,7 +373,8 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               {activeUser.id === currentUser.id ? (
                 <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>
-                  {Math.max(12, activeStory.viewedByIds.length * 47)} views
+                  {activeStory.viewedByIds.length}{' '}
+                  {activeStory.viewedByIds.length === 1 ? 'view' : 'views'}
                 </div>
               ) : (
                 <form onSubmit={handleReplySubmit} style={{ flex: 1, display: 'flex', gap: 8 }}>
