@@ -22,6 +22,7 @@ export const MessagesView: React.FC = () => {
     db,
     currentUser,
     activeThreadId,
+    activeThreadNonce,
     setActiveThreadId,
     getUser,
     sendMessage,
@@ -34,11 +35,15 @@ export const MessagesView: React.FC = () => {
   } = useInstagram();
 
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ text: string; sender: string } | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [mobileShowChat, setMobileShowChat] = useState(false);
+  const [activeActionMsgId, setActiveActionMsgId] = useState<string | null>(null);
+  // Automatically open the chat pane on mobile if navigated here via "Message", "New message", or "Share"
+  const [mobileShowChat, setMobileShowChat] = useState(() => activeThreadNonce > 0 && Boolean(activeThreadId));
+  const lastHandledNonceRef = useRef(activeThreadNonce);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -51,7 +56,7 @@ export const MessagesView: React.FC = () => {
     [db.threads, currentUser.id]
   );
 
-  // Also resolve a virtual empty thread if user clicked "Message" on a new real member
+  // Also resolve a virtual empty thread if user clicked "Message" or picked a member in NewMessageModal
   const activeThread = useMemo(() => {
     const existing = myThreads.find((t) => t.id === activeThreadId);
     if (existing) return existing;
@@ -81,36 +86,64 @@ export const MessagesView: React.FC = () => {
       )
     : undefined;
 
+  // Whenever startOrOpenThread() is called anywhere while MessagesView is mounted, open the chat on mobile
   useEffect(() => {
-    if (activeThread && activeThread.unreadCount > 0) {
-      markThreadRead(activeThread.id);
+    if (activeThreadNonce > 0 && activeThreadNonce !== lastHandledNonceRef.current) {
+      lastHandledNonceRef.current = activeThreadNonce;
+      setMobileShowChat(true);
+      setReplyingTo(null);
+      setShowEmojiPicker(false);
+      setActiveActionMsgId(null);
     }
-  }, [activeThread, markThreadRead]);
+  }, [activeThreadNonce]);
+
+  useEffect(() => {
+    if (!activeThread || activeThread.unreadCount <= 0) return;
+    // On mobile only mark read when the user actually opened the chat pane
+    if (window.innerWidth <= 768 && !mobileShowChat) return;
+    markThreadRead(activeThread.id);
+  }, [activeThread, mobileShowChat, markThreadRead]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeThread?.messages.length]);
+  }, [activeThread?.id, activeThread?.messages.length]);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || !draft.trim()) return;
+    if (!activeThread || !peer || !draft.trim() || sending) return;
+    const rawText = draft.trim();
     const finalText = replyingTo
-      ? `Replying to "${replyingTo.text.slice(0, 36)}": ${draft.trim()}`
-      : draft.trim();
-    sendMessage(activeThread.id, { text: finalText });
-    setDraft('');
-    setReplyingTo(null);
-    setShowEmojiPicker(false);
+      ? `Replying to "${replyingTo.text.slice(0, 36)}": ${rawText}`
+      : rawText;
+    setSending(true);
+    const ok = await sendMessage(activeThread.id, {
+      recipientId: peer.id,
+      text: finalText,
+    });
+    setSending(false);
+    if (ok) {
+      setDraft('');
+      setReplyingTo(null);
+      setShowEmojiPicker(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleSendHeart = async () => {
+    if (!activeThread || !peer || sending) return;
+    setSending(true);
+    await sendMessage(activeThread.id, { recipientId: peer.id, text: '❤️' });
+    setSending(false);
   };
 
   const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !activeThread) return;
+    if (!file || !activeThread || !peer) return;
     setUploadingPhoto(true);
     try {
       const res = await uploadMediaFile(file, 'dm');
-      sendMessage(activeThread.id, { imageSrc: res.url });
+      await sendMessage(activeThread.id, { recipientId: peer.id, imageSrc: res.url });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not send photo.');
     } finally {
@@ -122,6 +155,17 @@ export const MessagesView: React.FC = () => {
     () => [currentUser, ...db.users.filter((u) => u.id !== currentUser.id && u.note)],
     [currentUser, db.users]
   );
+
+  // Index of the latest outgoing message for displaying Seen / Sent status
+  const lastMyMessageId = useMemo(() => {
+    if (!activeThread) return null;
+    for (let i = activeThread.messages.length - 1; i >= 0; i--) {
+      if (activeThread.messages[i].senderId === currentUser.id) {
+        return activeThread.messages[i].id;
+      }
+    }
+    return null;
+  }, [activeThread, currentUser.id]);
 
   return (
     <div className="ig-messages-page">
@@ -187,7 +231,7 @@ export const MessagesView: React.FC = () => {
         >
           <span>Messages</span>
           <span style={{ color: 'var(--ig-text-secondary)', fontWeight: 500, fontSize: 13 }}>
-            {myThreads.length} chats
+            {myThreads.length} {myThreads.length === 1 ? 'chat' : 'chats'}
           </span>
         </div>
 
@@ -211,7 +255,9 @@ export const MessagesView: React.FC = () => {
               const lastMsg = t.messages[t.messages.length - 1];
               const isActive = activeThread?.id === t.id;
               const preview = lastMsg?.sharedPostId
-                ? 'Sent a post'
+                ? lastMsg.text
+                  ? `Shared a post · ${lastMsg.text}`
+                  : 'Sent a post'
                 : lastMsg?.imageSrc
                 ? 'Sent a photo'
                 : lastMsg?.text ?? 'Say hi!';
@@ -224,6 +270,7 @@ export const MessagesView: React.FC = () => {
                   onClick={() => {
                     setActiveThreadId(t.id);
                     markThreadRead(t.id);
+                    setActiveActionMsgId(null);
                     setMobileShowChat(true);
                   }}
                 >
@@ -256,7 +303,7 @@ export const MessagesView: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  {t.unreadCount > 0 && <span className="ig-dm-unread-dot" />}
+                  {t.unreadCount > 0 && <span className="ig-dm-unread-dot" aria-label={`${t.unreadCount} unread`} />}
                 </button>
               );
             })
@@ -314,7 +361,12 @@ export const MessagesView: React.FC = () => {
 
             <div className="ig-dm-main-split">
               <div className="ig-dm-conversation">
-                <div className="ig-dm-chat-body">
+                <div
+                  className="ig-dm-chat-body"
+                  onClick={() => {
+                    if (activeActionMsgId) setActiveActionMsgId(null);
+                  }}
+                >
                   <div className="ig-dm-intro-card">
                     <img src={peer.avatar} alt={peer.username} />
                     <div style={{ fontWeight: 700, fontSize: 18 }}>{peer.fullName}</div>
@@ -330,126 +382,192 @@ export const MessagesView: React.FC = () => {
                     </button>
                   </div>
 
+                  {activeThread.messages.length === 0 && (
+                    <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--ig-text-secondary)', margin: '8px 0 18px' }}>
+                      Send a message below to start chatting with @{peer.username}.
+                    </p>
+                  )}
+
                   {activeThread.messages.map((m) => {
                     const isMe = m.senderId === currentUser.id;
                     const sharedPost = m.sharedPostId
                       ? db.posts.find((p) => p.id === m.sharedPostId)
                       : undefined;
                     const sharedAuthor = sharedPost ? getUser(sharedPost.userId) : undefined;
+                    const isLastMine = m.id === lastMyMessageId;
+                    const actionsOpen = activeActionMsgId === m.id;
 
                     return (
-                      <div
-                        key={m.id}
-                        className={`ig-dm-bubble-row ig-bubble-in ${isMe ? 'ig-dm-bubble-row--me' : ''}`}
-                        onDoubleClick={() => toggleMessageReaction(activeThread.id, m.id, '❤️')}
-                      >
-                        {!isMe && (
-                          <img
-                            src={peer.avatar}
-                            alt={peer.username}
-                            style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                          />
-                        )}
-
-                        <div className="ig-dm-bubble-wrap">
-                          {sharedPost ? (
-                            <div
-                              className="ig-dm-shared-card"
-                              onClick={() => setModal({ type: 'post', postId: sharedPost.id })}
-                            >
-                              <div className="ig-dm-shared-card__head">
-                                {sharedAuthor && (
-                                  <img src={sharedAuthor.avatar} alt={sharedAuthor.username} />
-                                )}
-                                <span>{sharedAuthor?.username ?? 'creator'}</span>
-                              </div>
-                              <img src={sharedPost.media[0].src} alt={sharedPost.media[0].alt} />
-                              {sharedPost.caption && (
-                                <div className="ig-dm-shared-card__cap">{sharedPost.caption}</div>
-                              )}
-                            </div>
-                          ) : m.imageSrc ? (
+                      <React.Fragment key={m.id}>
+                        <div
+                          className={`ig-dm-bubble-row ig-bubble-in ${isMe ? 'ig-dm-bubble-row--me' : ''} ${
+                            actionsOpen ? 'is-actions-open' : ''
+                          }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveActionMsgId((prev) => (prev === m.id ? null : m.id));
+                          }}
+                          onDoubleClick={() => void toggleMessageReaction(activeThread.id, m.id, '❤️')}
+                        >
+                          {!isMe && (
                             <img
-                              src={m.imageSrc}
-                              alt="Shared photo"
-                              style={{
-                                width: 220,
-                                maxWidth: '65vw',
-                                borderRadius: 18,
-                                border: '1px solid var(--ig-border)',
-                              }}
+                              src={peer.avatar}
+                              alt={peer.username}
+                              style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                             />
-                          ) : (
-                            <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
-                              {m.text}
-                            </div>
                           )}
 
-                          {m.reaction && (
-                            <span
-                              className={`ig-dm-reaction-badge ${isMe ? 'is-me' : ''}`}
-                              onClick={() => toggleMessageReaction(activeThread.id, m.id, m.reaction!)}
-                              title="Remove reaction"
-                            >
-                              {m.reaction}
-                            </span>
-                          )}
-                        </div>
+                          <div className="ig-dm-bubble-wrap">
+                            {sharedPost ? (
+                              <div className="ig-dm-shared-stack">
+                                <div
+                                  className="ig-dm-shared-card"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setModal({ type: 'post', postId: sharedPost.id });
+                                  }}
+                                >
+                                  <div className="ig-dm-shared-card__head">
+                                    {sharedAuthor && (
+                                      <img src={sharedAuthor.avatar} alt={sharedAuthor.username} />
+                                    )}
+                                    <span>{sharedAuthor?.username ?? 'creator'}</span>
+                                  </div>
+                                  {sharedPost.media[0]?.type === 'video' ? (
+                                    <video
+                                      src={sharedPost.media[0].src}
+                                      muted
+                                      playsInline
+                                      style={{ width: '100%', maxHeight: 240, objectFit: 'cover', display: 'block' }}
+                                    />
+                                  ) : (
+                                    <img src={sharedPost.media[0].src} alt={sharedPost.media[0].alt} />
+                                  )}
+                                  {sharedPost.caption && (
+                                    <div className="ig-dm-shared-card__cap">{sharedPost.caption}</div>
+                                  )}
+                                </div>
+                                {m.text && (
+                                  <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
+                                    {m.text}
+                                  </div>
+                                )}
+                              </div>
+                            ) : m.imageSrc ? (
+                              <div className="ig-dm-shared-stack">
+                                <img
+                                  src={m.imageSrc}
+                                  alt="Shared photo"
+                                  style={{
+                                    width: 220,
+                                    maxWidth: '65vw',
+                                    borderRadius: 18,
+                                    border: '1px solid var(--ig-border)',
+                                    display: 'block',
+                                  }}
+                                />
+                                {m.text && (
+                                  <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
+                                    {m.text}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
+                                {m.text}
+                              </div>
+                            )}
 
-                        <div className={`ig-dm-hover-tools ${isMe ? 'is-me' : ''}`}>
-                          <div className="ig-dm-react-bar">
-                            {DM_REACTIONS.map((em) => (
+                            {m.reaction && (
                               <button
-                                key={em}
                                 type="button"
-                                aria-label={`React with ${em}`}
-                                onClick={() => toggleMessageReaction(activeThread.id, m.id, em)}
+                                className={`ig-dm-reaction-badge ${isMe ? 'is-me' : ''}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void toggleMessageReaction(activeThread.id, m.id, m.reaction!);
+                                }}
+                                title="Remove reaction"
                               >
-                                {em}
+                                {m.reaction}
                               </button>
-                            ))}
+                            )}
                           </div>
-                          {m.text && (
-                            <>
+
+                          <div
+                            className={`ig-dm-hover-tools ${isMe ? 'is-me' : ''}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="ig-dm-react-bar">
+                              {DM_REACTIONS.map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  aria-label={`React with ${em}`}
+                                  onClick={() => {
+                                    void toggleMessageReaction(activeThread.id, m.id, em);
+                                    setActiveActionMsgId(null);
+                                  }}
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                            {m.text && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="ig-dm-tool-icon"
+                                  aria-label="Reply to message"
+                                  onClick={() => {
+                                    setReplyingTo({
+                                      text: m.text!,
+                                      sender: isMe ? 'yourself' : peer.fullName,
+                                    });
+                                    setActiveActionMsgId(null);
+                                    inputRef.current?.focus();
+                                  }}
+                                >
+                                  <ReplyIcon size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ig-dm-tool-icon"
+                                  aria-label="Copy message"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(m.text!).catch(() => {});
+                                    setActiveActionMsgId(null);
+                                    showToast('Message copied');
+                                  }}
+                                >
+                                  <CopyIcon size={14} />
+                                </button>
+                              </>
+                            )}
+                            {isMe && (
                               <button
                                 type="button"
                                 className="ig-dm-tool-icon"
-                                aria-label="Reply to message"
+                                aria-label="Unsend message"
                                 onClick={() => {
-                                  setReplyingTo({
-                                    text: m.text!,
-                                    sender: isMe ? 'yourself' : peer.fullName,
-                                  });
-                                  inputRef.current?.focus();
+                                  void deleteMessage(m.id);
+                                  setActiveActionMsgId(null);
                                 }}
                               >
-                                <ReplyIcon size={14} />
+                                <TrashIcon size={14} />
                               </button>
-                              <button
-                                type="button"
-                                className="ig-dm-tool-icon"
-                                aria-label="Copy message"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(m.text!).catch(() => {});
-                                  showToast('Message copied');
-                                }}
-                              >
-                                <CopyIcon size={14} />
-                              </button>
-                            </>
-                          )}
-                          {isMe && (
-                            <button
-                              type="button"
-                              className="ig-dm-tool-icon"
-                              aria-label="Unsend message"
-                              onClick={() => deleteMessage(m.id)}
-                            >
-                              <TrashIcon size={14} />
-                            </button>
-                          )}
+                            )}
+                          </div>
                         </div>
-                      </div>
+
+                        {(isLastMine || actionsOpen) && (
+                          <div className={`ig-dm-msg-meta ${isMe ? 'is-me' : ''}`}>
+                            <span>{m.createdAt}</span>
+                            {isLastMine && (
+                              <span>{m.seen ? '· Seen' : '· Sent'}</span>
+                            )}
+                          </div>
+                        )}
+                      </React.Fragment>
                     );
                   })}
 
@@ -480,7 +598,7 @@ export const MessagesView: React.FC = () => {
                   style={{ display: 'none' }}
                 />
 
-                <form className="ig-dm-composer" onSubmit={handleSend}>
+                <form className="ig-dm-composer" onSubmit={(e) => void handleSend(e)}>
                   <div className="ig-dm-pill-input" style={{ position: 'relative' }}>
                     <button
                       type="button"
@@ -494,13 +612,25 @@ export const MessagesView: React.FC = () => {
                       ref={inputRef}
                       id="dm-message-input"
                       type="text"
-                      placeholder={uploadingPhoto ? 'Uploading photo...' : 'Message...'}
+                      placeholder={
+                        uploadingPhoto
+                          ? 'Uploading photo...'
+                          : sending
+                          ? 'Sending...'
+                          : 'Message...'
+                      }
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                     />
                     {draft.trim() ? (
-                      <button id="dm-send-btn" type="submit" className="ig-link-blue">
-                        Send
+                      <button
+                        id="dm-send-btn"
+                        type="submit"
+                        className="ig-link-blue"
+                        disabled={sending}
+                        style={{ opacity: sending ? 0.5 : 1 }}
+                      >
+                        {sending ? 'Sending...' : 'Send'}
                       </button>
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -508,7 +638,7 @@ export const MessagesView: React.FC = () => {
                           type="button"
                           className="ig-icon-btn"
                           aria-label="Attach photo"
-                          disabled={uploadingPhoto}
+                          disabled={uploadingPhoto || sending}
                           onClick={() => fileInputRef.current?.click()}
                         >
                           <GalleryIcon size={21} />
@@ -517,7 +647,8 @@ export const MessagesView: React.FC = () => {
                           type="button"
                           className="ig-icon-btn"
                           aria-label="Send heart"
-                          onClick={() => sendMessage(activeThread.id, { text: '❤️' })}
+                          disabled={sending}
+                          onClick={() => void handleSendHeart()}
                         >
                           <HeartIcon size={21} color="currentColor" />
                         </button>

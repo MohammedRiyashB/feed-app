@@ -4488,6 +4488,30 @@ textarea:focus-visible,
   }
   .ig-dm-hover-tools {
     display: none;
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 12;
+    background: var(--ig-bg-elevated);
+    border: 1px solid var(--ig-border);
+    border-radius: 999px;
+    padding: 3px 6px;
+    box-shadow: var(--ig-shadow-md);
+  }
+  .ig-dm-hover-tools.is-me {
+    left: auto;
+    right: 0;
+  }
+  .ig-dm-bubble-row.is-actions-open .ig-dm-hover-tools {
+    display: flex;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .ig-dm-hover-tools .ig-dm-react-bar {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    background: transparent;
   }
   .ig-dm-details {
     display: none;
@@ -5926,4 +5950,53 @@ textarea:focus-visible,
   .ig-studio-meta-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* End-to-End Direct Messages polish (read receipts, shared notes, mobile search) */
+.ig-dm-bubble-row.is-actions-open .ig-dm-hover-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ig-dm-shared-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ig-dm-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ig-text-secondary);
+  margin: -6px 0 8px 36px;
+}
+
+.ig-dm-msg-meta.is-me {
+  justify-content: flex-end;
+  margin: -6px 4px 8px 0;
+}
+
+.ig-dm-modal-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ig-border);
+}
+
+.ig-dm-modal-search label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ig-text);
+}
+
+.ig-dm-modal-search input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--ig-text);
+  font-size: 14px;
+  outline: none;
 }

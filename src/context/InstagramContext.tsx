@@ -121,6 +121,7 @@ interface InstagramContextValue {
   exploreTag: string | null;
   openExploreTag: (tag: string | null) => void;
   activeThreadId: string;
+  activeThreadNonce: number;
   setActiveThreadId: (id: string) => void;
   modal: ActiveModal;
   setModal: (m: ActiveModal) => void;
@@ -148,16 +149,16 @@ interface InstagramContextValue {
   toggleFollow: (targetUserId: string) => void;
   markStoryViewed: (storyId: string) => void;
   toggleLikeStory: (storyId: string) => void;
-  replyToStory: (userId: string, text: string) => void;
+  replyToStory: (userId: string, text: string) => Promise<boolean>;
   createPost: (payload: CreatePostPayload) => Promise<void>;
   createStory: (payload: CreateStoryPayload) => Promise<void>;
   sendMessage: (
     threadId: string,
-    content: { text?: string; imageSrc?: string; sharedPostId?: string }
-  ) => void;
-  deleteMessage: (messageId: string) => void;
+    content: { text?: string; imageSrc?: string; sharedPostId?: string; recipientId?: string }
+  ) => Promise<boolean>;
+  deleteMessage: (messageId: string) => Promise<boolean>;
   startOrOpenThread: (targetUserId: string) => string;
-  toggleMessageReaction: (threadId: string, messageId: string, emoji: string) => void;
+  toggleMessageReaction: (threadId: string, messageId: string, emoji: string) => Promise<void>;
   markThreadRead: (threadId: string) => void;
   markNotificationsRead: () => void;
   updateProfile: (
@@ -271,6 +272,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       imageSrc?: string;
       sharedPostId?: string;
       reaction?: string;
+      seen?: boolean;
       createdAtMs: number;
     }[]
   >([]);
@@ -291,6 +293,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [profileTab, setProfileTab] = useState<ProfileTab>('posts');
   const [exploreTag, setExploreTag] = useState<string | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string>('');
+  const [activeThreadNonce, setActiveThreadNonce] = useState<number>(0);
   const [modal, setModal] = useState<ActiveModal>({ type: 'none' });
   const [toast, setToast] = useState<string | null>(null);
   const [typingThreadIds] = useState<Record<string, boolean>>({});
@@ -653,6 +656,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   imageSrc: data.imageSrc ? String(data.imageSrc) : undefined,
                   sharedPostId: data.sharedPostId ? String(data.sharedPostId) : undefined,
                   reaction: data.reaction ? String(data.reaction) : undefined,
+                  seen: Boolean(data.seen),
                   createdAtMs: Number(data.createdAtMs || Date.now()),
                 };
               })
@@ -976,13 +980,16 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         sharedPostId: m.sharedPostId,
         reaction: m.reaction,
         createdAt: formatRelativeTime(m.createdAtMs),
-        seen: true,
+        seen: Boolean(m.seen),
       }));
+      const unreadCount = msgs.filter(
+        (m) => m.recipientId === activeUid && !m.seen
+      ).length;
       threadMap.set(tid, {
         id: tid,
         participantIds: [sample.senderId, sample.recipientId],
         messages: converted,
-        unreadCount: 0,
+        unreadCount,
         updatedAtMs: msgs[msgs.length - 1].createdAtMs,
       });
     }
@@ -1322,6 +1329,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (targetUserId: string) => {
       const tid = canonicalThreadId(db.currentUserId, targetUserId);
       setActiveThreadId(tid);
+      setActiveThreadNonce((n) => n + 1);
       return tid;
     },
     [db.currentUserId]
@@ -1330,31 +1338,38 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const sendMessage = useCallback(
     async (
       threadId: string,
-      content: { text?: string; imageSrc?: string; sharedPostId?: string }
-    ) => {
+      content: { text?: string; imageSrc?: string; sharedPostId?: string; recipientId?: string }
+    ): Promise<boolean> => {
       const user = auth.currentUser;
-      if (!user) return;
+      if (!user) {
+        showToast('Please sign in to send messages.');
+        return false;
+      }
       const trimmedText = content.text?.trim().slice(0, 1000) || '';
       const img = content.imageSrc || '';
       const shared = content.sharedPostId || '';
-      if (!trimmedText && !img && !shared) return;
+      if (!trimmedText && !img && !shared) return false;
 
-      // Resolve recipient UID from canonical thread ID `thread_<uidA>_<uidB>` or existing thread
-      let recipientId = '';
-      const existing = db.threads.find((t) => t.id === threadId);
-      if (existing) {
-        recipientId = existing.participantIds.find((id) => id !== user.uid) ?? '';
+      // Resolve recipient UID directly when provided, else from existing thread or canonical thread ID
+      let recipientId = content.recipientId && content.recipientId !== user.uid ? content.recipientId : '';
+      if (!recipientId) {
+        const existing = db.threads.find((t) => t.id === threadId);
+        if (existing) {
+          recipientId = existing.participantIds.find((id) => id !== user.uid) ?? '';
+        }
       }
       if (!recipientId && threadId.startsWith('thread_')) {
         const stripped = threadId.replace(/^thread_/, '');
         const candidate = fsUsers.find(
-          (u) => u.id !== user.uid && (stripped === `${u.id}_${user.uid}` || stripped === `${user.uid}_${u.id}`)
+          (u) =>
+            u.id !== user.uid &&
+            (stripped === `${u.id}_${user.uid}` || stripped === `${user.uid}_${u.id}`)
         );
         if (candidate) recipientId = candidate.id;
       }
       if (!recipientId || recipientId === user.uid) {
         showToast('Please select a user to message.');
-        return;
+        return false;
       }
 
       const canonTid = canonicalThreadId(user.uid, recipientId);
@@ -1367,45 +1382,54 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...(trimmedText ? { text: trimmedText } : {}),
           ...(img ? { imageSrc: img } : {}),
           ...(shared ? { sharedPostId: shared } : {}),
+          seen: false,
           createdAtMs: Date.now(),
         });
         setActiveThreadId(canonTid);
+        return true;
       } catch (err) {
         console.error('Send DM error:', err);
-        showToast('Could not send message.');
+        showToast('Could not send message. Please check your connection and try again.');
+        return false;
       }
     },
     [db.threads, fsUsers, showToast]
   );
 
   const deleteMessage = useCallback(
-    async (messageId: string) => {
+    async (messageId: string): Promise<boolean> => {
       const user = auth.currentUser;
-      if (!user) return;
+      if (!user) return false;
       try {
         await deleteDoc(doc(firestoreDb, 'messages', messageId));
         showToast('Message unsent');
+        return true;
       } catch (err) {
         console.error('Delete DM error:', err);
         showToast('Could not unsend message.');
+        return false;
       }
     },
     [showToast]
   );
 
   const replyToStory = useCallback(
-    (userId: string, text: string) => {
+    async (userId: string, text: string): Promise<boolean> => {
       const clean = text.trim();
-      if (!clean || userId === auth.currentUser?.uid) return;
+      if (!clean || userId === auth.currentUser?.uid) return false;
       const tid = startOrOpenThread(userId);
-      void sendMessage(tid, { text: `Replied to story: ${clean}` });
-      showToast('Reply sent');
+      const ok = await sendMessage(tid, {
+        recipientId: userId,
+        text: `Replied to story: ${clean}`,
+      });
+      if (ok) showToast('Reply sent');
+      return ok;
     },
     [startOrOpenThread, sendMessage, showToast]
   );
 
   const toggleMessageReaction = useCallback(
-    async (_threadId: string, messageId: string, emoji: string) => {
+    async (_threadId: string, messageId: string, emoji: string): Promise<void> => {
       const msg = fsMessages.find((m) => m.id === messageId);
       if (!msg) return;
       try {
@@ -1414,12 +1438,28 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
       } catch (err) {
         console.error('Reaction error:', err);
+        showToast('Could not update reaction.');
       }
+    },
+    [fsMessages, showToast]
+  );
+
+  const markThreadRead = useCallback(
+    (threadId: string) => {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !threadId) return;
+      const unread = fsMessages.filter(
+        (m) =>
+          m.recipientId === uid &&
+          !m.seen &&
+          canonicalThreadId(m.senderId, m.recipientId) === threadId
+      );
+      unread.forEach((m) => {
+        void updateDoc(doc(firestoreDb, 'messages', m.id), { seen: true }).catch(() => {});
+      });
     },
     [fsMessages]
   );
-
-  const markThreadRead = useCallback((_threadId: string) => {}, []);
 
   const markNotificationsRead = useCallback(() => {
     const unread = fsNotifications.filter((n) => !n.read);
@@ -1611,6 +1651,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     exploreTag,
     openExploreTag,
     activeThreadId,
+    activeThreadNonce,
     setActiveThreadId,
     modal,
     setModal,

@@ -407,14 +407,29 @@ const SharePostModal: React.FC<{ postId: string }> = ({ postId }) => {
     );
   };
 
-  const handleSend = () => {
-    if (selectedIds.length === 0) return;
-    selectedIds.forEach((uid) => {
-      const tid = startOrOpenThread(uid);
-      sendMessage(tid, { sharedPostId: postId, text: note.trim() || undefined });
-    });
+  const [sending, setSending] = useState(false);
+
+  const handleSend = async () => {
+    if (selectedIds.length === 0 || sending) return;
+    setSending(true);
+    const results = await Promise.all(
+      selectedIds.map((uid) => {
+        const tid = startOrOpenThread(uid);
+        return sendMessage(tid, {
+          recipientId: uid,
+          sharedPostId: postId,
+          text: note.trim() || undefined,
+        });
+      })
+    );
+    setSending(false);
+    const delivered = results.filter(Boolean).length;
+    if (delivered === 0) {
+      showToast('Could not send message. Please try again.');
+      return;
+    }
     setModal({ type: 'none' });
-    showToast(`Sent to ${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'}`);
+    showToast(`Sent to ${delivered} ${delivered === 1 ? 'person' : 'people'}`);
     setRoute('messages');
   };
 
@@ -485,11 +500,11 @@ const SharePostModal: React.FC<{ postId: string }> = ({ postId }) => {
           <button
             type="button"
             className="ig-btn ig-btn--primary"
-            style={{ width: '100%', height: 38, opacity: selectedIds.length === 0 ? 0.5 : 1 }}
-            disabled={selectedIds.length === 0}
-            onClick={handleSend}
+            style={{ width: '100%', height: 38, opacity: selectedIds.length === 0 || sending ? 0.5 : 1 }}
+            disabled={selectedIds.length === 0 || sending}
+            onClick={() => void handleSend()}
           >
-            Send
+            {sending ? 'Sending...' : 'Send'}
           </button>
         </div>
       </div>
@@ -866,8 +881,17 @@ const NoteEditorModal: React.FC = () => {
 };
 
 const NewMessageModal: React.FC = () => {
-  const { db, currentUser, startOrOpenThread, setModal } = useInstagram();
-  const others = db.users.filter((u) => u.id !== currentUser.id);
+  const { db, currentUser, startOrOpenThread, setRoute, setModal } = useInstagram();
+  const [queryText, setQueryText] = useState('');
+  const cleanQ = queryText.trim().toLowerCase().replace(/^@/, '');
+  const others = db.users
+    .filter((u) => u.id !== currentUser.id)
+    .filter(
+      (u) =>
+        !cleanQ ||
+        u.username.toLowerCase().includes(cleanQ) ||
+        u.fullName.toLowerCase().includes(cleanQ)
+    );
 
   return (
     <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
@@ -875,14 +899,27 @@ const NewMessageModal: React.FC = () => {
         <div className="ig-modal-header">
           <span />
           <span>New message</span>
-          <button type="button" onClick={() => setModal({ type: 'none' })}>
+          <button type="button" onClick={() => setModal({ type: 'none' })} aria-label="Close">
             <CloseIcon size={18} />
           </button>
         </div>
-        <div style={{ padding: '10px 0', maxHeight: 380, overflowY: 'auto' }}>
+        <div className="ig-dm-modal-search">
+          <label htmlFor="new-message-search">To:</label>
+          <input
+            id="new-message-search"
+            type="text"
+            placeholder="Search people..."
+            value={queryText}
+            onChange={(e) => setQueryText(e.target.value)}
+            autoFocus
+          />
+        </div>
+        <div style={{ padding: '6px 0', maxHeight: 360, overflowY: 'auto' }}>
           {others.length === 0 ? (
             <div style={{ padding: '32px 20px', textAlign: 'center', fontSize: 13.5, color: 'var(--ig-text-secondary)' }}>
-              No other members have joined yet. Invite friends to sign up at feedmedia.web.app to chat live.
+              {db.users.length <= 1
+                ? 'No other members have joined yet. Invite friends to sign up at feedmedia.web.app to chat live.'
+                : 'No matching accounts found.'}
             </div>
           ) : (
             others.map((u) => (
@@ -893,6 +930,7 @@ const NewMessageModal: React.FC = () => {
                 onClick={() => {
                   startOrOpenThread(u.id);
                   setModal({ type: 'none' });
+                  setRoute('messages');
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -901,7 +939,7 @@ const NewMessageModal: React.FC = () => {
                     alt={u.username}
                     style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
                   />
-                  <div>
+                  <div style={{ textAlign: 'left' }}>
                     <div style={{ fontWeight: 600 }}>{u.fullName}</div>
                     <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
                       @{u.username}
