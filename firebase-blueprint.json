@@ -1,0 +1,190 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated public user profile on Feed (PII-free)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9._]+$" },
+        "fullName": { "type": "string", "maxLength": 80 },
+        "avatar": { "type": "string", "maxLength": 200000 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "maxLength": 50 },
+        "website": { "type": "string", "maxLength": 120 },
+        "verified": { "type": "boolean" },
+        "followersCount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 60 },
+        "isOnline": { "type": "boolean" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["uid", "username", "fullName", "avatar"]
+    },
+    "FollowingEdge": {
+      "title": "Following Edge",
+      "description": "Per-user followed creator reference",
+      "type": "object",
+      "properties": {
+        "targetId": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["targetId", "createdAtMs"]
+    },
+    "FeedPost": {
+      "title": "Feed Post",
+      "description": "Photo, carousel, or reel published by an authenticated user",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorUsername": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9._]+$" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "authorAvatar": { "type": "string", "maxLength": 200000 },
+        "kind": { "type": "string", "maxLength": 16 },
+        "media": { "type": "array" },
+        "aspect": { "type": "string", "maxLength": 8 },
+        "caption": { "type": "string", "maxLength": 2200 },
+        "location": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 40 },
+        "audioTitle": { "type": "string", "maxLength": 120 },
+        "commentsDisabled": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "timestampMs": { "type": "number" }
+      },
+      "required": ["authorId", "authorUsername", "kind", "media", "aspect", "isPublic", "timestampMs"]
+    },
+    "PostComment": {
+      "title": "Post Comment",
+      "description": "User comment on a Feed post or reel",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorUsername": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9._]+$" },
+        "authorAvatar": { "type": "string", "maxLength": 200000 },
+        "text": { "type": "string", "maxLength": 500 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["postId", "authorId", "authorUsername", "text", "createdAtMs"]
+    },
+    "PostLike": {
+      "title": "Post Like",
+      "description": "Per-user like record for a post or reel",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["postId", "ownerId", "createdAtMs"]
+    },
+    "SavedPost": {
+      "title": "Saved Post",
+      "description": "User bookmark record for a saved post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["postId", "ownerId", "createdAtMs"]
+    },
+    "SavedCollection": {
+      "title": "Saved Collection",
+      "description": "Private named collection of saved posts",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 60 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["ownerId", "name", "createdAtMs"]
+    },
+    "SavedCollectionItem": {
+      "title": "Saved Collection Item",
+      "description": "Post entry stored inside an owner's saved collection",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "postId": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["ownerId", "postId", "createdAtMs"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Public story with optional sticker and Close Friends badge",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorUsername": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9._]+$" },
+        "authorAvatar": { "type": "string", "maxLength": 200000 },
+        "mediaSrc": { "type": "string", "maxLength": 450000 },
+        "caption": { "type": "string", "maxLength": 300 },
+        "stickerText": { "type": "string", "maxLength": 80 },
+        "filter": { "type": "string", "maxLength": 24 },
+        "isCloseFriends": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["authorId", "authorUsername", "mediaSrc", "isPublic", "createdAtMs"]
+    },
+    "DirectMessage": {
+      "title": "Direct Message",
+      "description": "Private 1:1 direct message between two Feed participants",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "maxLength": 265 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array" },
+        "text": { "type": "string", "maxLength": 1000 },
+        "imageSrc": { "type": "string", "maxLength": 450000 },
+        "sharedPostId": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["threadId", "senderId", "recipientId", "participants", "createdAtMs"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Authenticated user profiles"
+    },
+    "/users/{userId}/following/{targetId}": {
+      "schema": "FollowingEdge",
+      "description": "Users followed by this user"
+    },
+    "/posts/{postId}": {
+      "schema": "FeedPost",
+      "description": "Public Feed posts, carousels, and reels"
+    },
+    "/comments/{commentId}": {
+      "schema": "PostComment",
+      "description": "Comments on Feed posts"
+    },
+    "/likes/{likeId}": {
+      "schema": "PostLike",
+      "description": "Likes keyed by postId and ownerId"
+    },
+    "/saves/{saveId}": {
+      "schema": "SavedPost",
+      "description": "Private saved post bookmarks per owner"
+    },
+    "/collections/{collectionId}": {
+      "schema": "SavedCollection",
+      "description": "Private user-created saved collections"
+    },
+    "/collections/{collectionId}/items/{postId}": {
+      "schema": "SavedCollectionItem",
+      "description": "Posts saved into a user collection"
+    },
+    "/stories/{storyId}": {
+      "schema": "Story",
+      "description": "Public user stories"
+    },
+    "/messages/{messageId}": {
+      "schema": "DirectMessage",
+      "description": "Private direct messages scoped to thread participants"
+    }
+  }
+}

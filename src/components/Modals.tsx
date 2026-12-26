@@ -1,0 +1,951 @@
+import React, { useState } from 'react';
+import { useInstagram } from '../context/InstagramContext';
+import { compressImageFile, formatCompactNumber } from '../services/instagramApi';
+import { CreateStudioModal } from './CreateStudioModal';
+import {
+  BookmarkIcon,
+  ChevronIcon,
+  CloseIcon,
+  CommentIcon,
+  HeartIcon,
+  MessagesIcon,
+  VerifiedBadge,
+} from './Icons';
+import { MotionReelCanvas } from './MotionReelCanvas';
+import { RichText } from './RichText';
+import { StoryViewer } from './StoryViewer';
+
+export const ModalsRoot: React.FC = () => {
+  const { modal } = useInstagram();
+
+  if (modal.type === 'none') return null;
+  if (modal.type === 'story') {
+    return (
+      <StoryViewer
+        key={`${modal.userId}-${modal.highlight?.id ?? 'stories'}`}
+        initialUserId={modal.userId}
+        highlight={modal.highlight}
+      />
+    );
+  }
+  if (modal.type === 'create') {
+    return <CreateStudioModal initialMode={modal.initialMode} />;
+  }
+  if (modal.type === 'post') {
+    return <PostDetailModal postId={modal.postId} />;
+  }
+  if (modal.type === 'share') {
+    return <SharePostModal postId={modal.postId} />;
+  }
+  if (modal.type === 'likes') {
+    return <LikesModal postId={modal.postId} />;
+  }
+  if (modal.type === 'followers') {
+    return <FollowersModal userId={modal.userId} initialTab={modal.tab} />;
+  }
+  if (modal.type === 'editProfile') {
+    return <EditProfileModal />;
+  }
+  if (modal.type === 'switchAccount') {
+    return <SwitchAccountModal />;
+  }
+  if (modal.type === 'noteEditor') {
+    return <NoteEditorModal />;
+  }
+  if (modal.type === 'newMessage') {
+    return <NewMessageModal />;
+  }
+  if (modal.type === 'suggestions') {
+    return <SuggestionsModal />;
+  }
+  return null;
+};
+
+const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
+  const {
+    db,
+    currentUser,
+    getUser,
+    toggleLikePost,
+    toggleSavePost,
+    createCollection,
+    addComment,
+    toggleLikeComment,
+    deletePost,
+    openProfile,
+    setModal,
+  } = useInstagram();
+
+  const post = db.posts.find((p) => p.id === postId);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [commentText, setCommentText] = useState('');
+  const [showCollections, setShowCollections] = useState(false);
+  const [newColName, setNewColName] = useState('');
+
+  if (!post) return null;
+  const author = getUser(post.userId);
+  if (!author) return null;
+
+  const isLiked = post.likedByIds.includes(currentUser.id);
+  const isSaved = post.savedByUserIds.includes(currentUser.id);
+  const activeMedia = post.media[slideIdx] ?? post.media[0];
+  const filterClass =
+    activeMedia.filter && activeMedia.filter !== 'normal'
+      ? `ig-filter-${activeMedia.filter}`
+      : '';
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+    addComment(post.id, commentText);
+    setCommentText('');
+  };
+
+  return (
+    <div
+      className="ig-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Post details"
+      onClick={() => setModal({ type: 'none' })}
+    >
+      <button
+        type="button"
+        className="ig-modal-close-floating"
+        aria-label="Close post details"
+        onClick={() => setModal({ type: 'none' })}
+      >
+        <CloseIcon size={20} />
+      </button>
+
+      <div className="ig-post-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-post-modal__media">
+          {activeMedia.type === 'reel' ? (
+            <MotionReelCanvas
+              src={activeMedia.src}
+              theme={activeMedia.reelTheme}
+              filter={activeMedia.filter}
+              playing
+              className="ig-post-img"
+            />
+          ) : (
+            <img src={activeMedia.src} alt={activeMedia.alt} className={filterClass} />
+          )}
+
+          {post.media.length > 1 && (
+            <>
+              {slideIdx > 0 && (
+                <button
+                  type="button"
+                  className="ig-carousel-btn ig-carousel-btn--prev"
+                  onClick={() => setSlideIdx((i) => i - 1)}
+                >
+                  <ChevronIcon dir="left" size={14} />
+                </button>
+              )}
+              {slideIdx < post.media.length - 1 && (
+                <button
+                  type="button"
+                  className="ig-carousel-btn ig-carousel-btn--next"
+                  onClick={() => setSlideIdx((i) => i + 1)}
+                >
+                  <ChevronIcon dir="right" size={14} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="ig-post-modal__pane">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '12px 16px',
+              borderBottom: '1px solid var(--ig-border)',
+            }}
+          >
+            <button
+              type="button"
+              style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+              onClick={() => openProfile(author.id)}
+            >
+              <img
+                src={author.avatar}
+                alt={author.username}
+                style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }}
+              />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  {author.username}
+                  {author.verified && <VerifiedBadge size={12} />}
+                </div>
+                {post.location && (
+                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                    {post.location}
+                  </div>
+                )}
+              </div>
+            </button>
+
+            {author.id === currentUser.id && (
+              <button
+                type="button"
+                style={{ fontSize: 12, fontWeight: 600, color: 'var(--ig-like)' }}
+                onClick={() => deletePost(post.id)}
+              >
+                Delete
+              </button>
+            )}
+          </div>
+
+          <div className="ig-post-modal__comments">
+            {post.caption && (
+              <div style={{ display: 'flex', gap: 10 }}>
+                <img
+                  src={author.avatar}
+                  alt={author.username}
+                  style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                />
+                <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  <button
+                    type="button"
+                    className="ig-username"
+                    style={{ marginRight: 6 }}
+                    onClick={() => openProfile(author.id)}
+                  >
+                    {author.username}
+                  </button>
+                  <RichText text={post.caption} />
+                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', marginTop: 4 }}>
+                    {post.createdAt}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {post.comments.map((c) => {
+              const commenter = getUser(c.userId);
+              if (!commenter) return null;
+              const liked = c.likedByIds.includes(currentUser.id);
+              return (
+                <div key={c.id} style={{ display: 'flex', gap: 10, justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <img
+                      src={commenter.avatar}
+                      alt={commenter.username}
+                      style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                    />
+                    <div style={{ fontSize: 14 }}>
+                      <button
+                        type="button"
+                        className="ig-username"
+                        style={{ marginRight: 6 }}
+                        onClick={() => openProfile(commenter.id)}
+                      >
+                        {commenter.username}
+                      </button>
+                      <RichText text={c.text} />
+                      <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', marginTop: 3 }}>
+                        {c.createdAt}
+                        {c.likedByIds.length > 0 && ` • ${c.likedByIds.length} likes`}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleLikeComment(post.id, c.id)}
+                    style={{ alignSelf: 'flex-start', paddingTop: 4 }}
+                  >
+                    <HeartIcon active={liked} size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Actions & Save to Collection */}
+          <div style={{ borderTop: '1px solid var(--ig-border)', padding: '10px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ display: 'flex', gap: 14 }}>
+                <button type="button" onClick={() => toggleLikePost(post.id)}>
+                  <HeartIcon active={isLiked} size={24} />
+                </button>
+                <button type="button" onClick={() => setModal({ type: 'share', postId: post.id })}>
+                  <MessagesIcon size={23} />
+                </button>
+                {!post.commentsDisabled && <CommentIcon size={23} />}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <button
+                  type="button"
+                  className="ig-link-blue"
+                  onClick={() => setShowCollections((v) => !v)}
+                >
+                  Save to collection
+                </button>
+                <button type="button" onClick={() => toggleSavePost(post.id)}>
+                  <BookmarkIcon active={isSaved} size={23} />
+                </button>
+              </div>
+            </div>
+
+            {showCollections && (
+              <div
+                style={{
+                  padding: 10,
+                  marginBottom: 8,
+                  borderRadius: 10,
+                  background: 'var(--ig-bg-secondary)',
+                  border: '1px solid var(--ig-border)',
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {db.collections
+                    .filter((c) => c.userId === currentUser.id)
+                    .map((col) => (
+                      <button
+                        key={col.id}
+                        type="button"
+                        className={`ig-chip ${col.postIds.includes(post.id) ? 'is-active' : ''}`}
+                        style={{ padding: '4px 10px', fontSize: 12 }}
+                        onClick={() => toggleSavePost(post.id, col.id)}
+                      >
+                        {col.name}
+                      </button>
+                    ))}
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    className="ig-input-field"
+                    placeholder="New collection name..."
+                    value={newColName}
+                    onChange={(e) => setNewColName(e.target.value)}
+                    style={{ height: 30, padding: '0 8px', fontSize: 12 }}
+                  />
+                  <button
+                    type="button"
+                    className="ig-btn ig-btn--primary"
+                    style={{ height: 30 }}
+                    onClick={() => {
+                      if (!newColName.trim()) return;
+                      createCollection(newColName, post.id);
+                      setNewColName('');
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>
+              {formatCompactNumber(post.likedByIds.length)} likes
+            </div>
+
+            {!post.commentsDisabled && (
+              <form
+                onSubmit={handleSubmit}
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  borderTop: '1px solid var(--ig-border-subtle)',
+                  paddingTop: 8,
+                }}
+              >
+                <input
+                  type="text"
+                  className="ig-add-comment-input"
+                  placeholder="Add a comment..."
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="ig-post-comment-btn"
+                  disabled={!commentText.trim()}
+                >
+                  Post
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const SharePostModal: React.FC<{ postId: string }> = ({ postId }) => {
+  const { db, currentUser, startOrOpenThread, sendMessage, setModal, setRoute, showToast } =
+    useInstagram();
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+
+  const recipients = db.users.filter((u) => u.id !== currentUser.id);
+
+  const toggleRecipient = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleSend = () => {
+    if (selectedIds.length === 0) return;
+    selectedIds.forEach((uid) => {
+      const tid = startOrOpenThread(uid);
+      sendMessage(tid, { sharedPostId: postId, text: note.trim() || undefined });
+    });
+    setModal({ type: 'none' });
+    showToast(`Sent to ${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'}`);
+    setRoute('messages');
+  };
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>Share</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+
+        <div style={{ padding: 14, overflowY: 'auto', maxHeight: 360 }}>
+          {recipients.map((u) => {
+            const checked = selectedIds.includes(u.id);
+            return (
+              <button
+                key={u.id}
+                type="button"
+                className="ig-list-row"
+                style={{ padding: '8px 6px', borderRadius: 10 }}
+                onClick={() => toggleRecipient(u.id)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <img
+                    src={u.avatar}
+                    alt={u.username}
+                    style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
+                  />
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{u.fullName}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                      @{u.username}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: checked ? 'none' : '1.5px solid var(--ig-border)',
+                    background: checked ? 'var(--ig-primary)' : 'transparent',
+                    color: '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 13,
+                  }}
+                >
+                  {checked ? '✓' : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ padding: 14, borderTop: '1px solid var(--ig-border)', display: 'grid', gap: 10 }}>
+          <input
+            type="text"
+            className="ig-input-field"
+            placeholder="Write a message..."
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <button
+            type="button"
+            className="ig-btn ig-btn--primary"
+            style={{ width: '100%', height: 38, opacity: selectedIds.length === 0 ? 0.5 : 1 }}
+            disabled={selectedIds.length === 0}
+            onClick={handleSend}
+          >
+            Send
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const LikesModal: React.FC<{ postId: string }> = ({ postId }) => {
+  const { db, currentUser, isFollowing, toggleFollow, openProfile, setModal } = useInstagram();
+  const post = db.posts.find((p) => p.id === postId);
+  if (!post) return null;
+
+  const likers = post.likedByIds
+    .map((id) => db.users.find((u) => u.id === id))
+    .filter((u): u is NonNullable<typeof u> => Boolean(u));
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>Likes</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <div style={{ overflowY: 'auto', padding: '10px 0', maxHeight: 400 }}>
+          {likers.map((u) => (
+            <div key={u.id} className="ig-list-row">
+              <button
+                type="button"
+                style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+                onClick={() => openProfile(u.id)}
+              >
+                <img
+                  src={u.avatar}
+                  alt={u.username}
+                  style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
+                />
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontWeight: 600 }}>{u.username}</div>
+                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>{u.fullName}</div>
+                </div>
+              </button>
+              {u.id !== currentUser.id && (
+                <button
+                  type="button"
+                  className={`ig-btn ${isFollowing(u.id) ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
+                  onClick={() => toggleFollow(u.id)}
+                >
+                  {isFollowing(u.id) ? 'Following' : 'Follow'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const FollowersModal: React.FC<{ userId: string; initialTab: 'followers' | 'following' }> = ({
+  userId,
+  initialTab,
+}) => {
+  const { db, currentUser, isFollowing, toggleFollow, openProfile, setModal } = useInstagram();
+  const [tab, setTab] = useState<'followers' | 'following'>(initialTab);
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) return null;
+
+  const ids = tab === 'followers' ? user.followerIds : user.followingIds;
+  const list = ids
+    .map((id) => db.users.find((u) => u.id === id))
+    .filter((u): u is NonNullable<typeof u> => Boolean(u));
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <div style={{ display: 'flex', gap: 14 }}>
+            <button
+              type="button"
+              style={{ fontWeight: tab === 'followers' ? 700 : 400 }}
+              onClick={() => setTab('followers')}
+            >
+              Followers
+            </button>
+            <button
+              type="button"
+              style={{ fontWeight: tab === 'following' ? 700 : 400 }}
+              onClick={() => setTab('following')}
+            >
+              Following
+            </button>
+          </div>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <div style={{ overflowY: 'auto', padding: '10px 0', maxHeight: 400 }}>
+          {list.map((u) => (
+            <div key={u.id} className="ig-list-row">
+              <button
+                type="button"
+                style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+                onClick={() => openProfile(u.id)}
+              >
+                <img
+                  src={u.avatar}
+                  alt={u.username}
+                  style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
+                />
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontWeight: 600 }}>{u.username}</div>
+                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>{u.fullName}</div>
+                </div>
+              </button>
+              {u.id !== currentUser.id && (
+                <button
+                  type="button"
+                  className={`ig-btn ${isFollowing(u.id) ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
+                  onClick={() => toggleFollow(u.id)}
+                >
+                  {isFollowing(u.id) ? 'Following' : 'Follow'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const EditProfileModal: React.FC = () => {
+  const { currentUser, updateProfile, setModal } = useInstagram();
+  const [fullName, setFullName] = useState(currentUser.fullName);
+  const [username, setUsername] = useState(currentUser.username);
+  const [bio, setBio] = useState(currentUser.bio);
+  const [website, setWebsite] = useState(currentUser.website ?? '');
+  const [category, setCategory] = useState(currentUser.category ?? '');
+  const [avatar, setAvatar] = useState(currentUser.avatar);
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    void compressImageFile(file, 400, 0.8).then((url) => setAvatar(url));
+  };
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>Edit profile</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+
+        <form
+          style={{ padding: 18, display: 'grid', gap: 12, overflowY: 'auto' }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateProfile({ fullName, username, bio, website, category, avatar });
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <img
+              src={avatar}
+              alt={username}
+              style={{ width: 58, height: 58, borderRadius: '50%', objectFit: 'cover' }}
+            />
+            <div>
+              <div style={{ fontWeight: 600 }}>{username}</div>
+              <label className="ig-link-blue" style={{ cursor: 'pointer' }}>
+                Change profile photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarUpload}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+            Name
+            <input
+              type="text"
+              maxLength={80}
+              className="ig-input-field"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+            />
+          </label>
+
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+            Username
+            <input
+              type="text"
+              maxLength={40}
+              className="ig-input-field"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </label>
+
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+            Category
+            <input
+              type="text"
+              maxLength={50}
+              className="ig-input-field"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+          </label>
+
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+            Bio
+            <textarea
+              rows={3}
+              maxLength={300}
+              className="ig-input-field"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+            />
+          </label>
+
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+            Website
+            <input
+              type="text"
+              maxLength={120}
+              className="ig-input-field"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </label>
+
+          <button type="submit" className="ig-btn ig-btn--primary" style={{ height: 38 }}>
+            Save changes
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const SwitchAccountModal: React.FC = () => {
+  const { currentUser, authUser, signInWithGoogle, signOutAccount, setModal } = useInstagram();
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>Account</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+
+        <div style={{ padding: 20, display: 'grid', gap: 16, textAlign: 'center' }}>
+          <img
+            src={currentUser.avatar}
+            alt={currentUser.username}
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              margin: '0 auto',
+              border: '1px solid var(--ig-border)',
+            }}
+          />
+
+          {authUser ? (
+            <>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 16 }}>{currentUser.fullName}</div>
+                <div style={{ fontSize: 13, color: 'var(--ig-text-secondary)' }}>
+                  @{currentUser.username} • {authUser.email}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ig-btn ig-btn--secondary"
+                style={{ height: 38, width: '100%' }}
+                onClick={() => void signOutAccount()}
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 16 }}>Sign in to Feed</div>
+                <div style={{ fontSize: 13, color: 'var(--ig-text-secondary)', marginTop: 4 }}>
+                  Sign in with Google to publish posts, stories, reels, comments, and direct messages.
+                </div>
+              </div>
+              <button
+                id="google-signin-modal-btn"
+                type="button"
+                className="ig-btn ig-btn--primary"
+                style={{ height: 40, width: '100%' }}
+                onClick={async () => {
+                  const u = await signInWithGoogle();
+                  if (u) setModal({ type: 'none' });
+                }}
+              >
+                Sign in with Google
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const NoteEditorModal: React.FC = () => {
+  const { currentUser, updateNote, setModal } = useInstagram();
+  const [note, setNote] = useState(currentUser.note ?? '');
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" style={{ maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>New note</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <form
+          style={{ padding: 18, display: 'grid', gap: 12, textAlign: 'center' }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateNote(note);
+          }}
+        >
+          <img
+            src={currentUser.avatar}
+            alt={currentUser.username}
+            style={{ width: 68, height: 68, borderRadius: '50%', objectFit: 'cover', margin: '0 auto' }}
+          />
+          <input
+            type="text"
+            maxLength={60}
+            className="ig-input-field"
+            placeholder="Share a thought..."
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            autoFocus
+          />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="ig-btn ig-btn--secondary"
+              style={{ flex: 1 }}
+              onClick={() => updateNote('')}
+            >
+              Clear
+            </button>
+            <button type="submit" className="ig-btn ig-btn--primary" style={{ flex: 1 }}>
+              Share
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const NewMessageModal: React.FC = () => {
+  const { db, currentUser, startOrOpenThread, setModal } = useInstagram();
+  const others = db.users.filter((u) => u.id !== currentUser.id);
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>New message</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <div style={{ padding: '10px 0', maxHeight: 380, overflowY: 'auto' }}>
+          {others.map((u) => (
+            <button
+              key={u.id}
+              type="button"
+              className="ig-list-row"
+              onClick={() => {
+                startOrOpenThread(u.id);
+                setModal({ type: 'none' });
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <img
+                  src={u.avatar}
+                  alt={u.username}
+                  style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
+                />
+                <div>
+                  <div style={{ fontWeight: 600 }}>{u.fullName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                    @{u.username}
+                  </div>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const SuggestionsModal: React.FC = () => {
+  const { db, currentUser, isFollowing, toggleFollow, openProfile, setModal } = useInstagram();
+  const others = db.users.filter((u) => u.id !== currentUser.id);
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>Suggested for you</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })}>
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <div style={{ padding: '10px 0', maxHeight: 420, overflowY: 'auto' }}>
+          {others.map((u) => (
+            <div key={u.id} className="ig-list-row">
+              <button
+                type="button"
+                style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+                onClick={() => openProfile(u.id)}
+              >
+                <img
+                  src={u.avatar}
+                  alt={u.username}
+                  style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover' }}
+                />
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontWeight: 600 }}>{u.username}</div>
+                  <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                    {u.fullName} • {u.category}
+                  </div>
+                </div>
+              </button>
+              <button
+                type="button"
+                className={`ig-btn ${isFollowing(u.id) ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
+                onClick={() => toggleFollow(u.id)}
+              >
+                {isFollowing(u.id) ? 'Following' : 'Follow'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

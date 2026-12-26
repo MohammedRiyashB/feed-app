@@ -1,0 +1,364 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useInstagram } from '../context/InstagramContext';
+import { formatCompactNumber } from '../services/instagramApi';
+import {
+  BookmarkIcon,
+  ChevronIcon,
+  CommentIcon,
+  HeartIcon,
+  MessagesIcon,
+  MusicNoteIcon,
+  VerifiedBadge,
+  VolumeIcon,
+} from './Icons';
+import { MotionReelCanvas } from './MotionReelCanvas';
+import { RichText } from './RichText';
+
+export const ReelsView: React.FC = () => {
+  const {
+    db,
+    currentUser,
+    getUser,
+    isFollowing,
+    toggleFollow,
+    toggleLikePost,
+    toggleSavePost,
+    openProfile,
+    setModal,
+  } = useInstagram();
+
+  const reels = useMemo(
+    () =>
+      db.posts
+        .filter((p) => p.kind === 'reel')
+        .sort((a, b) => b.timestampMs - a.timestampMs),
+    [db.posts]
+  );
+
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(true);
+  const [progress, setProgress] = useState(0);
+  const [burstKey, setBurstKey] = useState(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const lastTapRef = useRef(0);
+
+  const activeReel = reels[index] ?? reels[0];
+
+  const goReel = (dir: -1 | 1) => {
+    setIndex((i) => Math.max(0, Math.min(reels.length - 1, i + dir)));
+    setPlaying(true);
+    setProgress(0);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        goReel(1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        goReel(-1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reels.length]);
+
+  // Soft ambient chord tone when user explicitly unmutes a Reel
+  useEffect(() => {
+    if (muted || !playing) {
+      audioCtxRef.current?.close().catch(() => {});
+      audioCtxRef.current = null;
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc1.type = 'sine';
+      osc2.type = 'triangle';
+      const baseFreqs = [220, 246.94, 261.63, 293.66, 329.63];
+      const root = baseFreqs[index % baseFreqs.length];
+      osc1.frequency.value = root;
+      osc2.frequency.value = root * 1.5;
+      gain.gain.value = 0.025;
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+      osc1.start();
+      osc2.start();
+      audioCtxRef.current = ctx;
+      return () => {
+        osc1.stop();
+        osc2.stop();
+        ctx.close().catch(() => {});
+      };
+    } catch {
+      return undefined;
+    }
+  }, [muted, playing, index]);
+
+  if (!activeReel) {
+    return (
+      <div className="ig-reels-page">
+        <p style={{ color: 'var(--ig-text-secondary)' }}>No Reels available yet.</p>
+      </div>
+    );
+  }
+
+  const author = getUser(activeReel.userId);
+  if (!author) return null;
+
+  const isLiked = activeReel.likedByIds.includes(currentUser.id);
+  const isSaved = activeReel.savedByUserIds.includes(currentUser.id);
+  const following = isFollowing(author.id);
+
+  const handleStageClick = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 280) {
+      setBurstKey((k) => k + 1);
+      toggleLikePost(activeReel.id, true);
+    } else {
+      setPlaying((p) => !p);
+    }
+    lastTapRef.current = now;
+  };
+
+  return (
+    <div className="ig-reels-page">
+      <h1 className="sr-only">Feed Reels</h1>
+
+      {/* Vertical Motion Video Frame */}
+      <div className="ig-reel-stage" onClick={handleStageClick}>
+        <MotionReelCanvas
+          src={activeReel.media[0].src}
+          theme={activeReel.media[0].reelTheme}
+          filter={activeReel.media[0].filter}
+          playing={playing}
+          onProgress={setProgress}
+          className="ig-reel-canvas"
+        />
+        <div className="ig-reel-gradient" />
+
+        {/* Top Bar */}
+        <div className="ig-reel-top">
+          <span style={{ fontWeight: 700, fontSize: 18 }}>Reels</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12, opacity: 0.85 }}>
+              {index + 1} / {reels.length}
+            </span>
+            <button
+              type="button"
+              aria-label={muted ? 'Unmute reel' : 'Mute reel'}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMuted((m) => !m);
+              }}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: '50%',
+                background: 'rgba(0,0,0,0.45)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <VolumeIcon muted={muted} size={17} />
+            </button>
+          </div>
+        </div>
+
+        {/* Center Pause Indicator */}
+        {!playing && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              pointerEvents: 'none',
+            }}
+          >
+            <div
+              style={{
+                width: 68,
+                height: 68,
+                borderRadius: '50%',
+                background: 'rgba(0,0,0,0.55)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 22,
+              }}
+            >
+              ▶
+            </div>
+          </div>
+        )}
+
+        {/* Double-tap heart burst */}
+        {burstKey > 0 && (
+          <div key={burstKey} className="ig-heart-burst">
+            <HeartIcon active size={96} color="#ffffff" />
+          </div>
+        )}
+
+        {/* Bottom Creator & Caption */}
+        <div className="ig-reel-bottom" onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+            <button
+              type="button"
+              style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff' }}
+              onClick={() => openProfile(author.id)}
+            >
+              <img
+                src={author.avatar}
+                alt={author.username}
+                style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }}
+              />
+              <span style={{ fontWeight: 600, fontSize: 14 }}>{author.username}</span>
+              {author.verified && <VerifiedBadge size={13} />}
+            </button>
+
+            {author.id !== currentUser.id && (
+              <button
+                type="button"
+                onClick={() => toggleFollow(author.id)}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.75)',
+                  borderRadius: 8,
+                  padding: '4px 12px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#fff',
+                  background: following ? 'rgba(255,255,255,0.18)' : 'transparent',
+                }}
+              >
+                {following ? 'Following' : 'Follow'}
+              </button>
+            )}
+          </div>
+
+          <div style={{ fontSize: 14, lineHeight: 1.4, marginBottom: 10, color: '#fff' }}>
+            <RichText text={activeReel.caption} />
+          </div>
+
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 10px',
+              borderRadius: 999,
+              background: 'rgba(255,255,255,0.16)',
+              backdropFilter: 'blur(6px)',
+              fontSize: 12,
+            }}
+          >
+            <MusicNoteIcon size={12} />
+            <span>{activeReel.audioTitle ?? `Original Audio • ${author.username}`}</span>
+          </div>
+        </div>
+
+        {/* Mobile inline side actions inside Reel frame */}
+        <div
+          style={{
+            position: 'absolute',
+            right: 12,
+            bottom: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 16,
+            color: '#fff',
+            zIndex: 5,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            style={{ color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 12 }}
+            onClick={() => toggleLikePost(activeReel.id)}
+          >
+            <HeartIcon active={isLiked} size={26} color={isLiked ? '#ff3040' : '#ffffff'} />
+            <span>{formatCompactNumber(activeReel.likedByIds.length)}</span>
+          </button>
+
+          <button
+            type="button"
+            style={{ color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 12 }}
+            onClick={() => setModal({ type: 'post', postId: activeReel.id })}
+          >
+            <CommentIcon size={25} />
+            <span>{activeReel.comments.length}</span>
+          </button>
+
+          <button
+            type="button"
+            style={{ color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 12 }}
+            onClick={() => setModal({ type: 'share', postId: activeReel.id })}
+          >
+            <MessagesIcon size={24} />
+          </button>
+
+          <button
+            type="button"
+            style={{ color: '#fff' }}
+            onClick={() => toggleSavePost(activeReel.id)}
+          >
+            <BookmarkIcon active={isSaved} size={24} />
+          </button>
+
+          <button type="button" className="ig-audio-disc" onClick={() => openProfile(author.id)}>
+            <img
+              src={author.avatar}
+              alt={author.username}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </button>
+        </div>
+
+        {/* Bottom Progress Scrubber */}
+        <div className="ig-reel-progress">
+          <div className="ig-reel-progress-fill" style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+
+      {/* Desktop Right-of-Stage Action Rail & Up/Down Switcher */}
+      <div className="ig-reel-actions-col">
+        <div className="ig-reel-nav-arrows">
+          <button
+            id="reel-prev-btn"
+            type="button"
+            className="ig-reel-nav-btn"
+            disabled={index === 0}
+            style={{ opacity: index === 0 ? 0.35 : 1 }}
+            aria-label="Previous reel"
+            onClick={() => goReel(-1)}
+          >
+            <ChevronIcon dir="up" size={18} />
+          </button>
+          <button
+            id="reel-next-btn"
+            type="button"
+            className="ig-reel-nav-btn"
+            disabled={index === reels.length - 1}
+            style={{ opacity: index === reels.length - 1 ? 0.35 : 1 }}
+            aria-label="Next reel"
+            onClick={() => goReel(1)}
+          >
+            <ChevronIcon dir="down" size={18} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

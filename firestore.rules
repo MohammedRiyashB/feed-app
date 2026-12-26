@@ -1,0 +1,346 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection users (ID: {userId} == request.auth.uid) -> uid, username, fullName, avatar, bio, category, website, verified, followersCount, note, isOnline, updatedAtMs (no PII)
+// - Subcollection users/{userId}/following/{targetId} -> targetId, createdAtMs
+// - Collection posts (ID: auto) -> authorId, authorUsername, authorName, authorAvatar, kind, media (list <= 5 validated items), aspect, caption, location, category, audioTitle, commentsDisabled, isPublic, timestampMs
+// - Collection comments (ID: auto) -> postId, authorId, authorUsername, authorAvatar, text, createdAtMs
+// - Collection likes (ID: {postId}_{userId}) -> postId, ownerId, createdAtMs
+// - Collection saves (ID: {postId}_{userId}) -> postId, ownerId, createdAtMs
+// - Collection collections (ID: auto) -> ownerId, name, createdAtMs
+// - Subcollection collections/{collectionId}/items/{postId} -> ownerId, postId, createdAtMs
+// - Collection stories (ID: auto) -> authorId, authorUsername, authorAvatar, mediaSrc, caption, stickerText, filter, isCloseFriends, isPublic, createdAtMs
+// - Collection messages (ID: auto) -> threadId (canonical), senderId, recipientId, participants (2 UIDs), text, imageSrc, sharedPostId, createdAtMs
+//
+// Access Matrix:
+// - users -> get/list: authenticated; create/update/delete: owner (verified/followersCount/uid immutable on update)
+// - users/{userId}/following -> get/list/create/delete: owner only; update: denied
+// - posts -> get/list: authenticated when isPublic == true; create: authorId == request.auth.uid && isPublic == true; update/delete: authorId == resource.data.authorId (authorId/timestampMs/isPublic immutable)
+// - comments -> get/list: authenticated; create: authorId == request.auth.uid && target post allows comments; update/delete: authorId == resource.data.authorId
+// - likes -> get/list: authenticated; create/update/delete: ownerId == request.auth.uid with composite ID {postId}_{uid}
+// - saves -> get/list/create/update/delete: ownerId == request.auth.uid with composite ID {postId}_{uid}
+// - collections & items -> get/list/create/update/delete: ownerId == request.auth.uid (items verify parent collection ownership)
+// - stories -> get/list: authenticated when isPublic == true; create: authorId == request.auth.uid && isPublic == true; update/delete: authorId == resource.data.authorId (authorId/createdAtMs/isPublic immutable)
+// - messages -> get/list: participant (request.auth.uid in resource.data.participants); create: senderId == request.auth.uid, recipientId != senderId, canonical threadId, non-empty payload; update: denied; delete: senderId == request.auth.uid
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidNotModified() {
+      return (!('uid' in resource.data) && (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid))
+        || ('uid' in resource.data && 'uid' in request.resource.data && request.resource.data.uid == resource.data.uid);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUserProfile(data) {
+      return hasRequiredFields(['uid', 'username', 'fullName', 'avatar'])
+        && hasOnlyAllowedFields(['uid', 'username', 'fullName', 'avatar', 'bio', 'category', 'website', 'verified', 'followersCount', 'note', 'isOnline', 'updatedAtMs'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 40
+        && data.username.matches('^[a-z0-9._]+$')
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 80
+        && data.avatar is string && data.avatar.size() > 0 && data.avatar.size() <= 200000
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 50))
+        && (!('website' in data) || (data.website is string && data.website.size() <= 120))
+        && (!('verified' in data) || data.verified is bool)
+        && (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 60))
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('updatedAtMs' in data) || (data.updatedAtMs is int && data.updatedAtMs > 0));
+    }
+
+    function isValidFollowingEdge(data, targetId) {
+      return hasRequiredFields(['targetId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['targetId', 'createdAtMs'])
+        && data.targetId is string && data.targetId == targetId && data.targetId.size() > 0 && data.targetId.size() <= 128
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidPostMedia(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'type', 'src'])
+        && item.keys().hasOnly(['id', 'type', 'src', 'alt', 'filter', 'brightness', 'contrast', 'saturate', 'reelTheme'])
+        && item.id is string && item.id.size() > 0 && item.id.size() <= 64
+        && item.type in ['image', 'reel']
+        && item.src is string && item.src.size() > 0 && item.src.size() <= 450000
+        && (!('alt' in item) || (item.alt is string && item.alt.size() <= 300))
+        && (!('filter' in item) || (item.filter in ['normal', 'clarendon', 'gingham', 'moon', 'lark', 'reyes', 'juno', 'slumber']))
+        && (!('brightness' in item) || (item.brightness is number && item.brightness >= 0.5 && item.brightness <= 2.0))
+        && (!('contrast' in item) || (item.contrast is number && item.contrast >= 0.5 && item.contrast <= 2.0))
+        && (!('saturate' in item) || (item.saturate is number && item.saturate >= 0.0 && item.saturate <= 2.5))
+        && (!('reelTheme' in item) || (item.reelTheme in ['tokyo-rain', 'coastal-swell', 'synth-pulse', 'matcha-steam', 'hearth-glow']));
+    }
+
+    function isValidFeedPost(data) {
+      return hasRequiredFields(['authorId', 'authorUsername', 'kind', 'media', 'aspect', 'isPublic', 'timestampMs'])
+        && hasOnlyAllowedFields(['authorId', 'authorUsername', 'authorName', 'authorAvatar', 'kind', 'media', 'aspect', 'caption', 'location', 'category', 'audioTitle', 'commentsDisabled', 'isPublic', 'timestampMs'])
+        && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
+        && data.authorUsername is string && data.authorUsername.size() > 0 && data.authorUsername.size() <= 40
+        && data.authorUsername.matches('^[a-z0-9._]+$')
+        && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 80))
+        && (!('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 200000))
+        && data.kind in ['post', 'carousel', 'reel']
+        && data.media is list && data.media.size() >= 1 && data.media.size() <= 5
+        && (data.media.size() < 1 || isValidPostMedia(data.media[0]))
+        && (data.media.size() < 2 || isValidPostMedia(data.media[1]))
+        && (data.media.size() < 3 || isValidPostMedia(data.media[2]))
+        && (data.media.size() < 4 || isValidPostMedia(data.media[3]))
+        && (data.media.size() < 5 || isValidPostMedia(data.media[4]))
+        && data.aspect in ['4/5', '1/1', '4/3']
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 2200))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 120))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 40))
+        && (!('audioTitle' in data) || (data.audioTitle is string && data.audioTitle.size() <= 120))
+        && (!('commentsDisabled' in data) || data.commentsDisabled is bool)
+        && data.isPublic is bool
+        && data.timestampMs is int && data.timestampMs > 0;
+    }
+
+    function isValidPostComment(data) {
+      return hasRequiredFields(['postId', 'authorId', 'authorUsername', 'text', 'createdAtMs'])
+        && hasOnlyAllowedFields(['postId', 'authorId', 'authorUsername', 'authorAvatar', 'text', 'createdAtMs'])
+        && data.postId is string && data.postId.size() > 0 && data.postId.size() <= 128
+        && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
+        && data.authorUsername is string && data.authorUsername.size() > 0 && data.authorUsername.size() <= 40
+        && data.authorUsername.matches('^[a-z0-9._]+$')
+        && (!('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 200000))
+        && data.text is string && data.text.size() > 0 && data.text.size() <= 500
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidPostLike(data) {
+      return hasRequiredFields(['postId', 'ownerId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['postId', 'ownerId', 'createdAtMs'])
+        && data.postId is string && data.postId.size() > 0 && data.postId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidSavedPost(data) {
+      return hasRequiredFields(['postId', 'ownerId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['postId', 'ownerId', 'createdAtMs'])
+        && data.postId is string && data.postId.size() > 0 && data.postId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidSavedCollection(data) {
+      return hasRequiredFields(['ownerId', 'name', 'createdAtMs'])
+        && hasOnlyAllowedFields(['ownerId', 'name', 'createdAtMs'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 60
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidCollectionItem(data, postId) {
+      return hasRequiredFields(['ownerId', 'postId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['ownerId', 'postId', 'createdAtMs'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.postId is string && data.postId == postId && data.postId.size() > 0 && data.postId.size() <= 128
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidStory(data) {
+      return hasRequiredFields(['authorId', 'authorUsername', 'mediaSrc', 'isPublic', 'createdAtMs'])
+        && hasOnlyAllowedFields(['authorId', 'authorUsername', 'authorAvatar', 'mediaSrc', 'caption', 'stickerText', 'filter', 'isCloseFriends', 'isPublic', 'createdAtMs'])
+        && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
+        && data.authorUsername is string && data.authorUsername.size() > 0 && data.authorUsername.size() <= 40
+        && data.authorUsername.matches('^[a-z0-9._]+$')
+        && (!('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 200000))
+        && data.mediaSrc is string && data.mediaSrc.size() > 0 && data.mediaSrc.size() <= 450000
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 300))
+        && (!('stickerText' in data) || (data.stickerText is string && data.stickerText.size() <= 80))
+        && (!('filter' in data) || (data.filter in ['normal', 'clarendon', 'gingham', 'moon', 'lark', 'reyes', 'juno', 'slumber']))
+        && (!('isCloseFriends' in data) || data.isCloseFriends is bool)
+        && data.isPublic is bool
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidDirectMessage(data) {
+      return hasRequiredFields(['threadId', 'senderId', 'recipientId', 'participants', 'createdAtMs'])
+        && hasOnlyAllowedFields(['threadId', 'senderId', 'recipientId', 'participants', 'text', 'imageSrc', 'sharedPostId', 'createdAtMs'])
+        && data.threadId is string && data.threadId.size() > 0 && data.threadId.size() <= 265
+        && data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128
+        && data.recipientId is string && data.recipientId.size() > 0 && data.recipientId.size() <= 128
+        && data.senderId != data.recipientId
+        && (
+          (data.senderId < data.recipientId && data.threadId == ('thread_' + data.senderId + '_' + data.recipientId))
+          || (data.recipientId < data.senderId && data.threadId == ('thread_' + data.recipientId + '_' + data.senderId))
+        )
+        && data.participants is list && data.participants.size() == 2
+        && data.participants.toSet().size() == 2
+        && data.participants.hasAll([data.senderId, data.recipientId])
+        && (!('text' in data) || (data.text is string && data.text.size() <= 1000))
+        && (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 450000))
+        && (!('sharedPostId' in data) || (data.sharedPostId is string && data.sharedPostId.size() <= 128))
+        && (
+          ('text' in data && data.text.size() > 0)
+          || ('imageSrc' in data && data.imageSrc.size() > 0)
+          || ('sharedPostId' in data && data.sharedPostId.size() > 0)
+        )
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('followersCount', 1) == 1
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data)
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['uid', 'verified', 'followersCount']);
+      allow delete: if isOwner(userId);
+
+      match /following/{targetId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && targetId != userId
+          && isValidFollowingEdge(request.resource.data, targetId);
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /posts/{postId} {
+      allow get, list: if isAuthenticated() && resource.data.isPublic == true;
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.isPublic == true
+        && isValidFeedPost(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isValidFeedPost(request.resource.data)
+        && areImmutableFieldsUnchanged(['authorId', 'timestampMs', 'isPublic']);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && isValidPostComment(request.resource.data)
+        && (
+          !exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+          || (
+            get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true
+            && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.get('commentsDisabled', false) == false
+          )
+        );
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isValidPostComment(request.resource.data)
+        && areImmutableFieldsUnchanged(['authorId', 'postId', 'createdAtMs']);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+
+    match /likes/{likeId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && likeId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPostLike(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && likeId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPostLike(request.resource.data)
+        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /saves/{saveId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && saveId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidSavedPost(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && saveId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidSavedPost(request.resource.data)
+        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /collections/{collectionId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSavedCollection(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidSavedCollection(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAtMs']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+
+      match /items/{postId} {
+        allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+        allow create: if isAuthenticated()
+          && request.resource.data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/collections/$(collectionId))
+          && get(/databases/$(database)/documents/collections/$(collectionId)).data.ownerId == request.auth.uid
+          && isValidCollectionItem(request.resource.data, postId);
+        allow update: if isAuthenticated()
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.ownerId == request.auth.uid
+          && isValidCollectionItem(request.resource.data, postId)
+          && areImmutableFieldsUnchanged(['ownerId', 'postId']);
+        allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /{path=**}/items/{postId} {
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /stories/{storyId} {
+      allow get, list: if isAuthenticated() && resource.data.isPublic == true;
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.isPublic == true
+        && isValidStory(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isValidStory(request.resource.data)
+        && areImmutableFieldsUnchanged(['authorId', 'createdAtMs', 'isPublic']);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow get, list: if isAuthenticated() && (request.auth.uid in resource.data.participants);
+      allow create: if isAuthenticated()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.recipientId != request.auth.uid
+        && isValidDirectMessage(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.senderId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

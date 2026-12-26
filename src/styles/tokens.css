@@ -1,0 +1,82 @@
+:root {
+  /* Light mode — authentic Instagram web palette */
+  --ig-bg: #ffffff;
+  --ig-bg-elevated: #ffffff;
+  --ig-bg-secondary: #fafafa;
+  --ig-bg-hover: rgba(0, 0, 0, 0.045);
+  --ig-bg-active: rgba(0, 0, 0, 0.07);
+  --ig-bg-pill: #efefef;
+  --ig-bg-pill-hover: #e2e2e2;
+  --ig-bg-input: #efefef;
+  --ig-bg-overlay: rgba(0, 0, 0, 0.65);
+  --ig-bg-backdrop: rgba(0, 0, 0, 0.78);
+
+  --ig-text: #000000;
+  --ig-text-primary: #262626;
+  --ig-text-secondary: #737373;
+  --ig-text-tertiary: #a8a8a8;
+  --ig-text-link: #00376b;
+
+  --ig-border: #dbdbdb;
+  --ig-border-subtle: #efefef;
+
+  --ig-primary: #0095f6;
+  --ig-primary-hover: #1877f2;
+  --ig-primary-text: #ffffff;
+  --ig-like: #ff3040;
+  --ig-close-friends: #1ed760;
+  --ig-badge: #ff3040;
+
+  --ig-story-ring: linear-gradient(
+    45deg,
+    #f09433 0%,
+    #e6683c 25%,
+    #dc2743 50%,
+    #cc2366 75%,
+    #bc1888 100%
+  );
+  --ig-seen-ring: #dbdbdb;
+
+  --ig-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.08);
+  --ig-shadow-md: 0 8px 28px rgba(0, 0, 0, 0.14);
+  --ig-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.24);
+
+  --ig-nav-width: 244px;
+  --ig-nav-collapsed: 72px;
+  --ig-mobile-header: 56px;
+  --ig-mobile-nav: 52px;
+
+  --ig-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --ig-radius-sm: 6px;
+  --ig-radius-md: 12px;
+  --ig-radius-lg: 16px;
+  --ig-radius-xl: 22px;
+  --ig-transition: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-theme='dark'] {
+  --ig-bg: #000000;
+  --ig-bg-elevated: #262626;
+  --ig-bg-secondary: #121212;
+  --ig-bg-hover: rgba(255, 255, 255, 0.08);
+  --ig-bg-active: rgba(255, 255, 255, 0.12);
+  --ig-bg-pill: #262626;
+  --ig-bg-pill-hover: #363636;
+  --ig-bg-input: #262626;
+  --ig-bg-overlay: rgba(0, 0, 0, 0.72);
+  --ig-bg-backdrop: rgba(0, 0, 0, 0.85);
+
+  --ig-text: #f5f5f5;
+  --ig-text-primary: #f5f5f5;
+  --ig-text-secondary: #a8a8a8;
+  --ig-text-tertiary: #737373;
+  --ig-text-link: #e0f1ff;
+
+  --ig-border: #262626;
+  --ig-border-subtle: #1c1c1c;
+  --ig-seen-ring: #363636;
+
+  --ig-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.4);
+  --ig-shadow-md: 0 8px 30px rgba(0, 0, 0, 0.6);
+  --ig-shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.75);
+}

@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyBGnt8mBocqJX9y_FEp1zPnRuHdluUM5SM",
+  "authDomain": "airseeds.firebaseapp.com",
+  "databaseURL": "https://airseeds-default-rtdb.firebaseio.com",
+  "projectId": "airseeds",
+  "storageBucket": "airseeds.firebasestorage.app",
+  "messagingSenderId": "161778874117",
+  "appId": "1:161778874117:web:31ecd862eb2749882de96c",
+  "measurementId": "G-EB6Z1GF8K8",
+  "firestoreDatabaseId": "(default)"
+}
