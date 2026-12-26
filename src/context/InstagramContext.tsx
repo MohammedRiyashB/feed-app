@@ -1,8 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile as updateFirebaseProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -75,13 +79,33 @@ export type ActiveModal =
   | { type: 'switchAccount' }
   | { type: 'newMessage' }
   | { type: 'suggestions' }
-  | { type: 'noteEditor' };
+  | { type: 'noteEditor' }
+  | { type: 'notifications' };
+
+export type AuthScreenMode = 'login' | 'signup' | 'forgot';
+
+interface AuthActionResult {
+  ok: boolean;
+  error?: string;
+}
+
+interface SignUpPayload {
+  email: string;
+  password: string;
+  fullName: string;
+  username: string;
+}
 
 interface InstagramContextValue {
   db: DemoDatabase;
   currentUser: User;
   authUser: FirebaseUser | null;
   authReady: boolean;
+  guestMode: boolean;
+  authScreenMode: AuthScreenMode;
+  setAuthScreenMode: (m: AuthScreenMode) => void;
+  enterGuestPreview: () => void;
+  openAuthGate: (mode?: AuthScreenMode) => void;
   authBannerUrl: string | null;
   dismissAuthBanner: () => void;
   route: NavRoute;
@@ -105,6 +129,9 @@ interface InstagramContextValue {
   isFollowing: (targetId: string) => boolean;
 
   signInWithGoogle: () => Promise<FirebaseUser | null>;
+  signInWithEmail: (identifier: string, password: string) => Promise<AuthActionResult>;
+  signUpWithEmail: (payload: SignUpPayload) => Promise<AuthActionResult>;
+  sendPasswordReset: (email: string) => Promise<AuthActionResult>;
   signOutAccount: () => Promise<void>;
   toggleTheme: () => void;
   toggleLikePost: (postId: string, forceLike?: boolean) => void;
@@ -139,8 +166,57 @@ const POPUP_FALLBACK_CODES = new Set([
   'auth/popup-blocked',
   'auth/popup-closed-by-user',
   'auth/cancelled-popup-request',
-  'auth/unauthorized-domain',
 ]);
+
+function isPermissionDenied(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code: string }).code)
+      : '';
+  return (
+    code.includes('permission-denied') ||
+    msg.toLowerCase().includes('missing or insufficient permissions') ||
+    msg.toLowerCase().includes('permission-denied')
+  );
+}
+
+function handleSnapshotError(err: unknown, path: string): void {
+  if (isPermissionDenied(err)) {
+    console.warn(`Firestore listener "${path}" fell back to local showcase data (permission-denied).`);
+    return;
+  }
+  console.warn(`Firestore listener "${path}" warning:`, err);
+}
+
+function mapAuthErrorMessage(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code: string }).code)
+      : '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Sorry, your password or email was incorrect. Please double-check and try again.';
+    case 'auth/email-already-in-use':
+      return 'Another account is already using that email address.';
+    case 'auth/weak-password':
+      return 'Password should be at least 6 characters long.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not yet enabled on the airseeds Firebase project. Use Explore Feed demo or enable it in Firebase Authentication.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication (airseeds). Add it under Authorized domains or explore the Feed demo.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Firebase Authentication. Please check your connection.';
+    default:
+      return err instanceof Error ? err.message : 'Unable to complete authentication right now.';
+  }
+}
 
 function normalizeUsername(
   name: string | null | undefined,
@@ -158,8 +234,11 @@ function canonicalThreadId(uidA: string, uidB: string): string {
 }
 
 export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [demoDb, setDemoDb] = useState<DemoDatabase>(() => createInitialDemoDatabase());
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [guestMode, setGuestMode] = useState(false);
+  const [authScreenMode, setAuthScreenMode] = useState<AuthScreenMode>('login');
   const [authBannerUrl, setAuthBannerUrl] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeMode>('light');
 
@@ -320,7 +399,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             });
             setFsUsers(list);
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'users')
+          (err) => handleSnapshotError(err, 'users')
         )
       );
 
@@ -330,7 +409,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           (snap) => {
             setFsFollowingIds(snap.docs.map((d) => String(d.data().targetId || d.id)));
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, `users/${user.uid}/following`)
+          (err) => handleSnapshotError(err, `users/${user.uid}/following`)
         )
       );
 
@@ -362,7 +441,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             });
             setFsPosts(list);
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'posts')
+          (err) => handleSnapshotError(err, 'posts')
         )
       );
 
@@ -384,7 +463,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             });
             setFsComments(list);
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'comments')
+          (err) => handleSnapshotError(err, 'comments')
         )
       );
 
@@ -399,7 +478,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }))
             );
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'likes')
+          (err) => handleSnapshotError(err, 'likes')
         )
       );
 
@@ -414,7 +493,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }))
             );
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'saves')
+          (err) => handleSnapshotError(err, 'saves')
         )
       );
 
@@ -430,7 +509,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }))
             );
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'collections')
+          (err) => handleSnapshotError(err, 'collections')
         )
       );
 
@@ -445,7 +524,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }))
             );
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'collections/items')
+          (err) => handleSnapshotError(err, 'collections/items')
         )
       );
 
@@ -472,7 +551,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               })
             );
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'stories')
+          (err) => handleSnapshotError(err, 'stories')
         )
       );
 
@@ -499,7 +578,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               })
             );
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'messages')
+          (err) => handleSnapshotError(err, 'messages')
         )
       );
     });
@@ -508,6 +587,19 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       clearListeners();
       unsubAuth();
     };
+  }, []);
+
+  const enterGuestPreview = useCallback(() => {
+    setGuestMode(true);
+    setDrawer('none');
+    setModal({ type: 'none' });
+  }, []);
+
+  const openAuthGate = useCallback((mode: AuthScreenMode = 'login') => {
+    setGuestMode(false);
+    setAuthScreenMode(mode);
+    setDrawer('none');
+    setModal({ type: 'none' });
   }, []);
 
   const signInWithGoogle = useCallback(async (): Promise<FirebaseUser | null> => {
@@ -525,6 +617,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       setAuthBannerUrl(null);
+      setGuestMode(false);
       showToast(`Signed in as ${cred.user.displayName || cred.user.email || 'creator'}`);
       return cred.user;
     } catch (err: unknown) {
@@ -536,14 +629,109 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setAuthBannerUrl(standaloneUrl.toString());
         showToast('Open in a browser tab to complete Google Sign-In');
       } else {
-        showToast('Sign-in was cancelled or unavailable');
+        showToast(mapAuthErrorMessage(err));
       }
       return null;
     }
   }, [showToast]);
 
+  const signInWithEmail = useCallback(
+    async (identifier: string, password: string): Promise<AuthActionResult> => {
+      const raw = identifier.trim();
+      if (!raw || !password) {
+        return { ok: false, error: 'Please enter both your email and password.' };
+      }
+      if (!raw.includes('@')) {
+        return {
+          ok: false,
+          error:
+            'Please enter the email address associated with your account, or continue with Google.',
+        };
+      }
+      try {
+        const cred = await signInWithEmailAndPassword(auth, raw, password);
+        setGuestMode(false);
+        setModal({ type: 'none' });
+        showToast(`Welcome back, ${cred.user.displayName || cred.user.email || 'creator'}`);
+        return { ok: true };
+      } catch (err: unknown) {
+        return { ok: false, error: mapAuthErrorMessage(err) };
+      }
+    },
+    [showToast]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (payload: SignUpPayload): Promise<AuthActionResult> => {
+      const email = payload.email.trim();
+      const fullName = payload.fullName.trim();
+      const rawUsername = payload.username.trim();
+      if (!email || !email.includes('@')) {
+        return { ok: false, error: 'Please enter a valid email address.' };
+      }
+      if (payload.password.length < 6) {
+        return { ok: false, error: 'Password must be at least 6 characters.' };
+      }
+      if (!fullName) {
+        return { ok: false, error: 'Please enter your full name.' };
+      }
+
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, payload.password);
+        const cleanHandle = normalizeUsername(rawUsername || fullName, email, cred.user.uid);
+        try {
+          await updateFirebaseProfile(cred.user, { displayName: fullName.slice(0, 80) });
+        } catch {
+          // Non-fatal profile display name update
+        }
+        try {
+          await setDoc(doc(firestoreDb, 'users', cred.user.uid), {
+            uid: cred.user.uid,
+            username: cleanHandle,
+            fullName: fullName.slice(0, 80),
+            avatar: '/images/avatar-alex.jpg',
+            bio: 'Sharing moments on Feed.',
+            category: 'Creator',
+            website: '',
+            verified: false,
+            followersCount: 1,
+            note: '',
+            isOnline: true,
+            updatedAtMs: Date.now(),
+          });
+        } catch {
+          // Non-fatal if Firestore rules are external to Feed
+        }
+        setGuestMode(false);
+        setModal({ type: 'none' });
+        showToast(`Welcome to Feed, @${cleanHandle}`);
+        return { ok: true };
+      } catch (err: unknown) {
+        return { ok: false, error: mapAuthErrorMessage(err) };
+      }
+    },
+    [showToast]
+  );
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<AuthActionResult> => {
+    const clean = email.trim();
+    if (!clean || !clean.includes('@')) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+    try {
+      await sendPasswordResetEmail(auth, clean);
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: mapAuthErrorMessage(err) };
+    }
+  }, []);
+
   const signOutAccount = useCallback(async () => {
-    await signOut(auth);
+    if (auth.currentUser) {
+      await signOut(auth);
+    }
+    setGuestMode(false);
+    setAuthScreenMode('login');
     setModal({ type: 'none' });
     setRouteState('home');
     showToast('Signed out');
@@ -551,14 +739,16 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const requireSignedIn = useCallback(async (): Promise<FirebaseUser | null> => {
     if (auth.currentUser) return auth.currentUser;
-    return signInWithGoogle();
-  }, [signInWithGoogle]);
+    if (guestMode) return null;
+    setAuthScreenMode('login');
+    return null;
+  }, [guestMode]);
 
   const db: DemoDatabase = useMemo(() => {
-    const activeUid = authUser?.uid ?? SHOWCASE_SEED.currentUserId;
+    const activeUid = authUser?.uid ?? demoDb.currentUserId;
 
     const userMap = new Map<string, User>();
-    for (const u of SHOWCASE_SEED.users) {
+    for (const u of demoDb.users) {
       userMap.set(u.id, u);
     }
     for (const u of fsUsers) {
@@ -599,13 +789,11 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       commentsByPost.get(c.postId)!.push(c);
     }
 
-    const mergedPosts: Post[] = [...fsPosts, ...SHOWCASE_SEED.posts].map((p) => {
+    const mergedPosts: Post[] = [...fsPosts, ...demoDb.posts].map((p) => {
       const extraLikes = Array.from(likesByPost.get(p.id) ?? []);
       const combinedLikes = Array.from(new Set([...p.likedByIds, ...extraLikes]));
       const combinedSaves = savedSet.has(p.id)
         ? Array.from(new Set([...p.savedByUserIds, activeUid]))
-        : authUser
-        ? p.savedByUserIds.filter((id) => id !== activeUid)
         : p.savedByUserIds;
       const extraComments = commentsByPost.get(p.id) ?? [];
       return {
@@ -616,7 +804,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
     });
 
-    const mergedStories: StoryItem[] = [...fsStories, ...SHOWCASE_SEED.stories].map((s) => ({
+    const mergedStories: StoryItem[] = [...fsStories, ...demoDb.stories].map((s) => ({
       ...s,
       viewedByIds: viewedStoryIds.includes(s.id)
         ? Array.from(new Set([...s.viewedByIds, activeUid]))
@@ -624,9 +812,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
 
     const threadMap = new Map<string, MessageThread>();
-    for (const t of SHOWCASE_SEED.threads) {
+    for (const t of demoDb.threads) {
       const remappedParticipants = t.participantIds.map((id) =>
-        id === SHOWCASE_SEED.currentUserId ? activeUid : id
+        id === demoDb.currentUserId ? activeUid : id
       );
       const tid =
         remappedParticipants.length === 2
@@ -638,7 +826,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         participantIds: remappedParticipants,
         messages: t.messages.map((m) => ({
           ...m,
-          senderId: m.senderId === SHOWCASE_SEED.currentUserId ? activeUid : m.senderId,
+          senderId: m.senderId === demoDb.currentUserId ? activeUid : m.senderId,
         })),
       });
     }
@@ -700,15 +888,16 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       users: Array.from(userMap.values()),
       posts: mergedPosts,
       stories: mergedStories,
-      highlights: SHOWCASE_SEED.highlights.map((h) => ({ ...h, userId: activeUid })),
+      highlights: demoDb.highlights.map((h) => ({ ...h, userId: activeUid })),
       threads: Array.from(threadMap.values()),
-      notifications: SHOWCASE_SEED.notifications.map((n) =>
+      notifications: demoDb.notifications.map((n) =>
         readNotifications ? { ...n, read: true } : n
       ),
-      collections: authUser ? hydratedCollections : SHOWCASE_SEED.collections,
+      collections: hydratedCollections.length > 0 ? hydratedCollections : demoDb.collections,
       recentSearches,
     };
   }, [
+    demoDb,
     authUser,
     fsUsers,
     fsFollowingIds,
@@ -779,8 +968,29 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleLikePost = useCallback(
     async (postId: string, forceLike?: boolean) => {
+      const demoUid = demoDb.currentUserId;
+      const applyLocalLike = () => {
+        setDemoDb((prev) => ({
+          ...prev,
+          posts: prev.posts.map((p) => {
+            if (p.id !== postId) return p;
+            const liked = p.likedByIds.includes(demoUid);
+            if (forceLike && liked) return p;
+            return {
+              ...p,
+              likedByIds: liked
+                ? p.likedByIds.filter((id) => id !== demoUid)
+                : [...p.likedByIds, demoUid],
+            };
+          }),
+        }));
+      };
+
       const user = await requireSignedIn();
-      if (!user) return;
+      if (!user) {
+        if (guestMode) applyLocalLike();
+        return;
+      }
       const likeId = `${postId}_${user.uid}`;
       const alreadyLiked = fsLikes.some((l) => l.postId === postId && l.ownerId === user.uid);
       if (forceLike && alreadyLiked) return;
@@ -796,16 +1006,60 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           });
         }
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `likes/${likeId}`);
+        if (isPermissionDenied(err)) {
+          applyLocalLike();
+        } else {
+          handleFirestoreError(err, OperationType.WRITE, `likes/${likeId}`);
+        }
       }
     },
-    [requireSignedIn, fsLikes]
+    [requireSignedIn, fsLikes, demoDb.currentUserId, guestMode]
   );
 
   const toggleSavePost = useCallback(
     async (postId: string, collectionId?: string) => {
+      const demoUid = demoDb.currentUserId;
+      const applyLocalSave = () => {
+        let nowSaved = false;
+        setDemoDb((prev) => {
+          const targetPost = prev.posts.find((p) => p.id === postId);
+          const already = targetPost?.savedByUserIds.includes(demoUid) ?? false;
+          nowSaved = !already || Boolean(collectionId);
+          return {
+            ...prev,
+            posts: prev.posts.map((p) => {
+              if (p.id !== postId) return p;
+              if (already && !collectionId) {
+                return { ...p, savedByUserIds: p.savedByUserIds.filter((id) => id !== demoUid) };
+              }
+              return {
+                ...p,
+                savedByUserIds: Array.from(new Set([...p.savedByUserIds, demoUid])),
+              };
+            }),
+            collections: collectionId
+              ? prev.collections.map((c) =>
+                  c.id === collectionId && !c.postIds.includes(postId)
+                    ? { ...c, postIds: [...c.postIds, postId] }
+                    : c
+                )
+              : prev.collections,
+          };
+        });
+        showToast(
+          collectionId
+            ? 'Saved to collection'
+            : nowSaved
+            ? 'Saved to your collection'
+            : 'Removed from saved'
+        );
+      };
+
       const user = await requireSignedIn();
-      if (!user) return;
+      if (!user) {
+        if (guestMode) applyLocalSave();
+        return;
+      }
       const saveId = `${postId}_${user.uid}`;
       const alreadySaved = fsSaves.some((s) => s.postId === postId && s.ownerId === user.uid);
       try {
@@ -832,18 +1086,50 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           showToast('Saved to collection');
         }
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `saves/${saveId}`);
+        if (isPermissionDenied(err)) {
+          applyLocalSave();
+        } else {
+          handleFirestoreError(err, OperationType.WRITE, `saves/${saveId}`);
+        }
       }
     },
-    [requireSignedIn, fsSaves, showToast]
+    [requireSignedIn, fsSaves, showToast, demoDb.currentUserId, guestMode]
   );
 
   const createCollection = useCallback(
     async (name: string, initialPostId?: string) => {
       const clean = name.trim().slice(0, 60);
       if (!clean) return;
+      const demoUid = demoDb.currentUserId;
+      const applyLocalCollection = () => {
+        const colId = `col-${Date.now()}`;
+        setDemoDb((prev) => ({
+          ...prev,
+          collections: [
+            ...prev.collections,
+            {
+              id: colId,
+              userId: demoUid,
+              name: clean,
+              postIds: initialPostId ? [initialPostId] : [],
+            },
+          ],
+          posts: initialPostId
+            ? prev.posts.map((p) =>
+                p.id === initialPostId
+                  ? { ...p, savedByUserIds: Array.from(new Set([...p.savedByUserIds, demoUid])) }
+                  : p
+              )
+            : prev.posts,
+        }));
+        showToast(`Collection "${clean}" created`);
+      };
+
       const user = await requireSignedIn();
-      if (!user) return;
+      if (!user) {
+        if (guestMode) applyLocalCollection();
+        return;
+      }
       try {
         const colDoc = await addDoc(collection(firestoreDb, 'collections'), {
           ownerId: user.uid,
@@ -869,18 +1155,43 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         showToast(`Collection "${clean}" created`);
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'collections');
+        if (isPermissionDenied(err)) {
+          applyLocalCollection();
+        } else {
+          handleFirestoreError(err, OperationType.CREATE, 'collections');
+        }
       }
     },
-    [requireSignedIn, fsSaves, showToast]
+    [requireSignedIn, fsSaves, showToast, demoDb.currentUserId, guestMode]
   );
 
   const addComment = useCallback(
     async (postId: string, text: string) => {
       const clean = text.trim().slice(0, 500);
       if (!clean) return;
+      const demoUid = demoDb.currentUserId;
+      const applyLocalComment = (authorId: string) => {
+        const newComment: Comment = {
+          id: `c-${Date.now()}`,
+          postId,
+          userId: authorId,
+          text: clean,
+          createdAt: 'Just now',
+          likedByIds: [],
+        };
+        setDemoDb((prev) => ({
+          ...prev,
+          posts: prev.posts.map((p) =>
+            p.id === postId ? { ...p, comments: [...p.comments, newComment] } : p
+          ),
+        }));
+      };
+
       const user = await requireSignedIn();
-      if (!user) return;
+      if (!user) {
+        if (guestMode) applyLocalComment(demoUid);
+        return;
+      }
       const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
       try {
         await addDoc(collection(firestoreDb, 'comments'), {
@@ -892,38 +1203,110 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           createdAtMs: Date.now(),
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'comments');
+        if (isPermissionDenied(err)) {
+          applyLocalComment(user.uid);
+        } else {
+          handleFirestoreError(err, OperationType.CREATE, 'comments');
+        }
       }
     },
-    [requireSignedIn, currentUser]
+    [requireSignedIn, currentUser, demoDb.currentUserId, guestMode]
   );
 
   const toggleLikeComment = useCallback(
-    (_postId: string, _commentId: string) => {
+    (postId: string, commentId: string) => {
+      const uid = db.currentUserId;
+      setDemoDb((prev) => ({
+        ...prev,
+        posts: prev.posts.map((p) =>
+          p.id !== postId
+            ? p
+            : {
+                ...p,
+                comments: p.comments.map((c) => {
+                  if (c.id !== commentId) return c;
+                  const liked = c.likedByIds.includes(uid);
+                  return {
+                    ...c,
+                    likedByIds: liked
+                      ? c.likedByIds.filter((id) => id !== uid)
+                      : [...c.likedByIds, uid],
+                  };
+                }),
+              }
+        ),
+      }));
       showToast('Comment liked');
     },
-    [showToast]
+    [db.currentUserId, showToast]
   );
 
   const deletePost = useCallback(
     async (postId: string) => {
-      const user = await requireSignedIn();
-      if (!user) return;
-      try {
-        await deleteDoc(doc(firestoreDb, 'posts', postId));
+      const applyLocalDelete = () => {
+        setDemoDb((prev) => ({
+          ...prev,
+          posts: prev.posts.filter((p) => p.id !== postId),
+        }));
         setModal({ type: 'none' });
         showToast('Post deleted');
+      };
+
+      const user = await requireSignedIn();
+      if (!user) {
+        if (guestMode) applyLocalDelete();
+        return;
+      }
+      try {
+        await deleteDoc(doc(firestoreDb, 'posts', postId));
+        applyLocalDelete();
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `posts/${postId}`);
+        if (isPermissionDenied(err)) {
+          applyLocalDelete();
+        } else {
+          handleFirestoreError(err, OperationType.DELETE, `posts/${postId}`);
+        }
       }
     },
-    [requireSignedIn, showToast]
+    [requireSignedIn, showToast, guestMode]
   );
 
   const toggleFollow = useCallback(
     async (targetUserId: string) => {
+      const demoUid = demoDb.currentUserId;
+      const applyLocalFollow = () => {
+        setDemoDb((prev) => {
+          const me = prev.users.find((u) => u.id === demoUid);
+          const already = me?.followingIds.includes(targetUserId) ?? false;
+          return {
+            ...prev,
+            users: prev.users.map((u) => {
+              if (u.id === demoUid) {
+                return {
+                  ...u,
+                  followingIds: already
+                    ? u.followingIds.filter((id) => id !== targetUserId)
+                    : [...u.followingIds, targetUserId],
+                };
+              }
+              if (u.id === targetUserId) {
+                return {
+                  ...u,
+                  followersCount: Math.max(0, u.followersCount + (already ? -1 : 1)),
+                };
+              }
+              return u;
+            }),
+          };
+        });
+      };
+
       const user = await requireSignedIn();
-      if (!user || targetUserId === user.uid) return;
+      if (!user) {
+        if (guestMode && targetUserId !== demoUid) applyLocalFollow();
+        return;
+      }
+      if (targetUserId === user.uid) return;
       const currentlyFollowing = fsFollowingIds.includes(targetUserId);
       const edgeRef = doc(firestoreDb, 'users', user.uid, 'following', targetUserId);
       try {
@@ -936,14 +1319,18 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           });
         }
       } catch (err) {
-        handleFirestoreError(
-          err,
-          OperationType.WRITE,
-          `users/${user.uid}/following/${targetUserId}`
-        );
+        if (isPermissionDenied(err)) {
+          applyLocalFollow();
+        } else {
+          handleFirestoreError(
+            err,
+            OperationType.WRITE,
+            `users/${user.uid}/following/${targetUserId}`
+          );
+        }
       }
     },
-    [requireSignedIn, fsFollowingIds]
+    [requireSignedIn, fsFollowingIds, demoDb.currentUserId, guestMode]
   );
 
   const markStoryViewed = useCallback((storyId: string) => {
@@ -952,18 +1339,45 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleLikeStory = useCallback(
     async (storyId: string) => {
-      const user = await requireSignedIn();
-      if (!user) return;
+      const uid = db.currentUserId;
+      setDemoDb((prev) => ({
+        ...prev,
+        stories: prev.stories.map((s) => {
+          if (s.id !== storyId) return s;
+          const liked = s.likedByIds.includes(uid);
+          return {
+            ...s,
+            likedByIds: liked ? s.likedByIds.filter((id) => id !== uid) : [...s.likedByIds, uid],
+          };
+        }),
+      }));
       showToast('Liked story');
-      void storyId;
     },
-    [requireSignedIn, showToast]
+    [db.currentUserId, showToast]
   );
 
   const startOrOpenThread = useCallback(
     (targetUserId: string) => {
       const tid = canonicalThreadId(db.currentUserId, targetUserId);
       setActiveThreadId(tid);
+      setDemoDb((prev) => {
+        if (prev.threads.some((t) => canonicalThreadId(t.participantIds[0], t.participantIds[1]) === tid || t.id === tid)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          threads: [
+            {
+              id: tid,
+              participantIds: [prev.currentUserId, targetUserId],
+              messages: [],
+              unreadCount: 0,
+              updatedAtMs: Date.now(),
+            },
+            ...prev.threads,
+          ],
+        };
+      });
       return tid;
     },
     [db.currentUserId]
@@ -974,12 +1388,71 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       threadId: string,
       content: { text?: string; imageSrc?: string; sharedPostId?: string }
     ) => {
-      const user = await requireSignedIn();
-      if (!user) return;
       const trimmedText = content.text?.trim().slice(0, 1000) || '';
       const img = content.imageSrc || '';
       const shared = content.sharedPostId || '';
       if (!trimmedText && !img && !shared) return;
+
+      const demoUid = demoDb.currentUserId;
+      const applyLocalMsg = (senderUid: string) => {
+        const msg: DirectMessage = {
+          id: `dm-${Date.now()}`,
+          senderId: senderUid,
+          text: trimmedText || undefined,
+          imageSrc: img || undefined,
+          sharedPostId: shared || undefined,
+          createdAt: 'Just now',
+          seen: true,
+        };
+        setDemoDb((prev) => {
+          const exists = prev.threads.some(
+            (t) =>
+              t.id === threadId ||
+              (t.participantIds.length === 2 &&
+                canonicalThreadId(t.participantIds[0], t.participantIds[1]) === threadId)
+          );
+          if (!exists) {
+            return {
+              ...prev,
+              threads: [
+                {
+                  id: threadId,
+                  participantIds: [prev.currentUserId, 'u-maya'],
+                  messages: [msg],
+                  unreadCount: 0,
+                  updatedAtMs: Date.now(),
+                },
+                ...prev.threads,
+              ],
+            };
+          }
+          return {
+            ...prev,
+            threads: prev.threads.map((t) => {
+              const canon =
+                t.participantIds.length === 2
+                  ? canonicalThreadId(
+                      t.participantIds[0] === prev.currentUserId ? senderUid : t.participantIds[0],
+                      t.participantIds[1] === prev.currentUserId ? senderUid : t.participantIds[1]
+                    )
+                  : t.id;
+              if (t.id !== threadId && canon !== threadId) return t;
+              return {
+                ...t,
+                messages: [...t.messages, msg],
+                unreadCount: 0,
+                updatedAtMs: Date.now(),
+              };
+            }),
+          };
+        });
+      };
+
+      const user = await requireSignedIn();
+      if (!user) {
+        if (guestMode) applyLocalMsg(demoUid);
+        return;
+      }
 
       const thread = db.threads.find((t) => t.id === threadId);
       const recipientId =
@@ -999,10 +1472,14 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           createdAtMs: Date.now(),
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'messages');
+        if (isPermissionDenied(err)) {
+          applyLocalMsg(user.uid);
+        } else {
+          handleFirestoreError(err, OperationType.CREATE, 'messages');
+        }
       }
     },
-    [requireSignedIn, db.threads]
+    [requireSignedIn, db.threads, demoDb.currentUserId, guestMode]
   );
 
   const replyToStory = useCallback(
@@ -1017,11 +1494,32 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const toggleMessageReaction = useCallback(
-    (_threadId: string, _messageId: string, _emoji: string) => {},
+    (threadId: string, messageId: string, emoji: string) => {
+      setDemoDb((prev) => ({
+        ...prev,
+        threads: prev.threads.map((t) =>
+          t.id !== threadId
+            ? t
+            : {
+                ...t,
+                messages: t.messages.map((m) =>
+                  m.id === messageId
+                    ? { ...m, reaction: m.reaction === emoji ? undefined : emoji }
+                    : m
+                ),
+              }
+        ),
+      }));
+    },
     []
   );
 
-  const markThreadRead = useCallback((_threadId: string) => {}, []);
+  const markThreadRead = useCallback((threadId: string) => {
+    setDemoDb((prev) => ({
+      ...prev,
+      threads: prev.threads.map((t) => (t.id === threadId ? { ...t, unreadCount: 0 } : t)),
+    }));
+  }, []);
 
   const markNotificationsRead = useCallback(() => {
     setReadNotifications(true);
@@ -1029,11 +1527,53 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const createPost = useCallback(
     async (payload: CreatePostPayload) => {
-      const user = await requireSignedIn();
-      if (!user) return;
       const now = Date.now();
-      const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
       const safeAlt = (payload.caption || 'Shared media').slice(0, 300);
+      const createLocalPost = (authorId: string, username: string) => {
+        const media: PostMedia[] = payload.images.slice(0, 5).map((src, idx) => ({
+          id: `m-${now}-${idx}`,
+          type: payload.kind === 'reel' ? 'reel' : 'image',
+          src,
+          alt: safeAlt,
+          filter: payload.filter,
+          brightness: payload.brightness,
+          contrast: payload.contrast,
+          saturate: payload.saturate,
+          reelTheme: payload.reelTheme ?? 'tokyo-rain',
+        }));
+        const newPost: Post = {
+          id: `post-${now}`,
+          userId: authorId,
+          kind: payload.kind === 'reel' ? 'reel' : payload.images.length > 1 ? 'carousel' : 'post',
+          media,
+          aspect: payload.aspect,
+          caption: payload.caption.trim().slice(0, 2200),
+          location: payload.location.trim().slice(0, 120) || undefined,
+          category: (payload.category || 'Photography').slice(0, 40),
+          audioTitle: payload.kind === 'reel' ? `Original Audio • ${username}` : undefined,
+          tags: [],
+          likedByIds: [],
+          savedByUserIds: [],
+          comments: [],
+          commentsDisabled: payload.commentsDisabled,
+          createdAt: 'Just now',
+          timestampMs: now,
+        };
+        setDemoDb((prev) => ({
+          ...prev,
+          posts: [newPost, ...prev.posts],
+        }));
+        setModal({ type: 'none' });
+        setRouteState(payload.kind === 'reel' ? 'reels' : 'home');
+        showToast(payload.kind === 'reel' ? 'Your reel has been shared' : 'Your post has been shared');
+      };
+
+      const user = await requireSignedIn();
+      if (!user) {
+        if (guestMode) createLocalPost(demoDb.currentUserId, currentUser.username);
+        return;
+      }
+      const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
       const media: PostMedia[] = payload.images.slice(0, 5).map((src, idx) => ({
         id: `m-${now}-${idx}`,
         type: payload.kind === 'reel' ? 'reel' : 'image',
@@ -1066,16 +1606,45 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setRouteState(payload.kind === 'reel' ? 'reels' : 'home');
         showToast(payload.kind === 'reel' ? 'Your reel has been shared' : 'Your post has been shared');
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'posts');
+        if (isPermissionDenied(err)) {
+          createLocalPost(user.uid, safeUsername);
+        } else {
+          handleFirestoreError(err, OperationType.CREATE, 'posts');
+        }
       }
     },
-    [requireSignedIn, currentUser, showToast]
+    [requireSignedIn, currentUser, showToast, demoDb.currentUserId, guestMode]
   );
 
   const createStory = useCallback(
     async (payload: CreateStoryPayload) => {
+      const createLocalStory = (authorId: string) => {
+        const story: StoryItem = {
+          id: `st-${Date.now()}`,
+          userId: authorId,
+          mediaSrc: payload.mediaSrc,
+          caption: payload.caption.trim().slice(0, 300) || undefined,
+          stickerText: payload.stickerText.trim().slice(0, 80) || undefined,
+          filter: payload.filter,
+          isCloseFriends: payload.isCloseFriends,
+          createdAt: 'Just now',
+          viewedByIds: [],
+          likedByIds: [],
+        };
+        setDemoDb((prev) => ({
+          ...prev,
+          stories: [story, ...prev.stories],
+        }));
+        setModal({ type: 'none' });
+        setRouteState('home');
+        showToast('Added to your story');
+      };
+
       const user = await requireSignedIn();
-      if (!user) return;
+      if (!user) {
+        if (guestMode) createLocalStory(demoDb.currentUserId);
+        return;
+      }
       const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
       try {
         await addDoc(collection(firestoreDb, 'stories'), {
@@ -1094,21 +1663,50 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setRouteState('home');
         showToast('Added to your story');
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'stories');
+        if (isPermissionDenied(err)) {
+          createLocalStory(user.uid);
+        } else {
+          handleFirestoreError(err, OperationType.CREATE, 'stories');
+        }
       }
     },
-    [requireSignedIn, currentUser, showToast]
+    [requireSignedIn, currentUser, showToast, demoDb.currentUserId, guestMode]
   );
 
   const updateProfile = useCallback(
     async (
       updates: Partial<Pick<User, 'fullName' | 'username' | 'bio' | 'website' | 'category' | 'avatar'>>
     ) => {
-      const user = await requireSignedIn();
-      if (!user) return;
       const cleanUsername = updates.username
         ? updates.username.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 40)
         : currentUser.username;
+      const applyLocalProfile = () => {
+        setDemoDb((prev) => ({
+          ...prev,
+          users: prev.users.map((u) =>
+            u.id !== prev.currentUserId
+              ? u
+              : {
+                  ...u,
+                  ...updates,
+                  username: cleanUsername || u.username,
+                  fullName: (updates.fullName ?? u.fullName).slice(0, 80),
+                  avatar: (updates.avatar ?? u.avatar).slice(0, 200000),
+                  bio: (updates.bio ?? u.bio).slice(0, 300),
+                  category: (updates.category ?? u.category ?? '').slice(0, 50),
+                  website: (updates.website ?? u.website ?? '').slice(0, 120),
+                }
+          ),
+        }));
+        setModal({ type: 'none' });
+        showToast('Profile saved');
+      };
+
+      const user = await requireSignedIn();
+      if (!user) {
+        if (guestMode) applyLocalProfile();
+        return;
+      }
       try {
         await setDoc(
           doc(firestoreDb, 'users', user.uid),
@@ -1128,32 +1726,55 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setModal({ type: 'none' });
         showToast('Profile saved');
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+        if (isPermissionDenied(err)) {
+          applyLocalProfile();
+        } else {
+          handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+        }
       }
     },
-    [requireSignedIn, currentUser, showToast]
+    [requireSignedIn, currentUser, showToast, guestMode]
   );
 
   const updateNote = useCallback(
     async (noteText: string) => {
+      const cleanNote = noteText.trim().slice(0, 60);
+      const applyLocalNote = () => {
+        setDemoDb((prev) => ({
+          ...prev,
+          users: prev.users.map((u) =>
+            u.id === prev.currentUserId ? { ...u, note: cleanNote } : u
+          ),
+        }));
+        setModal({ type: 'none' });
+        showToast(cleanNote ? 'Note shared' : 'Note cleared');
+      };
+
       const user = await requireSignedIn();
-      if (!user) return;
+      if (!user) {
+        if (guestMode) applyLocalNote();
+        return;
+      }
       try {
         await setDoc(
           doc(firestoreDb, 'users', user.uid),
           {
-            note: noteText.trim().slice(0, 60),
+            note: cleanNote,
             updatedAtMs: Date.now(),
           },
           { merge: true }
         );
         setModal({ type: 'none' });
-        showToast(noteText.trim() ? 'Note shared' : 'Note cleared');
+        showToast(cleanNote ? 'Note shared' : 'Note cleared');
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+        if (isPermissionDenied(err)) {
+          applyLocalNote();
+        } else {
+          handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+        }
       }
     },
-    [requireSignedIn, showToast]
+    [requireSignedIn, showToast, guestMode]
   );
 
   const addRecentSearch = useCallback((term: string) => {
@@ -1175,6 +1796,11 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     currentUser,
     authUser,
     authReady,
+    guestMode,
+    authScreenMode,
+    setAuthScreenMode,
+    enterGuestPreview,
+    openAuthGate,
     authBannerUrl,
     dismissAuthBanner: () => setAuthBannerUrl(null),
     route,
@@ -1196,6 +1822,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     getUserByUsername,
     isFollowing,
     signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    sendPasswordReset,
     signOutAccount,
     toggleTheme,
     toggleLikePost,

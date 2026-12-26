@@ -36,7 +36,7 @@ export const NavigationShell: React.FC = () => {
     removeRecentSearch,
     clearRecentSearches,
     authUser,
-    signInWithGoogle,
+    openAuthGate,
     signOutAccount,
     showToast,
   } = useInstagram();
@@ -261,7 +261,7 @@ export const NavigationShell: React.FC = () => {
               >
                 <span className="ig-more-item--left">
                   <img className="ig-nav-avatar" src={currentUser.avatar} alt="" />
-                  <span>{authUser ? 'Account' : 'Sign in with Google'}</span>
+                  <span>{authUser ? 'Account' : 'Demo account'}</span>
                 </span>
               </button>
 
@@ -290,11 +290,11 @@ export const NavigationShell: React.FC = () => {
                     className="ig-more-item"
                     onClick={() => {
                       setMoreOpen(false);
-                      void signInWithGoogle();
+                      openAuthGate('login');
                     }}
                   >
                     <span style={{ color: 'var(--ig-primary)', fontWeight: 600 }}>
-                      Sign in with Google
+                      Log in or create account
                     </span>
                   </button>
                 </>
@@ -648,14 +648,7 @@ export const NavigationShell: React.FC = () => {
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button
-            type="button"
-            className="ig-icon-btn"
-            aria-label="Switch theme"
-            onClick={toggleTheme}
-          >
-            <SunMoonIcon isDark={db.theme === 'dark'} size={20} />
-          </button>
-          <button
+            id="mobile-create-btn"
             type="button"
             className="ig-icon-btn"
             aria-label="Create post"
@@ -664,6 +657,21 @@ export const NavigationShell: React.FC = () => {
             <CreateIcon size={22} />
           </button>
           <button
+            id="mobile-notifications-btn"
+            type="button"
+            className="ig-icon-btn"
+            aria-label="Notifications"
+            style={{ position: 'relative' }}
+            onClick={() => {
+              markNotificationsRead();
+              setModal({ type: 'notifications' });
+            }}
+          >
+            <HeartIcon size={22} color="currentColor" />
+            {unreadNotifs > 0 && <span className="ig-nav-dot ig-nav-dot--mobile" />}
+          </button>
+          <button
+            id="mobile-messages-btn"
             type="button"
             className="ig-icon-btn"
             aria-label="Direct messages"

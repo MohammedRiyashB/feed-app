@@ -8,6 +8,7 @@ import {
   GridIcon,
   HeartIcon,
   ReelsIcon,
+  SunMoonIcon,
   TagPersonIcon,
   VerifiedBadge,
 } from './Icons';
@@ -26,6 +27,7 @@ export const ProfileView: React.FC = () => {
     setRoute,
     setModal,
     createCollection,
+    toggleTheme,
   } = useInstagram();
 
   const [tab, setTab] = useState<ProfileTab>('posts');
@@ -119,6 +121,16 @@ export const ProfileView: React.FC = () => {
                   onClick={() => setModal({ type: 'switchAccount' })}
                 >
                   Account
+                </button>
+                <button
+                  type="button"
+                  className="ig-btn ig-btn--secondary"
+                  aria-label="Switch appearance"
+                  title="Switch appearance"
+                  onClick={toggleTheme}
+                  style={{ padding: '0 10px' }}
+                >
+                  <SunMoonIcon isDark={db.theme === 'dark'} size={17} />
                 </button>
               </>
             ) : (

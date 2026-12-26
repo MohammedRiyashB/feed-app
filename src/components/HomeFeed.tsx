@@ -11,7 +11,7 @@ export const HomeFeed: React.FC = () => {
     db,
     currentUser,
     authUser,
-    signInWithGoogle,
+    openAuthGate,
     signOutAccount,
     isFollowing,
     toggleFollow,
@@ -136,9 +136,9 @@ export const HomeFeed: React.FC = () => {
             id="rail-switch-account-btn"
             type="button"
             className="ig-link-blue"
-            onClick={() => (authUser ? void signOutAccount() : void signInWithGoogle())}
+            onClick={() => (authUser ? void signOutAccount() : openAuthGate('login'))}
           >
-            {authUser ? 'Sign out' : 'Sign in'}
+            {authUser ? 'Sign out' : 'Log in'}
           </button>
         </div>
 

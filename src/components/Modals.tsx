@@ -58,6 +58,9 @@ export const ModalsRoot: React.FC = () => {
   if (modal.type === 'suggestions') {
     return <SuggestionsModal />;
   }
+  if (modal.type === 'notifications') {
+    return <NotificationsModal />;
+  }
   return null;
 };
 
@@ -729,7 +732,8 @@ const EditProfileModal: React.FC = () => {
 };
 
 const SwitchAccountModal: React.FC = () => {
-  const { currentUser, authUser, signInWithGoogle, signOutAccount, setModal } = useInstagram();
+  const { currentUser, authUser, openAuthGate, signInWithGoogle, signOutAccount, setModal } =
+    useInstagram();
 
   return (
     <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
@@ -742,7 +746,7 @@ const SwitchAccountModal: React.FC = () => {
           </button>
         </div>
 
-        <div style={{ padding: 20, display: 'grid', gap: 16, textAlign: 'center' }}>
+        <div style={{ padding: 20, display: 'grid', gap: 12, textAlign: 'center' }}>
           <img
             src={currentUser.avatar}
             alt={currentUser.username}
@@ -751,7 +755,7 @@ const SwitchAccountModal: React.FC = () => {
               height: 72,
               borderRadius: '50%',
               objectFit: 'cover',
-              margin: '0 auto',
+              margin: '0 auto 4px',
               border: '1px solid var(--ig-border)',
             }}
           />
@@ -775,23 +779,31 @@ const SwitchAccountModal: React.FC = () => {
             </>
           ) : (
             <>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Sign in to Feed</div>
+              <div style={{ marginBottom: 4 }}>
+                <div style={{ fontWeight: 700, fontSize: 16 }}>Previewing as @{currentUser.username}</div>
                 <div style={{ fontSize: 13, color: 'var(--ig-text-secondary)', marginTop: 4 }}>
-                  Sign in with Google to publish posts, stories, reels, comments, and direct messages.
+                  Sign in or create an account to save posts, customize your handle, and sync live.
                 </div>
               </div>
               <button
-                id="google-signin-modal-btn"
                 type="button"
                 className="ig-btn ig-btn--primary"
-                style={{ height: 40, width: '100%' }}
+                style={{ height: 40, width: '100%', borderRadius: 9999 }}
+                onClick={() => openAuthGate('login')}
+              >
+                Log in or create account
+              </button>
+              <button
+                id="google-signin-modal-btn"
+                type="button"
+                className="ig-btn ig-btn--secondary"
+                style={{ height: 40, width: '100%', borderRadius: 9999 }}
                 onClick={async () => {
                   const u = await signInWithGoogle();
                   if (u) setModal({ type: 'none' });
                 }}
               >
-                Sign in with Google
+                Continue with Google
               </button>
             </>
           )}
@@ -944,6 +956,97 @@ const SuggestionsModal: React.FC = () => {
               </button>
             </div>
           ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const NotificationsModal: React.FC = () => {
+  const { db, isFollowing, toggleFollow, openProfile, setModal } = useInstagram();
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div
+        className="ig-modal-card"
+        style={{ maxWidth: 460 }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notifications-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ig-modal-header">
+          <span />
+          <h2 id="notifications-modal-title" style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
+            Notifications
+          </h2>
+          <button type="button" onClick={() => setModal({ type: 'none' })} aria-label="Close">
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <div style={{ padding: '8px 0', maxHeight: '72vh', overflowY: 'auto' }}>
+          {(['Today', 'This Week', 'Earlier'] as const).map((bucket) => {
+            const items = db.notifications.filter((n) => n.bucket === bucket);
+            if (items.length === 0) return null;
+            return (
+              <div key={bucket} style={{ marginBottom: 14 }}>
+                <div style={{ padding: '8px 18px', fontWeight: 700, fontSize: 15 }}>{bucket}</div>
+                {items.map((n) => {
+                  const actor = db.users.find((u) => u.id === n.actorId);
+                  const post = n.postId ? db.posts.find((p) => p.id === n.postId) : undefined;
+                  if (!actor) return null;
+                  const following = isFollowing(actor.id);
+                  return (
+                    <div key={n.id} className="ig-list-row">
+                      <div
+                        style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}
+                      >
+                        <button type="button" onClick={() => openProfile(actor.id)}>
+                          <img
+                            src={actor.avatar}
+                            alt={actor.username}
+                            style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
+                          />
+                        </button>
+                        <div style={{ fontSize: 13, lineHeight: 1.35 }}>
+                          <button
+                            type="button"
+                            style={{ fontWeight: 600 }}
+                            onClick={() => openProfile(actor.id)}
+                          >
+                            {actor.username}
+                          </button>{' '}
+                          {n.text}{' '}
+                          <span style={{ color: 'var(--ig-text-secondary)' }}>{n.createdAt}</span>
+                        </div>
+                      </div>
+
+                      {n.type === 'follow' ? (
+                        <button
+                          type="button"
+                          className={`ig-btn ${following ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
+                          onClick={() => toggleFollow(actor.id)}
+                        >
+                          {following ? 'Following' : 'Follow back'}
+                        </button>
+                      ) : post ? (
+                        <button
+                          type="button"
+                          onClick={() => setModal({ type: 'post', postId: post.id })}
+                        >
+                          <img
+                            src={post.media[0].src}
+                            alt="Post thumbnail"
+                            style={{ width: 42, height: 42, borderRadius: 6, objectFit: 'cover' }}
+                          />
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
