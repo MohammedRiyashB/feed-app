@@ -6,6 +6,7 @@ import {
   BookmarkIcon,
   ChevronIcon,
   CommentIcon,
+  EmojiSmileIcon,
   HeartIcon,
   MessagesIcon,
   MoreDotsIcon,
@@ -19,6 +20,14 @@ import { MotionReelCanvas } from './MotionReelCanvas';
 import { RichText } from './RichText';
 
 const QUICK_EMOJIS = ['❤️', '🔥', '🙌', '😍', '👏', '✨'];
+
+function truncateAtWordBoundary(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const slice = text.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace > maxLen * 0.45 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[.,;:\s]+$/, '')}... `;
+}
 
 export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
   const {
@@ -101,9 +110,9 @@ export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
       ? 'ig-post-media-slide--landscape'
       : '';
 
-  const longCaption = post.caption.length > 110;
+  const longCaption = post.caption.length > 108;
   const shownCaption =
-    !longCaption || captionExpanded ? post.caption : `${post.caption.slice(0, 108)}...`;
+    !longCaption || captionExpanded ? post.caption : truncateAtWordBoundary(post.caption, 108);
 
   return (
     <article className="ig-post-card" id={`post-card-${post.id}`}>
@@ -412,7 +421,7 @@ export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
         <button
           id={`save-btn-${post.id}`}
           type="button"
-          className="ig-action-btn"
+          className={`ig-action-btn ${isSaved ? 'is-saved' : ''}`}
           aria-label={isSaved ? 'Remove from saved' : 'Save post'}
           onClick={() => toggleSavePost(post.id)}
         >
@@ -523,11 +532,12 @@ export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
         <form className="ig-add-comment-row" onSubmit={handleSubmitComment}>
           <button
             type="button"
+            className="ig-icon-btn"
             aria-label="Emoji quick reactions"
             onClick={() => setShowEmojiBar((v) => !v)}
-            style={{ fontSize: 16, lineHeight: 1 }}
+            style={{ color: 'var(--ig-text-secondary)', padding: 2 }}
           >
-            ☺
+            <EmojiSmileIcon size={18} />
           </button>
           <input
             ref={commentInputRef}
@@ -543,26 +553,12 @@ export const PostCard: React.FC<{ post: Post }> = ({ post }) => {
             </button>
           )}
           {showEmojiBar && (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: 36,
-                left: 0,
-                background: 'var(--ig-bg-elevated)',
-                border: '1px solid var(--ig-border)',
-                borderRadius: 999,
-                padding: '4px 10px',
-                display: 'flex',
-                gap: 8,
-                boxShadow: 'var(--ig-shadow-sm)',
-                zIndex: 10,
-              }}
-            >
+            <div className="ig-emoji-popover">
               {QUICK_EMOJIS.map((em) => (
                 <button
                   key={em}
                   type="button"
-                  style={{ fontSize: 16 }}
+                  className="ig-emoji-popover__btn"
                   onClick={() => {
                     setCommentText((prev) => `${prev}${em}`);
                     commentInputRef.current?.focus();

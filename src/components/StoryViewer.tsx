@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import type { StoryHighlight } from '../types/instagram';
-import { ChevronIcon, CloseIcon, HeartIcon, MessagesIcon, VerifiedBadge } from './Icons';
+import {
+  ChevronIcon,
+  CloseIcon,
+  HeartIcon,
+  InstagramWordmark,
+  MessagesIcon,
+  PauseIcon,
+  PlayIcon,
+  VerifiedBadge,
+  VolumeIcon,
+} from './Icons';
 
 interface StoryViewerProps {
   initialUserId: string;
@@ -34,12 +44,20 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const [itemIdx, setItemIdx] = useState(0);
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [replyText, setReplyText] = useState('');
   const [floatingEmojis, setFloatingEmojis] = useState<{ id: number; emoji: string }[]>([]);
   const elapsedRef = useRef(0);
 
   const activeUserId = userOrder[userIdx];
   const activeUser = getUser(activeUserId);
+
+  const prevUserId = userIdx > 0 ? userOrder[userIdx - 1] : undefined;
+  const nextUserId = userIdx < userOrder.length - 1 ? userOrder[userIdx + 1] : undefined;
+  const prevUser = prevUserId ? getUser(prevUserId) : undefined;
+  const nextUser = nextUserId ? getUser(nextUserId) : undefined;
+  const prevPreview = prevUserId ? db.stories.find((s) => s.userId === prevUserId) : undefined;
+  const nextPreview = nextUserId ? db.stories.find((s) => s.userId === nextUserId) : undefined;
 
   const items = useMemo(() => {
     if (highlight) return highlight.items;
@@ -53,6 +71,13 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
       markStoryViewed(activeStory.id);
     }
   }, [activeStory, highlight, markStoryViewed]);
+
+  const jumpToUser = (targetIdx: number) => {
+    elapsedRef.current = 0;
+    setUserIdx(targetIdx);
+    setItemIdx(0);
+    setProgress(0);
+  };
 
   const goNext = () => {
     elapsedRef.current = 0;
@@ -104,6 +129,8 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
       else if (e.key === ' ') {
         e.preventDefault();
         setPaused((p) => !p);
+      } else if (e.key === 'm' || e.key === 'M') {
+        setMuted((m) => !m);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -148,6 +175,11 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
       aria-label="Story viewer"
       onClick={() => setModal({ type: 'none' })}
     >
+      {/* Top-left Feed watermark */}
+      <div className="ig-story-brand-mark" onClick={(e) => e.stopPropagation()}>
+        <InstagramWordmark height={24} />
+      </div>
+
       <button
         id="story-close-btn"
         type="button"
@@ -158,254 +190,249 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
         <CloseIcon size={20} />
       </button>
 
-      {userIdx > 0 && (
+      <div className="ig-story-carousel" onClick={(e) => e.stopPropagation()}>
+        {/* Adjacent Previous Story Preview Card (Desktop) */}
+        <div className="ig-story-peek-slot">
+          {!highlight && prevUser && prevPreview && (
+            <button
+              type="button"
+              className="ig-story-peek-card"
+              aria-label={`View ${prevUser.username}'s story`}
+              onClick={() => jumpToUser(userIdx - 1)}
+            >
+              <img src={prevPreview.mediaSrc} alt={prevUser.username} />
+              <div className="ig-story-peek-overlay">
+                <span className="ig-story-peek-ring">
+                  <img src={prevUser.avatar} alt="" />
+                </span>
+                <span className="ig-story-peek-name">{prevUser.username}</span>
+                <span className="ig-story-peek-time">{prevPreview.createdAt}</span>
+              </div>
+            </button>
+          )}
+        </div>
+
+        {/* Prev Arrow */}
         <button
           type="button"
-          className="ig-reel-nav-btn"
-          style={{ marginRight: 16 }}
-          aria-label="Previous user story"
-          onClick={(e) => {
-            e.stopPropagation();
-            goPrev();
-          }}
+          className="ig-story-arrow"
+          style={{ visibility: userIdx > 0 || itemIdx > 0 ? 'visible' : 'hidden' }}
+          aria-label="Previous story"
+          onClick={goPrev}
         >
           <ChevronIcon dir="left" size={18} />
         </button>
-      )}
 
-      <div className="ig-story-stage" onClick={(e) => e.stopPropagation()}>
-        <img
-          src={activeStory.mediaSrc}
-          alt={activeStory.caption || activeUser.username}
-          className={filterClass}
-          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-        />
-
-        {/* Top gradient */}
+        {/* Active Story Stage */}
         <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, transparent 25%, transparent 72%, rgba(0,0,0,0.68) 100%)',
-            pointerEvents: 'none',
+          key={`${activeUser.id}-${activeStory.id}`}
+          className="ig-story-stage ig-story-swap"
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('button, input, form')) return;
+            setPaused(true);
           }}
-        />
+          onPointerUp={() => setPaused(false)}
+          onPointerCancel={() => setPaused(false)}
+        >
+          <img
+            src={activeStory.mediaSrc}
+            alt={activeStory.caption || activeUser.username}
+            className={filterClass}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
 
-        {/* Progress Bars */}
-        <div className="ig-story-bars">
-          {items.map((st, idx) => (
-            <div key={st.id} className="ig-story-bar-bg">
-              <div
-                className="ig-story-bar-fill"
-                style={{
-                  width:
-                    idx < itemIdx ? '100%' : idx === itemIdx ? `${progress}%` : '0%',
-                }}
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* Author Header */}
-        <div className="ig-story-top-meta">
-          <button
-            type="button"
-            style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff' }}
-            onClick={() => openProfile(activeUser.id)}
-          >
-            <img
-              src={activeUser.avatar}
-              alt={activeUser.username}
-              style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }}
-            />
-            <div style={{ textAlign: 'left' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, fontSize: 13 }}>
-                <span>{highlight ? highlight.title : activeUser.username}</span>
-                {activeUser.verified && <VerifiedBadge size={12} />}
-                <span style={{ opacity: 0.75, fontWeight: 400 }}>{activeStory.createdAt}</span>
-              </div>
-              {activeStory.isCloseFriends && (
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    background: 'var(--ig-close-friends)',
-                    color: '#000',
-                    padding: '1px 7px',
-                    borderRadius: 999,
-                  }}
-                >
-                  Close Friends
-                </span>
-              )}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            style={{
-              color: '#fff',
-              background: 'rgba(0,0,0,0.45)',
-              padding: '4px 10px',
-              borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 600,
-            }}
-            onClick={() => setPaused((p) => !p)}
-          >
-            {paused ? 'Play' : 'Pause'}
-          </button>
-        </div>
-
-        {/* Sticker & Caption Overlay */}
-        {activeStory.stickerText && (
           <div
             style={{
               position: 'absolute',
-              top: '48%',
-              left: '50%',
-              transform: 'translate(-50%, -50%) rotate(-2deg)',
-              padding: '8px 16px',
-              borderRadius: 12,
-              background: 'rgba(255,255,255,0.94)',
-              color: '#111',
-              fontWeight: 700,
-              fontSize: 15,
-              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-              zIndex: 5,
+              inset: 0,
+              background:
+                'linear-gradient(to bottom, rgba(0,0,0,0.58) 0%, transparent 26%, transparent 70%, rgba(0,0,0,0.72) 100%)',
               pointerEvents: 'none',
             }}
-          >
-            {activeStory.stickerText}
-          </div>
-        )}
+          />
 
-        {activeStory.caption && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: 108,
-              left: 16,
-              right: 16,
-              textAlign: 'center',
-              color: '#fff',
-              fontSize: 15,
-              fontWeight: 500,
-              textShadow: '0 2px 8px rgba(0,0,0,0.75)',
-              zIndex: 5,
-              pointerEvents: 'none',
-            }}
-          >
-            {activeStory.caption}
-          </div>
-        )}
-
-        {/* Tap Zones */}
-        <div className="ig-story-tap-left" onClick={goPrev} />
-        <div className="ig-story-tap-right" onClick={goNext} />
-
-        {/* Floating Reactions */}
-        {floatingEmojis.map((f) => (
-          <span key={f.id} className="ig-floating-emoji">
-            {f.emoji}
-          </span>
-        ))}
-
-        {/* Bottom Reply & Reactions */}
-        <div className="ig-story-bottom-bar">
-          {activeUser.id !== currentUser.id && (
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
-              {REACTION_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
+          {/* Progress Bars */}
+          <div className="ig-story-bars">
+            {items.map((st, idx) => (
+              <div key={st.id} className="ig-story-bar-bg">
+                <div
+                  className="ig-story-bar-fill"
                   style={{
-                    fontSize: 22,
-                    filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))',
-                    transition: 'transform 120ms ease',
-                  }}
-                  onClick={() => triggerReaction(em)}
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {activeUser.id === currentUser.id ? (
-              <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>
-                👁 {Math.max(12, activeStory.viewedByIds.length * 47)} views
-              </div>
-            ) : (
-              <form onSubmit={handleReplySubmit} style={{ flex: 1, display: 'flex', gap: 8 }}>
-                <input
-                  type="text"
-                  placeholder={`Reply to ${activeUser.username}...`}
-                  value={replyText}
-                  onFocus={() => setPaused(true)}
-                  onBlur={() => setPaused(false)}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  style={{
-                    flex: 1,
-                    height: 40,
-                    borderRadius: 999,
-                    border: '1px solid rgba(255,255,255,0.5)',
-                    background: 'rgba(0,0,0,0.35)',
-                    color: '#fff',
-                    padding: '0 16px',
-                    fontSize: 14,
-                    outline: 'none',
+                    width: idx < itemIdx ? '100%' : idx === itemIdx ? `${progress}%` : '0%',
                   }}
                 />
-                {replyText.trim() && (
-                  <button
-                    type="submit"
-                    aria-label="Send reply"
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: '50%',
-                      background: 'var(--ig-primary)',
-                      color: '#fff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <MessagesIcon size={18} />
-                  </button>
-                )}
-              </form>
-            )}
+              </div>
+            ))}
+          </div>
 
+          {/* Author Header + Icon Controls */}
+          <div className="ig-story-top-meta">
             <button
               type="button"
-              aria-label="Like story"
-              onClick={() => toggleLikeStory(activeStory.id)}
-              style={{ color: '#fff', padding: 6 }}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff' }}
+              onClick={() => openProfile(activeUser.id)}
             >
-              <HeartIcon active={isLiked} size={24} color={isLiked ? '#ff3040' : '#ffffff'} />
+              <img
+                src={activeUser.avatar}
+                alt={activeUser.username}
+                style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }}
+              />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, fontSize: 13 }}>
+                  <span>{highlight ? highlight.title : activeUser.username}</span>
+                  {activeUser.verified && <VerifiedBadge size={12} />}
+                  <span style={{ opacity: 0.78, fontWeight: 400 }}>{activeStory.createdAt}</span>
+                </div>
+                {activeStory.isCloseFriends && (
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      background: 'var(--ig-close-friends)',
+                      color: '#052e16',
+                      padding: '1px 7px',
+                      borderRadius: 999,
+                    }}
+                  >
+                    ★ Close Friends
+                  </span>
+                )}
+              </div>
             </button>
+
+            <div className="ig-story-controls">
+              <button
+                type="button"
+                className="ig-story-icon-ctrl"
+                aria-label={paused ? 'Play story' : 'Pause story'}
+                onClick={() => setPaused((p) => !p)}
+              >
+                {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+              </button>
+              <button
+                type="button"
+                className="ig-story-icon-ctrl"
+                aria-label={muted ? 'Unmute story' : 'Mute story'}
+                onClick={() => setMuted((m) => !m)}
+              >
+                <VolumeIcon muted={muted} size={17} />
+              </button>
+            </div>
+          </div>
+
+          {/* Sticker & Caption */}
+          {activeStory.stickerText && (
+            <div className="ig-story-sticker">{activeStory.stickerText}</div>
+          )}
+
+          {activeStory.caption && (
+            <div className="ig-story-caption">{activeStory.caption}</div>
+          )}
+
+          {/* Tap Zones */}
+          <div className="ig-story-tap-left" onClick={goPrev} />
+          <div className="ig-story-tap-right" onClick={goNext} />
+
+          {/* Floating Reactions */}
+          {floatingEmojis.map((f) => (
+            <span key={f.id} className="ig-floating-emoji">
+              {f.emoji}
+            </span>
+          ))}
+
+          {/* Bottom Reply & Quick Reactions */}
+          <div className="ig-story-bottom-bar">
+            {activeUser.id !== currentUser.id && (
+              <div className="ig-story-emoji-row">
+                {REACTION_EMOJIS.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    className="ig-story-emoji-btn"
+                    aria-label={`React with ${em}`}
+                    onClick={() => triggerReaction(em)}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {activeUser.id === currentUser.id ? (
+                <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>
+                  {Math.max(12, activeStory.viewedByIds.length * 47)} views
+                </div>
+              ) : (
+                <form onSubmit={handleReplySubmit} style={{ flex: 1, display: 'flex', gap: 8 }}>
+                  <input
+                    type="text"
+                    placeholder={`Reply to ${activeUser.username}...`}
+                    value={replyText}
+                    onFocus={() => setPaused(true)}
+                    onBlur={() => setPaused(false)}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    className="ig-story-reply-input"
+                  />
+                  {replyText.trim() && (
+                    <button
+                      type="submit"
+                      aria-label="Send reply"
+                      className="ig-story-send-btn"
+                    >
+                      <MessagesIcon size={17} />
+                    </button>
+                  )}
+                </form>
+              )}
+
+              <button
+                type="button"
+                className={`ig-action-btn ${isLiked ? 'is-liked' : ''}`}
+                aria-label={isLiked ? 'Unlike story' : 'Like story'}
+                onClick={() => toggleLikeStory(activeStory.id)}
+                style={{ color: '#fff', padding: 6 }}
+              >
+                <HeartIcon active={isLiked} size={24} color={isLiked ? '#ff3040' : '#ffffff'} />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {userIdx < userOrder.length - 1 && (
+        {/* Next Arrow */}
         <button
           type="button"
-          className="ig-reel-nav-btn"
-          style={{ marginLeft: 16 }}
-          aria-label="Next user story"
-          onClick={(e) => {
-            e.stopPropagation();
-            goNext();
+          className="ig-story-arrow"
+          style={{
+            visibility: userIdx < userOrder.length - 1 || itemIdx < items.length - 1 ? 'visible' : 'hidden',
           }}
+          aria-label="Next story"
+          onClick={goNext}
         >
           <ChevronIcon dir="right" size={18} />
         </button>
-      )}
+
+        {/* Adjacent Next Story Preview Card (Desktop) */}
+        <div className="ig-story-peek-slot">
+          {!highlight && nextUser && nextPreview && (
+            <button
+              type="button"
+              className="ig-story-peek-card"
+              aria-label={`View ${nextUser.username}'s story`}
+              onClick={() => jumpToUser(userIdx + 1)}
+            >
+              <img src={nextPreview.mediaSrc} alt={nextUser.username} />
+              <div className="ig-story-peek-overlay">
+                <span className="ig-story-peek-ring">
+                  <img src={nextUser.avatar} alt="" />
+                </span>
+                <span className="ig-story-peek-name">{nextUser.username}</span>
+                <span className="ig-story-peek-time">{nextPreview.createdAt}</span>
+              </div>
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

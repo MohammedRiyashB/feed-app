@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import {
   BookmarkIcon,
@@ -44,11 +44,33 @@ export const NavigationShell: React.FC = () => {
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const isCompact = drawer !== 'none';
+  const isCompact = drawer !== 'none' || route === 'messages';
   const unreadMessages = db.threads
     .filter((t) => t.participantIds.includes(currentUser.id))
     .reduce((sum, t) => sum + t.unreadCount, 0);
   const unreadNotifs = db.notifications.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+      if (isTyping) return;
+      if (e.key === '/') {
+        e.preventDefault();
+        setDrawer('search');
+      } else if (e.altKey && e.key === '1') setRoute('home');
+      else if (e.altKey && e.key === '2') openExploreTag(null);
+      else if (e.altKey && e.key === '3') setRoute('reels');
+      else if (e.altKey && e.key === '4') setRoute('messages');
+      else if (e.altKey && e.key === '5') openProfile(currentUser.id);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setDrawer, setRoute, openExploreTag, openProfile, currentUser.id]);
 
   const toggleDrawer = (target: 'search' | 'notifications') => {
     setMoreOpen(false);
@@ -648,13 +670,13 @@ export const NavigationShell: React.FC = () => {
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button
-            id="mobile-create-btn"
+            id="mobile-search-btn"
             type="button"
             className="ig-icon-btn"
-            aria-label="Create post"
-            onClick={() => setModal({ type: 'create', initialMode: 'post' })}
+            aria-label="Search"
+            onClick={() => openExploreTag(null)}
           >
-            <CreateIcon size={22} />
+            <SearchIcon size={22} />
           </button>
           <button
             id="mobile-notifications-btn"

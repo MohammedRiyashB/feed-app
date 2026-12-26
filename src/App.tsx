@@ -21,7 +21,7 @@ const AppWorkspace: React.FC = () => {
     authBannerUrl,
     dismissAuthBanner,
   } = useInstagram();
-  const isCompact = drawer !== 'none';
+  const isCompact = drawer !== 'none' || route === 'messages';
 
   const authBanner = authBannerUrl ? (
     <div
@@ -99,11 +99,13 @@ const AppWorkspace: React.FC = () => {
       >
         {authBanner}
 
-        {route === 'home' && <HomeFeed />}
-        {route === 'explore' && <ExploreView />}
-        {route === 'reels' && <ReelsView />}
-        {route === 'messages' && <MessagesView />}
-        {route === 'profile' && <ProfileView />}
+        <div key={route} className="ig-route-enter">
+          {route === 'home' && <HomeFeed />}
+          {route === 'explore' && <ExploreView />}
+          {route === 'reels' && <ReelsView />}
+          {route === 'messages' && <MessagesView />}
+          {route === 'profile' && <ProfileView />}
+        </div>
       </main>
 
       <ModalsRoot />

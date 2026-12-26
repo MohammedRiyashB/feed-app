@@ -1,6 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
-import { ChevronIcon, CreateIcon, HeartIcon, VerifiedBadge } from './Icons';
+import {
+  ChevronIcon,
+  CopyIcon,
+  CreateIcon,
+  EmojiSmileIcon,
+  GalleryIcon,
+  HeartIcon,
+  InfoIcon,
+  ReplyIcon,
+  VerifiedBadge,
+} from './Icons';
 
 const DM_PRESET_PHOTOS = [
   '/images/post-tokyo-alley.jpg',
@@ -8,6 +18,9 @@ const DM_PRESET_PHOTOS = [
   '/images/post-coastal-cliff.jpg',
   '/images/post-sourdough-table.jpg',
 ];
+
+const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
+const DM_QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '🙌', '✨', '🍵', '📷'];
 
 export const MessagesView: React.FC = () => {
   const {
@@ -22,12 +35,17 @@ export const MessagesView: React.FC = () => {
     typingThreadIds,
     openProfile,
     setModal,
+    showToast,
   } = useInstagram();
 
   const [draft, setDraft] = useState('');
+  const [replyingTo, setReplyingTo] = useState<{ text: string; sender: string } | null>(null);
   const [showPhotoTray, setShowPhotoTray] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [mobileShowChat, setMobileShowChat] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const myThreads = useMemo(
     () =>
@@ -37,8 +55,7 @@ export const MessagesView: React.FC = () => {
     [db.threads, currentUser.id]
   );
 
-  const activeThread =
-    myThreads.find((t) => t.id === activeThreadId) ?? myThreads[0];
+  const activeThread = myThreads.find((t) => t.id === activeThreadId) ?? myThreads[0];
 
   const peer = activeThread
     ? getUser(
@@ -60,8 +77,11 @@ export const MessagesView: React.FC = () => {
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeThread || !draft.trim()) return;
-    sendMessage(activeThread.id, { text: draft });
+    const finalText = replyingTo ? `Replying to "${replyingTo.text.slice(0, 36)}": ${draft.trim()}` : draft.trim();
+    sendMessage(activeThread.id, { text: finalText });
     setDraft('');
+    setReplyingTo(null);
+    setShowEmojiPicker(false);
   };
 
   const notesUsers = useMemo(
@@ -78,7 +98,7 @@ export const MessagesView: React.FC = () => {
         <div className="ig-dm-header">
           <button
             type="button"
-            style={{ fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
+            style={{ fontSize: 19, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => setModal({ type: 'switchAccount' })}
           >
             <span>{currentUser.username}</span>
@@ -96,50 +116,32 @@ export const MessagesView: React.FC = () => {
           </button>
         </div>
 
-        {/* Instagram Notes Strip */}
-        <div className="ig-dm-notes-strip no-scrollbar">
-          {notesUsers.map((u) => {
-            const isMe = u.id === currentUser.id;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                className="ig-note-item"
-                onClick={() => {
-                  if (isMe) setModal({ type: 'noteEditor' });
-                  else openProfile(u.id);
-                }}
-              >
-                <span className="ig-note-bubble">
-                  {u.note ? u.note : isMe ? 'Note...' : ''}
-                </span>
-                <img
-                  src={u.avatar}
-                  alt={u.username}
-                  style={{
-                    width: 54,
-                    height: 54,
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: '1px solid var(--ig-border)',
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 11,
-                    color: 'var(--ig-text-secondary)',
-                    marginTop: 5,
-                    maxWidth: 66,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+        {/* Instagram Notes Strip with 2-line wrapped bubbles */}
+        <div className="ig-scroll-fade-wrap">
+          <div className="ig-dm-notes-strip no-scrollbar">
+            {notesUsers.map((u) => {
+              const isMe = u.id === currentUser.id;
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  className="ig-note-item"
+                  onClick={() => {
+                    if (isMe) setModal({ type: 'noteEditor' });
+                    else openProfile(u.id);
                   }}
                 >
-                  {isMe ? 'Your note' : u.fullName.split(' ')[0]}
-                </span>
-              </button>
-            );
-          })}
+                  <span className="ig-note-bubble">
+                    {u.note ? u.note : isMe ? 'Note...' : ''}
+                  </span>
+                  <img src={u.avatar} alt={u.username} className="ig-note-avatar" />
+                  <span className="ig-note-name">
+                    {isMe ? 'Your note' : u.fullName.split(' ')[0]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div
@@ -157,7 +159,7 @@ export const MessagesView: React.FC = () => {
           </span>
         </div>
 
-        {/* Threads List */}
+        {/* Threads List with clean non-clipped timestamps */}
         <div className="ig-dm-threads">
           {myThreads.map((t) => {
             const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
@@ -190,7 +192,7 @@ export const MessagesView: React.FC = () => {
                   <img
                     src={other.avatar}
                     alt={other.username}
-                    style={{ width: 52, height: 52, borderRadius: '50%', objectFit: 'cover' }}
+                    style={{ width: 54, height: 54, borderRadius: '50%', objectFit: 'cover' }}
                   />
                   {other.isOnline && <span className="ig-online-dot" />}
                 </div>
@@ -209,29 +211,15 @@ export const MessagesView: React.FC = () => {
                     {other.verified && <VerifiedBadge size={12} />}
                   </div>
                   <div
-                    style={{
-                      fontSize: 13,
-                      color: t.unreadCount > 0 ? 'var(--ig-text)' : 'var(--ig-text-secondary)',
-                      fontWeight: t.unreadCount > 0 ? 600 : 400,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
+                    className={`ig-dm-thread-preview ${t.unreadCount > 0 ? 'is-unread' : ''}`}
                   >
-                    {preview} {lastMsg ? `• ${lastMsg.createdAt}` : ''}
+                    <span className="ig-dm-thread-preview__text">{preview}</span>
+                    {lastMsg && (
+                      <span className="ig-dm-thread-preview__time">· {lastMsg.createdAt}</span>
+                    )}
                   </div>
                 </div>
-                {t.unreadCount > 0 && (
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: 'var(--ig-primary)',
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
+                {t.unreadCount > 0 && <span className="ig-dm-unread-dot" />}
               </button>
             );
           })}
@@ -283,223 +271,295 @@ export const MessagesView: React.FC = () => {
 
               <button
                 type="button"
-                className="ig-btn ig-btn--secondary"
-                onClick={() => openProfile(peer.id)}
+                className="ig-icon-btn"
+                aria-label="Conversation details"
+                onClick={() => setShowDetails((v) => !v)}
               >
-                View profile
+                <InfoIcon size={22} />
               </button>
             </header>
 
-            <div className="ig-dm-chat-body">
-              {activeThread.messages.length === 0 && (
-                <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 280 }}>
-                  <img
-                    src={peer.avatar}
-                    alt={peer.username}
-                    style={{
-                      width: 78,
-                      height: 78,
-                      borderRadius: '50%',
-                      objectFit: 'cover',
-                      margin: '0 auto 10px',
-                    }}
-                  />
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>{peer.fullName}</div>
-                  <div style={{ color: 'var(--ig-text-secondary)', fontSize: 13, marginBottom: 12 }}>
-                    @{peer.username} • Feed
+            <div className="ig-dm-main-split">
+              <div className="ig-dm-conversation">
+                <div className="ig-dm-chat-body">
+                  {/* Profile Intro Card */}
+                  <div className="ig-dm-intro-card">
+                    <img src={peer.avatar} alt={peer.username} />
+                    <div style={{ fontWeight: 700, fontSize: 18 }}>{peer.fullName}</div>
+                    <div style={{ color: 'var(--ig-text-secondary)', fontSize: 13, marginBottom: 12 }}>
+                      @{peer.username} · Feed
+                    </div>
+                    <button
+                      type="button"
+                      className="ig-btn ig-btn--secondary"
+                      onClick={() => openProfile(peer.id)}
+                    >
+                      View profile
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="ig-btn ig-btn--secondary"
-                    onClick={() => openProfile(peer.id)}
-                  >
-                    View Profile
-                  </button>
-                </div>
-              )}
 
-              {activeThread.messages.map((m) => {
-                const isMe = m.senderId === currentUser.id;
-                const sharedPost = m.sharedPostId
-                  ? db.posts.find((p) => p.id === m.sharedPostId)
-                  : undefined;
-                const sharedAuthor = sharedPost ? getUser(sharedPost.userId) : undefined;
+                  {activeThread.messages.map((m) => {
+                    const isMe = m.senderId === currentUser.id;
+                    const sharedPost = m.sharedPostId
+                      ? db.posts.find((p) => p.id === m.sharedPostId)
+                      : undefined;
+                    const sharedAuthor = sharedPost ? getUser(sharedPost.userId) : undefined;
 
-                return (
-                  <div
-                    key={m.id}
-                    className={`ig-dm-bubble-row ${isMe ? 'ig-dm-bubble-row--me' : ''}`}
-                    onDoubleClick={() => toggleMessageReaction(activeThread.id, m.id, '❤️')}
-                  >
-                    {!isMe && (
+                    return (
+                      <div
+                        key={m.id}
+                        className={`ig-dm-bubble-row ig-bubble-in ${isMe ? 'ig-dm-bubble-row--me' : ''}`}
+                        onDoubleClick={() => toggleMessageReaction(activeThread.id, m.id, '❤️')}
+                      >
+                        {!isMe && (
+                          <img
+                            src={peer.avatar}
+                            alt={peer.username}
+                            style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                          />
+                        )}
+
+                        <div className="ig-dm-bubble-wrap">
+                          {sharedPost ? (
+                            <div
+                              className="ig-dm-shared-card"
+                              onClick={() => setModal({ type: 'post', postId: sharedPost.id })}
+                            >
+                              <div className="ig-dm-shared-card__head">
+                                {sharedAuthor && (
+                                  <img src={sharedAuthor.avatar} alt={sharedAuthor.username} />
+                                )}
+                                <span>{sharedAuthor?.username ?? 'creator'}</span>
+                              </div>
+                              <img src={sharedPost.media[0].src} alt={sharedPost.media[0].alt} />
+                              {sharedPost.caption && (
+                                <div className="ig-dm-shared-card__cap">{sharedPost.caption}</div>
+                              )}
+                            </div>
+                          ) : m.imageSrc ? (
+                            <img
+                              src={m.imageSrc}
+                              alt="Attachment"
+                              style={{
+                                width: 210,
+                                borderRadius: 18,
+                                border: '1px solid var(--ig-border)',
+                              }}
+                            />
+                          ) : (
+                            <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
+                              {m.text}
+                            </div>
+                          )}
+
+                          {m.reaction && (
+                            <span
+                              className={`ig-dm-reaction-badge ${isMe ? 'is-me' : ''}`}
+                              onClick={() => toggleMessageReaction(activeThread.id, m.id, m.reaction!)}
+                              title="Remove reaction"
+                            >
+                              {m.reaction}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Hover Quick Reaction & Action Toolbar */}
+                        <div className={`ig-dm-hover-tools ${isMe ? 'is-me' : ''}`}>
+                          <div className="ig-dm-react-bar">
+                            {DM_REACTIONS.map((em) => (
+                              <button
+                                key={em}
+                                type="button"
+                                aria-label={`React with ${em}`}
+                                onClick={() => toggleMessageReaction(activeThread.id, m.id, em)}
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                          {m.text && (
+                            <>
+                              <button
+                                type="button"
+                                className="ig-dm-tool-icon"
+                                aria-label="Reply to message"
+                                onClick={() => {
+                                  setReplyingTo({
+                                    text: m.text!,
+                                    sender: isMe ? 'yourself' : peer.fullName,
+                                  });
+                                  inputRef.current?.focus();
+                                }}
+                              >
+                                <ReplyIcon size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="ig-dm-tool-icon"
+                                aria-label="Copy message"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(m.text!).catch(() => {});
+                                  showToast('Message copied');
+                                }}
+                              >
+                                <CopyIcon size={14} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {typingThreadIds[activeThread.id] && (
+                    <div className="ig-dm-bubble-row">
                       <img
                         src={peer.avatar}
                         alt={peer.username}
                         style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }}
                       />
+                      <div className="ig-dm-bubble ig-typing-dots">
+                        <span />
+                        <span />
+                        <span />
+                      </div>
+                    </div>
+                  )}
+
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* Replying-to bar */}
+                {replyingTo && (
+                  <div className="ig-dm-reply-banner">
+                    <span>
+                      Replying to <strong>{replyingTo.sender}</strong>: {replyingTo.text.slice(0, 60)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Cancel reply"
+                      onClick={() => setReplyingTo(null)}
+                      style={{ fontSize: 18, color: 'var(--ig-text-secondary)' }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+
+                {showPhotoTray && (
+                  <div className="ig-dm-photo-tray no-scrollbar">
+                    {DM_PRESET_PHOTOS.map((src) => (
+                      <button
+                        key={src}
+                        type="button"
+                        onClick={() => {
+                          sendMessage(activeThread.id, { imageSrc: src });
+                          setShowPhotoTray(false);
+                        }}
+                      >
+                        <img src={src} alt="Send preset photo" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <form className="ig-dm-composer" onSubmit={handleSend}>
+                  <div className="ig-dm-pill-input" style={{ position: 'relative' }}>
+                    <button
+                      type="button"
+                      className="ig-icon-btn"
+                      aria-label="Insert emoji"
+                      onClick={() => {
+                        setShowEmojiPicker((v) => !v);
+                        setShowPhotoTray(false);
+                      }}
+                    >
+                      <EmojiSmileIcon size={21} />
+                    </button>
+                    <input
+                      ref={inputRef}
+                      id="dm-message-input"
+                      type="text"
+                      placeholder="Message..."
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                    />
+                    {draft.trim() ? (
+                      <button id="dm-send-btn" type="submit" className="ig-link-blue">
+                        Send
+                      </button>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="ig-icon-btn"
+                          aria-label="Attach photo"
+                          onClick={() => {
+                            setShowPhotoTray((v) => !v);
+                            setShowEmojiPicker(false);
+                          }}
+                        >
+                          <GalleryIcon size={21} />
+                        </button>
+                        <button
+                          type="button"
+                          className="ig-icon-btn"
+                          aria-label="Send heart"
+                          onClick={() => sendMessage(activeThread.id, { text: '❤️' })}
+                        >
+                          <HeartIcon size={21} color="currentColor" />
+                        </button>
+                      </div>
                     )}
 
-                    <div style={{ position: 'relative' }}>
-                      {sharedPost ? (
-                        <div
-                          className="ig-dm-shared-card"
-                          onClick={() => setModal({ type: 'post', postId: sharedPost.id })}
-                        >
-                          <div
-                            style={{
-                              padding: '8px 10px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 8,
-                              fontSize: 12,
-                              fontWeight: 600,
+                    {showEmojiPicker && (
+                      <div className="ig-emoji-popover" style={{ bottom: 52, left: 0 }}>
+                        {DM_QUICK_EMOJIS.map((em) => (
+                          <button
+                            key={em}
+                            type="button"
+                            className="ig-emoji-popover__btn"
+                            onClick={() => {
+                              setDraft((prev) => `${prev}${em}`);
+                              inputRef.current?.focus();
                             }}
                           >
-                            {sharedAuthor && (
-                              <img
-                                src={sharedAuthor.avatar}
-                                alt={sharedAuthor.username}
-                                style={{ width: 20, height: 20, borderRadius: '50%', objectFit: 'cover' }}
-                              />
-                            )}
-                            <span>{sharedAuthor?.username ?? 'creator'}</span>
-                          </div>
-                          <img src={sharedPost.media[0].src} alt={sharedPost.media[0].alt} />
-                          {sharedPost.caption && (
-                            <div
-                              style={{
-                                padding: '8px 10px',
-                                fontSize: 12,
-                                color: 'var(--ig-text-secondary)',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {sharedPost.caption}
-                            </div>
-                          )}
-                        </div>
-                      ) : m.imageSrc ? (
-                        <img
-                          src={m.imageSrc}
-                          alt="Attachment"
-                          style={{
-                            width: 210,
-                            borderRadius: 16,
-                            border: '1px solid var(--ig-border)',
-                          }}
-                        />
-                      ) : (
-                        <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
-                          {m.text}
-                        </div>
-                      )}
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </form>
+              </div>
 
-                      {m.reaction && (
-                        <span
-                          style={{
-                            position: 'absolute',
-                            bottom: -10,
-                            right: isMe ? 8 : 'auto',
-                            left: isMe ? 'auto' : 8,
-                            background: 'var(--ig-bg-elevated)',
-                            border: '1px solid var(--ig-border)',
-                            borderRadius: 999,
-                            padding: '1px 6px',
-                            fontSize: 12,
-                            boxShadow: 'var(--ig-shadow-sm)',
-                          }}
-                        >
-                          {m.reaction}
-                        </span>
-                      )}
+              {showDetails && (
+                <aside className="ig-dm-details">
+                  <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 14 }}>Details</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+                    <img
+                      src={peer.avatar}
+                      alt={peer.username}
+                      style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover' }}
+                    />
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{peer.fullName}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
+                        @{peer.username}
+                      </div>
                     </div>
                   </div>
-                );
-              })}
-
-              {typingThreadIds[activeThread.id] && (
-                <div className="ig-dm-bubble-row">
-                  <img
-                    src={peer.avatar}
-                    alt={peer.username}
-                    style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }}
-                  />
-                  <div className="ig-dm-bubble" style={{ color: 'var(--ig-text-secondary)' }}>
-                    •••
-                  </div>
-                </div>
+                  <button
+                    type="button"
+                    className="ig-btn ig-btn--secondary"
+                    style={{ width: '100%' }}
+                    onClick={() => openProfile(peer.id)}
+                  >
+                    Open profile
+                  </button>
+                </aside>
               )}
-
-              <div ref={chatEndRef} />
             </div>
-
-            {showPhotoTray && (
-              <div
-                style={{
-                  padding: '8px 20px',
-                  borderTop: '1px solid var(--ig-border)',
-                  display: 'flex',
-                  gap: 10,
-                  overflowX: 'auto',
-                }}
-              >
-                {DM_PRESET_PHOTOS.map((src) => (
-                  <button
-                    key={src}
-                    type="button"
-                    onClick={() => {
-                      sendMessage(activeThread.id, { imageSrc: src });
-                      setShowPhotoTray(false);
-                    }}
-                  >
-                    <img
-                      src={src}
-                      alt="Send preset photo"
-                      style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover' }}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <form className="ig-dm-composer" onSubmit={handleSend}>
-              <div className="ig-dm-pill-input">
-                <button
-                  type="button"
-                  aria-label="Attach photo"
-                  onClick={() => setShowPhotoTray((v) => !v)}
-                  style={{ fontSize: 18 }}
-                >
-                  🖼️
-                </button>
-                <input
-                  id="dm-message-input"
-                  type="text"
-                  placeholder="Message..."
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                />
-                {draft.trim() ? (
-                  <button
-                    id="dm-send-btn"
-                    type="submit"
-                    style={{ color: 'var(--ig-primary)', fontWeight: 600, fontSize: 14 }}
-                  >
-                    Send
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label="Send heart"
-                    onClick={() => sendMessage(activeThread.id, { text: '❤️' })}
-                  >
-                    <HeartIcon active size={20} />
-                  </button>
-                )}
-              </div>
-            </form>
           </>
         ) : (
           <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--ig-text-secondary)' }}>

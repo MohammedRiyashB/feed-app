@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { compressImageFile, formatCompactNumber } from '../services/instagramApi';
 import { CreateStudioModal } from './CreateStudioModal';
@@ -17,6 +17,16 @@ import { StoryViewer } from './StoryViewer';
 
 export const ModalsRoot: React.FC = () => {
   const { modal } = useInstagram();
+
+  useEffect(() => {
+    const isOpen = modal.type !== 'none';
+    document.documentElement.classList.toggle('ig-modal-open', isOpen);
+    document.body.classList.toggle('ig-modal-open', isOpen);
+    return () => {
+      document.documentElement.classList.remove('ig-modal-open');
+      document.body.classList.remove('ig-modal-open');
+    };
+  }, [modal.type]);
 
   if (modal.type === 'none') return null;
   if (modal.type === 'story') {

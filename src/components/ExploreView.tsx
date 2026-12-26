@@ -3,10 +3,12 @@ import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import {
   CarouselBadgeIcon,
+  CloseIcon,
   CommentIcon,
   HeartIcon,
   ReelsIcon,
   SearchIcon,
+  VerifiedBadge,
 } from './Icons';
 
 const CATEGORIES = [
@@ -20,9 +22,19 @@ const CATEGORIES = [
 ];
 
 export const ExploreView: React.FC = () => {
-  const { db, exploreTag, openExploreTag, setModal } = useInstagram();
+  const {
+    db,
+    currentUser,
+    exploreTag,
+    openExploreTag,
+    openProfile,
+    isFollowing,
+    toggleFollow,
+    setModal,
+  } = useInstagram();
   const [selectedCategory, setSelectedCategory] = useState('For You');
   const [localSearch, setLocalSearch] = useState('');
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
 
   const effectiveQuery = (exploreTag || localSearch).trim().toLowerCase();
 
@@ -41,12 +53,17 @@ export const ExploreView: React.FC = () => {
     });
   }, [db.posts, effectiveQuery, selectedCategory]);
 
+  const suggestedProfiles = useMemo(
+    () => db.users.filter((u) => u.id !== currentUser.id && !dismissedIds.includes(u.id)),
+    [db.users, currentUser.id, dismissedIds]
+  );
+
   return (
     <div className="ig-explore-page">
       <h1 className="sr-only">Explore Feed</h1>
 
-      {/* Search bar (handy on all viewports, especially mobile) */}
-      <div style={{ marginBottom: 14 }}>
+      {/* Search bar */}
+      <div style={{ marginBottom: 12 }}>
         <div className="ig-search-input-wrap">
           <span className="ig-search-icon">
             <SearchIcon size={16} />
@@ -78,33 +95,96 @@ export const ExploreView: React.FC = () => {
         </div>
       </div>
 
-      {/* Topic Chips */}
-      <div className="ig-explore-chips no-scrollbar">
-        {exploreTag && (
-          <button
-            type="button"
-            className="ig-chip is-active"
-            onClick={() => openExploreTag(null)}
-          >
-            {exploreTag} ×
-          </button>
-        )}
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={`ig-chip ${
-              !exploreTag && selectedCategory === cat ? 'is-active' : ''
-            }`}
-            onClick={() => {
-              openExploreTag(null);
-              setSelectedCategory(cat);
-            }}
-          >
-            {cat}
-          </button>
-        ))}
+      {/* Topic Chips with subtle scroll fade */}
+      <div className="ig-scroll-fade-wrap">
+        <div className="ig-explore-chips no-scrollbar">
+          {exploreTag && (
+            <button
+              type="button"
+              className="ig-chip is-active"
+              onClick={() => openExploreTag(null)}
+            >
+              {exploreTag} ×
+            </button>
+          )}
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`ig-chip ${
+                !exploreTag && selectedCategory === cat ? 'is-active' : ''
+              }`}
+              onClick={() => {
+                openExploreTag(null);
+                setSelectedCategory(cat);
+              }}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {/* 2026 Instagram Discover Carousel: Profiles to look out for */}
+      {!effectiveQuery && selectedCategory === 'For You' && suggestedProfiles.length > 0 && (
+        <section className="ig-discover-section" aria-label="Profiles to look out for">
+          <div className="ig-discover-header">
+            <h2 className="ig-discover-title">Profiles to look out for</h2>
+            <button
+              type="button"
+              className="ig-link-blue"
+              onClick={() => setModal({ type: 'suggestions' })}
+            >
+              See all
+            </button>
+          </div>
+          <div className="ig-scroll-fade-wrap">
+            <div className="ig-discover-profiles no-scrollbar">
+              {suggestedProfiles.map((u) => {
+                const following = isFollowing(u.id);
+                return (
+                  <div key={u.id} className="ig-discover-card">
+                    <button
+                      type="button"
+                      className="ig-discover-dismiss"
+                      aria-label={`Dismiss ${u.username}`}
+                      onClick={() => setDismissedIds((prev) => [...prev, u.id])}
+                    >
+                      <CloseIcon size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ig-discover-avatar-btn"
+                      onClick={() => openProfile(u.id)}
+                    >
+                      <img src={u.avatar} alt={u.username} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ig-discover-name"
+                      onClick={() => openProfile(u.id)}
+                    >
+                      <span>{u.fullName}</span>
+                      {u.verified && <VerifiedBadge size={13} />}
+                    </button>
+                    <span className="ig-discover-handle">
+                      @{u.username} • {formatCompactNumber(u.followersCount)}
+                    </span>
+                    <button
+                      type="button"
+                      className={`ig-btn ${following ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
+                      style={{ width: '100%', marginTop: 10 }}
+                      onClick={() => toggleFollow(u.id)}
+                    >
+                      {following ? 'Following' : 'Follow'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Asymmetric 3-Column Explore Bento Grid */}
       {filteredPosts.length === 0 ? (
@@ -126,10 +206,13 @@ export const ExploreView: React.FC = () => {
                 key={post.id}
                 role="button"
                 tabIndex={0}
-                className={`ig-grid-tile ${isTall ? 'ig-grid-tile--tall' : ''}`}
+                className={`ig-grid-tile ig-grid-tile--portrait ${isTall ? 'ig-grid-tile--tall' : ''}`}
                 onClick={() => setModal({ type: 'post', postId: post.id })}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') setModal({ type: 'post', postId: post.id });
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setModal({ type: 'post', postId: post.id });
+                  }
                 }}
               >
                 <img src={firstMedia.src} alt={firstMedia.alt} className={filterClass} loading="lazy" />

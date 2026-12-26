@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
-import { InstagramGlyph, InstagramWordmark, SunMoonIcon, VerifiedBadge } from './Icons';
+import {
+  AlertCircleIcon,
+  InstagramGlyph,
+  InstagramWordmark,
+  SunMoonIcon,
+  VerifiedBadge,
+} from './Icons';
 
 const MONTHS = [
   'January',
@@ -21,7 +27,23 @@ const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 const CURRENT_YEAR = 2026;
 const YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 
-const FOOTER_LINKS = [
+const LOGIN_FOOTER_LINKS = [
+  'About',
+  'Blog',
+  'Jobs',
+  'Help',
+  'API',
+  'Privacy',
+  'Terms',
+  'Locations',
+  'Popular',
+  'Feed Lite',
+  'Creators',
+  'Contact Uploading & Non-Users',
+  'Verified',
+];
+
+const COMPACT_FOOTER_LINKS = [
   'About',
   'Blog',
   'Jobs',
@@ -31,7 +53,6 @@ const FOOTER_LINKS = [
   'Terms',
   'Locations',
   'Feed Lite',
-  'Creators',
   'Contact Uploading & Non-Users',
   'Verified',
 ];
@@ -97,15 +118,22 @@ export const AuthGateView: React.FC = () => {
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPw, setShowSignupPw] = useState(false);
-  const [birthMonth, setBirthMonth] = useState('June');
-  const [birthDay, setBirthDay] = useState('15');
-  const [birthYear, setBirthYear] = useState('2000');
-  const [showBirthdayTip, setShowBirthdayTip] = useState(false);
+  const [birthMonth, setBirthMonth] = useState('');
+  const [birthDay, setBirthDay] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [showBirthdayDialog, setShowBirthdayDialog] = useState(false);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string;
+    password?: string;
+    birthday?: string;
+    username?: string;
+  }>({});
 
   // Forgot password state
   const [resetEmail, setResetEmail] = useState('');
+  const [resetFieldError, setResetFieldError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
 
   // Common feedback state
@@ -118,18 +146,12 @@ export const AuthGateView: React.FC = () => {
     [loginId, loginPassword, submitting]
   );
 
-  const canSubmitSignup = useMemo(
-    () =>
-      signupEmail.trim().length > 0 &&
-      signupPassword.length >= 6 &&
-      fullName.trim().length > 0 &&
-      !submitting,
-    [signupEmail, signupPassword, fullName, submitting]
-  );
-
   const switchMode = (nextMode: 'login' | 'signup' | 'forgot') => {
     setErrorMsg(null);
+    setFieldErrors({});
+    setResetFieldError(null);
     setResetSent(false);
+    setShowBirthdayDialog(false);
     setAuthScreenMode(nextMode);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -148,17 +170,37 @@ export const AuthGateView: React.FC = () => {
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signupEmail.trim() || !fullName.trim() || signupPassword.length < 6) {
-      setErrorMsg('Please complete your email, a password (6+ characters), and full name.');
+    const errs: typeof fieldErrors = {};
+    const trimmedEmail = signupEmail.trim();
+    const emailValid = trimmedEmail.includes('@') && trimmedEmail.includes('.');
+    if (!emailValid) {
+      errs.email = 'Please enter a valid mobile number or email address.';
+    }
+    if (signupPassword.length < 6) {
+      errs.password =
+        'Enter a combination of at least six numbers, letters and punctuation marks (like ! and &).';
+    }
+    if (!birthMonth || !birthDay || !birthYear) {
+      errs.birthday = 'Select your birthday. You can change who can see this later.';
+    }
+    if (!username.trim()) {
+      errs.username = 'Please select a username for your account.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      setErrorMsg(null);
       return;
     }
+
+    setFieldErrors({});
     setErrorMsg(null);
     setSubmitting(true);
     const res = await signUpWithEmail({
-      email: signupEmail,
+      email: trimmedEmail,
       password: signupPassword,
-      fullName,
-      username,
+      fullName: fullName.trim() || username.trim(),
+      username: username.trim(),
     });
     setSubmitting(false);
     if (!res.ok) {
@@ -169,9 +211,11 @@ export const AuthGateView: React.FC = () => {
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetEmail.trim()) {
-      setErrorMsg('Please enter your email address.');
+      setResetFieldError('You’ll need to enter a username, email or mobile number to continue.');
+      setErrorMsg(null);
       return;
     }
+    setResetFieldError(null);
     setErrorMsg(null);
     setSubmitting(true);
     const res = await sendPasswordReset(resetEmail);
@@ -195,10 +239,10 @@ export const AuthGateView: React.FC = () => {
     }
   };
 
-  const AuthFooter = (
+  const renderFooter = (links: string[]) => (
     <footer className="ig-auth-footer">
       <div className="ig-auth-footer__links">
-        {FOOTER_LINKS.map((label) => (
+        {links.map((label) => (
           <button
             key={label}
             type="button"
@@ -211,7 +255,7 @@ export const AuthGateView: React.FC = () => {
       </div>
 
       <div className="ig-auth-footer__meta">
-        <label className="ig-auth-lang-wrap" aria-label="Display language">
+        <label className="ig-auth-lang-wrap" aria-label="Switch Display Language">
           <select
             className="ig-auth-lang-select"
             value={language}
@@ -226,6 +270,8 @@ export const AuthGateView: React.FC = () => {
             <option value="Français">Français</option>
             <option value="हिन्दी">हिन्दी</option>
             <option value="日本語">日本語</option>
+            <option value="Deutsch">Deutsch</option>
+            <option value="Português (Brasil)">Português (Brasil)</option>
           </select>
         </label>
 
@@ -244,10 +290,13 @@ export const AuthGateView: React.FC = () => {
     </footer>
   );
 
+  /* -----------------------------------------------------------
+     2026 Meta Account-style Create Account View
+     ----------------------------------------------------------- */
   if (authScreenMode === 'signup') {
     return (
-      <div className="ig-auth-page ig-auth-page--centered">
-        <div className="ig-auth-signup-shell">
+      <div className="ig-auth-page ig-auth-page--centered ig-auth-pastel">
+        <div className="ig-auth-signup-shell ig-anim-rise">
           <div className="ig-auth-signup-topbar">
             <button
               id="auth-back-to-login"
@@ -261,38 +310,52 @@ export const AuthGateView: React.FC = () => {
               </svg>
             </button>
             <div className="ig-auth-signup-brand">
-              <InstagramGlyph size={28} />
-              <InstagramWordmark height={24} />
+              <InstagramGlyph size={24} />
+              <InstagramWordmark height={22} />
             </div>
-            <span style={{ width: 36 }} aria-hidden="true" />
+            <span style={{ width: 40 }} aria-hidden="true" />
           </div>
 
           <div className="ig-auth-signup-card">
             <h1 className="ig-auth-signup-title">Get started on Feed</h1>
             <p className="ig-auth-signup-subtitle">
-              Sign up to see photos, stories, and reels from your friends.
+              Create your account to share photos, stories, and reels with friends easily and securely.
             </p>
 
             <form className="ig-auth-signup-form" onSubmit={handleSignupSubmit} noValidate>
-              <div className="ig-auth-field-group">
+              {/* Email */}
+              <div className={`ig-auth-field-group ${fieldErrors.email ? 'is-invalid' : ''}`}>
                 <label htmlFor="signup-email" className="ig-auth-ext-label">
-                  Email address
+                  Mobile number or email
                 </label>
                 <input
                   id="signup-email"
                   type="email"
                   autoComplete="email"
+                  aria-invalid={Boolean(fieldErrors.email)}
                   className="ig-auth-plain-input"
-                  placeholder="Email address"
+                  placeholder="Mobile number or email"
                   value={signupEmail}
-                  onChange={(e) => setSignupEmail(e.target.value)}
+                  onChange={(e) => {
+                    setSignupEmail(e.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                    }
+                  }}
                 />
+                {fieldErrors.email && (
+                  <p className="ig-auth-inline-error" role="alert">
+                    <AlertCircleIcon size={14} />
+                    <span>{fieldErrors.email}</span>
+                  </p>
+                )}
                 <p className="ig-auth-helper-copy">
                   You may receive notifications from us for security and login purposes.
                 </p>
               </div>
 
-              <div className="ig-auth-field-group">
+              {/* Password */}
+              <div className={`ig-auth-field-group ${fieldErrors.password ? 'is-invalid' : ''}`}>
                 <label htmlFor="signup-password" className="ig-auth-ext-label">
                   Password
                 </label>
@@ -301,10 +364,16 @@ export const AuthGateView: React.FC = () => {
                     id="signup-password"
                     type={showSignupPw ? 'text' : 'password'}
                     autoComplete="new-password"
-                    className="ig-auth-plain-input"
-                    placeholder="Password (6+ characters)"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    className="ig-auth-plain-input ig-auth-float-input--pw"
+                    placeholder="Password"
                     value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
+                    onChange={(e) => {
+                      setSignupPassword(e.target.value);
+                      if (fieldErrors.password) {
+                        setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                    }}
                   />
                   {signupPassword.length > 0 && (
                     <button
@@ -317,34 +386,42 @@ export const AuthGateView: React.FC = () => {
                     </button>
                   )}
                 </div>
+                {fieldErrors.password && (
+                  <p className="ig-auth-inline-error" role="alert">
+                    <AlertCircleIcon size={14} />
+                    <span>{fieldErrors.password}</span>
+                  </p>
+                )}
               </div>
 
-              <div className="ig-auth-field-group">
+              {/* Birthday 3-col dropdowns */}
+              <div className={`ig-auth-field-group ${fieldErrors.birthday ? 'is-invalid' : ''}`}>
                 <div className="ig-auth-label-row">
                   <span className="ig-auth-ext-label">Birthday</span>
                   <button
                     type="button"
                     className="ig-auth-info-btn"
-                    onClick={() => setShowBirthdayTip((v) => !v)}
+                    onClick={() => setShowBirthdayDialog(true)}
                     aria-label="Why do I need to provide my birthday?"
                     title="Why do I need to provide my birthday?"
                   >
                     ?
                   </button>
                 </div>
-                {showBirthdayTip && (
-                  <div className="ig-auth-tip-box">
-                    Providing your birthday helps make sure you get the right Feed experience for
-                    your age. This won&apos;t be part of your public profile.
-                  </div>
-                )}
                 <div className="ig-auth-birthday-grid">
                   <select
                     aria-label="Month"
+                    aria-invalid={Boolean(fieldErrors.birthday)}
                     className="ig-auth-select"
                     value={birthMonth}
-                    onChange={(e) => setBirthMonth(e.target.value)}
+                    onChange={(e) => {
+                      setBirthMonth(e.target.value);
+                      if (fieldErrors.birthday) {
+                        setFieldErrors((prev) => ({ ...prev, birthday: undefined }));
+                      }
+                    }}
                   >
+                    <option value="">Month</option>
                     {MONTHS.map((m) => (
                       <option key={m} value={m}>
                         {m}
@@ -353,10 +430,17 @@ export const AuthGateView: React.FC = () => {
                   </select>
                   <select
                     aria-label="Day"
+                    aria-invalid={Boolean(fieldErrors.birthday)}
                     className="ig-auth-select"
                     value={birthDay}
-                    onChange={(e) => setBirthDay(e.target.value)}
+                    onChange={(e) => {
+                      setBirthDay(e.target.value);
+                      if (fieldErrors.birthday) {
+                        setFieldErrors((prev) => ({ ...prev, birthday: undefined }));
+                      }
+                    }}
                   >
+                    <option value="">Day</option>
                     {DAYS.map((d) => (
                       <option key={d} value={String(d)}>
                         {d}
@@ -365,10 +449,17 @@ export const AuthGateView: React.FC = () => {
                   </select>
                   <select
                     aria-label="Year"
+                    aria-invalid={Boolean(fieldErrors.birthday)}
                     className="ig-auth-select"
                     value={birthYear}
-                    onChange={(e) => setBirthYear(e.target.value)}
+                    onChange={(e) => {
+                      setBirthYear(e.target.value);
+                      if (fieldErrors.birthday) {
+                        setFieldErrors((prev) => ({ ...prev, birthday: undefined }));
+                      }
+                    }}
                   >
+                    <option value="">Year</option>
                     {YEARS.map((y) => (
                       <option key={y} value={String(y)}>
                         {y}
@@ -376,11 +467,17 @@ export const AuthGateView: React.FC = () => {
                     ))}
                   </select>
                 </div>
+                {fieldErrors.birthday && (
+                  <p className="ig-auth-inline-error ig-auth-inline-error--plain" role="alert">
+                    {fieldErrors.birthday}
+                  </p>
+                )}
               </div>
 
+              {/* Optional Name */}
               <div className="ig-auth-field-group">
                 <label htmlFor="signup-fullname" className="ig-auth-ext-label">
-                  Name
+                  Name <span className="ig-auth-opt-tag">(optional)</span>
                 </label>
                 <input
                   id="signup-fullname"
@@ -393,7 +490,8 @@ export const AuthGateView: React.FC = () => {
                 />
               </div>
 
-              <div className="ig-auth-field-group">
+              {/* Username */}
+              <div className={`ig-auth-field-group ${fieldErrors.username ? 'is-invalid' : ''}`}>
                 <label htmlFor="signup-username" className="ig-auth-ext-label">
                   Username
                 </label>
@@ -401,18 +499,45 @@ export const AuthGateView: React.FC = () => {
                   id="signup-username"
                   type="text"
                   autoComplete="username"
+                  aria-invalid={Boolean(fieldErrors.username)}
                   className="ig-auth-plain-input"
-                  placeholder="Username (e.g. alex.mercer)"
+                  placeholder="Username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value.replace(/\s+/g, '').toLowerCase());
+                    if (fieldErrors.username) {
+                      setFieldErrors((prev) => ({ ...prev, username: undefined }));
+                    }
+                  }}
                 />
+                {fieldErrors.username && (
+                  <p className="ig-auth-inline-error" role="alert">
+                    <AlertCircleIcon size={14} />
+                    <span>{fieldErrors.username}</span>
+                  </p>
+                )}
               </div>
 
-              <p className="ig-auth-legal-copy">
-                People who use our service may have uploaded your contact information to Feed. By
-                tapping Submit, you agree to create an account under Feed Terms, Privacy Policy, and
-                Cookies Policy.
-              </p>
+              <div className="ig-auth-legal-block">
+                <p className="ig-auth-legal-copy">
+                  People who use our service may have uploaded your contact information to Feed.
+                </p>
+                <p className="ig-auth-legal-copy">
+                  By tapping Submit, you agree to create an account and to Feed&apos;s{' '}
+                  <button type="button" className="ig-auth-inline-link" onClick={() => showToast('Terms — Feed Demo')}>
+                    Terms
+                  </button>
+                  ,{' '}
+                  <button type="button" className="ig-auth-inline-link" onClick={() => showToast('Privacy Policy — Feed Demo')}>
+                    Privacy Policy
+                  </button>{' '}
+                  and{' '}
+                  <button type="button" className="ig-auth-inline-link" onClick={() => showToast('Cookies Policy — Feed Demo')}>
+                    Cookies Policy
+                  </button>
+                  .
+                </p>
+              </div>
 
               {errorMsg && (
                 <div className="ig-auth-error" role="alert">
@@ -423,9 +548,7 @@ export const AuthGateView: React.FC = () => {
               <button
                 id="signup-submit-btn"
                 type="submit"
-                className={`ig-auth-pill ig-auth-pill--primary ${
-                  canSubmitSignup ? '' : 'is-muted'
-                }`}
+                className="ig-auth-pill ig-auth-pill--primary"
                 disabled={submitting}
               >
                 {submitting ? 'Creating account...' : 'Submit'}
@@ -439,26 +562,67 @@ export const AuthGateView: React.FC = () => {
                 I already have an account
               </button>
 
-              <button
-                type="button"
-                className="ig-auth-demo-link"
-                onClick={enterGuestPreview}
-              >
+              <button type="button" className="ig-auth-demo-link" onClick={enterGuestPreview}>
                 Explore Feed demo without signing up
               </button>
             </form>
           </div>
         </div>
 
-        {AuthFooter}
+        {showBirthdayDialog && (
+          <div
+            className="ig-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="birthday-info-title"
+            onClick={() => setShowBirthdayDialog(false)}
+          >
+            <div className="ig-modal-card ig-auth-info-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="ig-modal-header">
+                <span />
+                <h2 id="birthday-info-title" style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
+                  Birthdays
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowBirthdayDialog(false)}
+                  aria-label="Close"
+                  style={{ fontSize: 20, color: 'var(--ig-text-secondary)' }}
+                >
+                  ×
+                </button>
+              </div>
+              <div style={{ padding: '18px 20px', fontSize: 14, lineHeight: 1.5, color: 'var(--ig-text-secondary)' }}>
+                Providing your birthday improves the features and experience you see on Feed. It
+                helps keep the community age-appropriate and will never be shown on your public
+                profile unless you choose to share it.
+              </div>
+              <div style={{ padding: '0 20px 18px' }}>
+                <button
+                  type="button"
+                  className="ig-auth-pill ig-auth-pill--primary"
+                  onClick={() => setShowBirthdayDialog(false)}
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {renderFooter(COMPACT_FOOTER_LINKS)}
       </div>
     );
   }
 
+  /* -----------------------------------------------------------
+     2026 Minimal "Find your account" Password Reset View
+     (matches 2026 Instagram: pastel wash, no lock illustration)
+     ----------------------------------------------------------- */
   if (authScreenMode === 'forgot') {
     return (
-      <div className="ig-auth-page ig-auth-page--centered">
-        <div className="ig-auth-signup-shell">
+      <div className="ig-auth-page ig-auth-page--centered ig-auth-pastel">
+        <div className="ig-auth-signup-shell ig-anim-rise">
           <div className="ig-auth-signup-topbar">
             <button
               id="auth-back-to-login"
@@ -472,40 +636,48 @@ export const AuthGateView: React.FC = () => {
               </svg>
             </button>
             <div className="ig-auth-signup-brand">
-              <InstagramWordmark height={26} />
+              <InstagramWordmark height={24} />
             </div>
-            <span style={{ width: 36 }} aria-hidden="true" />
+            <span style={{ width: 40 }} aria-hidden="true" />
           </div>
 
-          <div className="ig-auth-signup-card" style={{ maxWidth: 440, margin: '0 auto' }}>
-            <div className="ig-auth-lock-badge" aria-hidden="true">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <rect x="4" y="11" width="16" height="10" rx="2.5" />
-                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-              </svg>
-            </div>
-            <h1 className="ig-auth-signup-title" style={{ textAlign: 'center' }}>
-              Trouble logging in?
-            </h1>
-            <p className="ig-auth-signup-subtitle" style={{ textAlign: 'center' }}>
-              Enter your email address and we&apos;ll send you a link to get back into your
-              account.
+          <div className="ig-auth-signup-card" style={{ maxWidth: 600, margin: '8px auto 0' }}>
+            <h1 className="ig-auth-signup-title">Find your account</h1>
+            <p className="ig-auth-signup-subtitle">
+              Enter your email address, username or mobile number.{' '}
+              <button
+                type="button"
+                className="ig-auth-inline-link"
+                onClick={() => showToast('Contact Feed Support or continue with Google.')}
+              >
+                Can&apos;t reset your password?
+              </button>
             </p>
 
             <form className="ig-auth-signup-form" onSubmit={handleResetSubmit} noValidate>
-              <div className="ig-auth-float-field">
+              <div className={`ig-auth-field-group ${resetFieldError ? 'is-invalid' : ''}`}>
                 <input
                   id="reset-email-input"
                   type="email"
                   autoComplete="email"
-                  className="ig-auth-float-input"
-                  placeholder=" "
+                  aria-invalid={Boolean(resetFieldError)}
+                  className="ig-auth-plain-input"
+                  placeholder="Mobile number, username or email"
                   value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
+                  onChange={(e) => {
+                    setResetEmail(e.target.value);
+                    if (resetFieldError) setResetFieldError(null);
+                  }}
                 />
-                <label htmlFor="reset-email-input" className="ig-auth-float-label">
-                  Email address
-                </label>
+                {resetFieldError && (
+                  <p className="ig-auth-inline-error" role="alert">
+                    <AlertCircleIcon size={14} />
+                    <span>{resetFieldError}</span>
+                  </p>
+                )}
+                <p className="ig-auth-helper-copy">
+                  You may receive email notifications from us for security and login purposes.
+                </p>
               </div>
 
               {errorMsg && (
@@ -522,20 +694,10 @@ export const AuthGateView: React.FC = () => {
 
               <button
                 type="submit"
-                className={`ig-auth-pill ig-auth-pill--primary ${
-                  resetEmail.trim().length > 0 ? '' : 'is-muted'
-                }`}
+                className="ig-auth-pill ig-auth-pill--primary"
                 disabled={submitting}
               >
-                {submitting ? 'Sending link...' : 'Send login link'}
-              </button>
-
-              <button
-                type="button"
-                className="ig-auth-pill ig-auth-pill--outline"
-                onClick={() => switchMode('signup')}
-              >
-                Create new account
+                {submitting ? 'Sending link...' : 'Continue'}
               </button>
 
               <button
@@ -549,18 +711,22 @@ export const AuthGateView: React.FC = () => {
           </div>
         </div>
 
-        {AuthFooter}
+        {renderFooter(COMPACT_FOOTER_LINKS)}
       </div>
     );
   }
 
-  // Default 2026 Split-Screen Instagram Web Login Gate
+  /* -----------------------------------------------------------
+     2026 Unified Split-Pane Login Gate
+     ----------------------------------------------------------- */
   return (
     <div className="ig-auth-page">
-      {/* Compact Mobile Header (shown cleanly under desktop split breakpoint) */}
+      {/* Compact Mobile Header */}
       <header className="ig-auth-mobile-banner">
         <div className="ig-auth-mobile-banner__inner">
-          <InstagramGlyph size={28} />
+          <div className="ig-auth-logo-tile ig-auth-logo-tile--sm" aria-hidden="true">
+            <InstagramGlyph size={28} />
+          </div>
           <InstagramWordmark height={24} />
         </div>
       </header>
@@ -570,12 +736,12 @@ export const AuthGateView: React.FC = () => {
         <section className="ig-auth-hero" aria-label="Feed moments preview">
           <div className="ig-auth-hero__brand">
             <div className="ig-auth-logo-tile" aria-hidden="true">
-              <InstagramGlyph size={38} />
+              <InstagramGlyph size={36} />
             </div>
             <InstagramWordmark height={30} />
           </div>
 
-          <div className="ig-auth-hero__center">
+          <div className="ig-auth-hero__center ig-anim-rise">
             <h1 className="ig-auth-hero__headline">
               See everyday moments from your{' '}
               <span className="ig-auth-gradient-text">close friends.</span>
@@ -586,11 +752,7 @@ export const AuthGateView: React.FC = () => {
 
               {/* Left Story Card */}
               <div className="ig-auth-card ig-auth-card--left">
-                <img
-                  src="/images/post-matcha-latte.jpg"
-                  alt=""
-                  className="ig-auth-card__img"
-                />
+                <img src="/images/post-matcha-latte.jpg" alt="" className="ig-auth-card__img" />
                 <div className="ig-auth-card__top">
                   <span className="ig-auth-card__ring">
                     <img src="/images/avatar-maya.jpg" alt="" />
@@ -602,11 +764,7 @@ export const AuthGateView: React.FC = () => {
 
               {/* Right Story Card */}
               <div className="ig-auth-card ig-auth-card--right">
-                <img
-                  src="/images/post-coastal-cliff.jpg"
-                  alt=""
-                  className="ig-auth-card__img"
-                />
+                <img src="/images/post-coastal-cliff.jpg" alt="" className="ig-auth-card__img" />
                 <div className="ig-auth-card__top">
                   <span className="ig-auth-card__ring">
                     <img src="/images/avatar-kai.jpg" alt="" />
@@ -618,11 +776,7 @@ export const AuthGateView: React.FC = () => {
 
               {/* Center Hero Card */}
               <div className="ig-auth-card ig-auth-card--center">
-                <img
-                  src="/images/post-tokyo-alley.jpg"
-                  alt=""
-                  className="ig-auth-card__img"
-                />
+                <img src="/images/post-tokyo-alley.jpg" alt="" className="ig-auth-card__img" />
                 <div className="ig-auth-card__bars">
                   <span className="is-filled" />
                   <span />
@@ -639,6 +793,7 @@ export const AuthGateView: React.FC = () => {
                     <span className="ig-auth-card__cf-pill">★ Close Friends</span>
                   </div>
                 </div>
+                <span className="ig-auth-floating-bubble">💜 🌊 ✨</span>
                 <div className="ig-auth-card__bottom">
                   <span className="ig-auth-card__reply">Reply...</span>
                   <span className="ig-auth-card__heart">♥</span>
@@ -650,7 +805,7 @@ export const AuthGateView: React.FC = () => {
 
         {/* Right Borderless Sign-In Form Column */}
         <main className="ig-auth-form-col">
-          <div className="ig-auth-form-box">
+          <div className="ig-auth-form-box ig-anim-rise">
             <h2 className="ig-auth-form-title">Log into Feed</h2>
 
             <form className="ig-auth-login-form" onSubmit={handleLoginSubmit} noValidate>
@@ -703,10 +858,8 @@ export const AuthGateView: React.FC = () => {
               <button
                 id="login-submit-btn"
                 type="submit"
-                className={`ig-auth-pill ig-auth-pill--primary ${
-                  canSubmitLogin ? '' : 'is-muted'
-                }`}
-                disabled={submitting}
+                className={`ig-auth-pill ig-auth-pill--primary ${canSubmitLogin ? '' : 'is-muted'}`}
+                disabled={!canSubmitLogin}
               >
                 {submitting ? 'Logging in...' : 'Log in'}
               </button>
@@ -763,7 +916,7 @@ export const AuthGateView: React.FC = () => {
         </main>
       </div>
 
-      {AuthFooter}
+      {renderFooter(LOGIN_FOOTER_LINKS)}
     </div>
   );
 };

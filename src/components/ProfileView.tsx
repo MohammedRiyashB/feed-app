@@ -7,6 +7,8 @@ import {
   CommentIcon,
   GridIcon,
   HeartIcon,
+  LinkChainIcon,
+  PlayIcon,
   ReelsIcon,
   SunMoonIcon,
   TagPersonIcon,
@@ -46,10 +48,7 @@ export const ProfileView: React.FC = () => {
     [db.posts, user.id]
   );
 
-  const userReels = useMemo(
-    () => userPosts.filter((p) => p.kind === 'reel'),
-    [userPosts]
-  );
+  const userReels = useMemo(() => userPosts.filter((p) => p.kind === 'reel'), [userPosts]);
 
   const savedPosts = useMemo(() => {
     const allSaved = db.posts.filter((p) => p.savedByUserIds.includes(currentUser.id));
@@ -79,22 +78,48 @@ export const ProfileView: React.FC = () => {
   return (
     <div className="ig-profile-page">
       <header className="ig-profile-header">
-        <div className="ig-profile-avatar-wrap">
-          <div
-            className={`ig-profile-avatar-ring ${
-              userStories.length === 0 ? 'ig-profile-avatar-ring--none' : ''
-            }`}
-            onClick={() => {
-              if (userStories.length > 0) {
-                setModal({ type: 'story', userId: user.id });
-              } else if (isMe) {
-                setModal({ type: 'create', initialMode: 'story' });
-              }
-            }}
-          >
-            <div className="ig-profile-avatar-inner">
-              <img className="ig-profile-avatar" src={user.avatar} alt={user.username} />
+        <div className="ig-profile-header-top">
+          <div className="ig-profile-avatar-wrap">
+            <div
+              className={`ig-profile-avatar-ring ${
+                userStories.length === 0 ? 'ig-profile-avatar-ring--none' : ''
+              }`}
+              onClick={() => {
+                if (userStories.length > 0) {
+                  setModal({ type: 'story', userId: user.id });
+                } else if (isMe) {
+                  setModal({ type: 'create', initialMode: 'story' });
+                }
+              }}
+            >
+              <div className="ig-profile-avatar-inner">
+                <img className="ig-profile-avatar" src={user.avatar} alt={user.username} />
+              </div>
             </div>
+          </div>
+
+          {/* Mobile-only compact stats next to avatar */}
+          <div className="ig-profile-mobile-stats">
+            <div className="ig-profile-mobile-stat">
+              <strong>{userPosts.length}</strong>
+              <span>posts</span>
+            </div>
+            <button
+              type="button"
+              className="ig-profile-mobile-stat"
+              onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'followers' })}
+            >
+              <strong>{formatCompactNumber(user.followersCount)}</strong>
+              <span>followers</span>
+            </button>
+            <button
+              type="button"
+              className="ig-profile-mobile-stat"
+              onClick={() => setModal({ type: 'followers', userId: user.id, tab: 'following' })}
+            >
+              <strong>{user.followingIds.length}</strong>
+              <span>following</span>
+            </button>
           </div>
         </div>
 
@@ -105,55 +130,57 @@ export const ProfileView: React.FC = () => {
               {user.verified && <VerifiedBadge size={18} />}
             </h1>
 
-            {isMe ? (
-              <>
-                <button
-                  id="edit-profile-btn"
-                  type="button"
-                  className="ig-btn ig-btn--secondary"
-                  onClick={() => setModal({ type: 'editProfile' })}
-                >
-                  Edit profile
-                </button>
-                <button
-                  type="button"
-                  className="ig-btn ig-btn--secondary"
-                  onClick={() => setModal({ type: 'switchAccount' })}
-                >
-                  Account
-                </button>
-                <button
-                  type="button"
-                  className="ig-btn ig-btn--secondary"
-                  aria-label="Switch appearance"
-                  title="Switch appearance"
-                  onClick={toggleTheme}
-                  style={{ padding: '0 10px' }}
-                >
-                  <SunMoonIcon isDark={db.theme === 'dark'} size={17} />
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className={`ig-btn ${following ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
-                  onClick={() => toggleFollow(user.id)}
-                >
-                  {following ? 'Following' : 'Follow'}
-                </button>
-                <button
-                  type="button"
-                  className="ig-btn ig-btn--secondary"
-                  onClick={() => {
-                    startOrOpenThread(user.id);
-                    setRoute('messages');
-                  }}
-                >
-                  Message
-                </button>
-              </>
-            )}
+            <div className="ig-profile-btn-group">
+              {isMe ? (
+                <>
+                  <button
+                    id="edit-profile-btn"
+                    type="button"
+                    className="ig-btn ig-btn--secondary"
+                    onClick={() => setModal({ type: 'editProfile' })}
+                  >
+                    Edit profile
+                  </button>
+                  <button
+                    type="button"
+                    className="ig-btn ig-btn--secondary"
+                    onClick={() => setModal({ type: 'switchAccount' })}
+                  >
+                    Account
+                  </button>
+                  <button
+                    type="button"
+                    className="ig-btn ig-btn--secondary"
+                    aria-label="Switch appearance"
+                    title="Switch appearance"
+                    onClick={toggleTheme}
+                    style={{ padding: '0 10px' }}
+                  >
+                    <SunMoonIcon isDark={db.theme === 'dark'} size={17} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={`ig-btn ${following ? 'ig-btn--secondary' : 'ig-btn--primary'}`}
+                    onClick={() => toggleFollow(user.id)}
+                  >
+                    {following ? 'Following' : 'Follow'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ig-btn ig-btn--secondary"
+                    onClick={() => {
+                      startOrOpenThread(user.id);
+                      setRoute('messages');
+                    }}
+                  >
+                    Message
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="ig-profile-stats">
@@ -185,73 +212,86 @@ export const ProfileView: React.FC = () => {
             )}
             <div style={{ whiteSpace: 'pre-line' }}>{user.bio}</div>
             {user.website && (
-              <div style={{ color: 'var(--ig-text-link)', fontWeight: 600, marginTop: 3 }}>
-                🔗 {user.website}
+              <div className="ig-profile-website">
+                <LinkChainIcon size={13} />
+                <span>{user.website}</span>
               </div>
             )}
           </div>
         </div>
       </header>
 
-      {/* Story Highlights */}
+      {/* Story Highlights with subtle right fade */}
       {userHighlights.length > 0 && (
-        <div className="ig-highlights-row no-scrollbar">
-          {userHighlights.map((hl) => (
-            <button
-              key={hl.id}
-              type="button"
-              className="ig-highlight-chip"
-              onClick={() =>
-                setModal({ type: 'story', userId: user.id, highlight: hl })
-              }
-            >
-              <div className="ig-highlight-circle">
-                <img src={hl.coverSrc} alt={hl.title} />
-              </div>
-              <span style={{ fontSize: 12, fontWeight: 600 }}>{hl.title}</span>
-            </button>
-          ))}
+        <div className="ig-scroll-fade-wrap">
+          <div className="ig-highlights-row no-scrollbar">
+            {userHighlights.map((hl) => (
+              <button
+                key={hl.id}
+                type="button"
+                className="ig-highlight-chip"
+                onClick={() => setModal({ type: 'story', userId: user.id, highlight: hl })}
+              >
+                <div className="ig-highlight-circle">
+                  <img src={hl.coverSrc} alt={hl.title} />
+                </div>
+                <span className="ig-highlight-label">{hl.title}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
-      {/* Profile Tabs */}
-      <div className="ig-profile-tabs" role="tablist">
+      {/* Profile Tabs (icon-only on mobile <= 767px) */}
+      <div className="ig-profile-tabs" role="tablist" aria-label="Profile sections">
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === 'posts'}
+          aria-label="Posts"
           className={`ig-profile-tab ${tab === 'posts' ? 'is-active' : ''}`}
           onClick={() => setTab('posts')}
         >
-          <GridIcon size={13} />
-          <span>Posts</span>
+          <GridIcon size={15} />
+          <span className="ig-profile-tab-label">Posts</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === 'reels'}
+          aria-label="Reels"
           className={`ig-profile-tab ${tab === 'reels' ? 'is-active' : ''}`}
           onClick={() => setTab('reels')}
         >
-          <ReelsIcon size={14} />
-          <span>Reels</span>
+          <ReelsIcon size={16} />
+          <span className="ig-profile-tab-label">Reels</span>
         </button>
 
         {isMe && (
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'saved'}
+            aria-label="Saved"
             className={`ig-profile-tab ${tab === 'saved' ? 'is-active' : ''}`}
             onClick={() => setTab('saved')}
           >
-            <BookmarkIcon size={13} />
-            <span>Saved</span>
+            <BookmarkIcon size={15} />
+            <span className="ig-profile-tab-label">Saved</span>
           </button>
         )}
 
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === 'tagged'}
+          aria-label="Tagged"
           className={`ig-profile-tab ${tab === 'tagged' ? 'is-active' : ''}`}
           onClick={() => setTab('tagged')}
         >
-          <TagPersonIcon size={13} />
-          <span>Tagged</span>
+          <TagPersonIcon size={15} />
+          <span className="ig-profile-tab-label">Tagged</span>
         </button>
       </div>
 
@@ -315,7 +355,7 @@ export const ProfileView: React.FC = () => {
         </div>
       )}
 
-      {/* 3-Column Profile Photo Grid */}
+      {/* Modern 3:4 Portrait Grid (Reels tab uses taller vertical ratio + play count) */}
       {activeList.length === 0 ? (
         <div style={{ padding: '64px 20px', textAlign: 'center', color: 'var(--ig-text-secondary)' }}>
           <p style={{ fontWeight: 600, fontSize: 18, color: 'var(--ig-text)', marginBottom: 6 }}>
@@ -337,18 +377,29 @@ export const ProfileView: React.FC = () => {
             const m = post.media[0];
             const filterClass =
               m.filter && m.filter !== 'normal' ? `ig-filter-${m.filter}` : '';
+            const isReelCard = tab === 'reels';
+            const estViews = Math.max(1200, post.likedByIds.length * 420 + post.comments.length * 90);
             return (
               <div
                 key={post.id}
                 role="button"
                 tabIndex={0}
-                className="ig-grid-tile"
+                className={`ig-grid-tile ${isReelCard ? 'ig-grid-tile--reel' : 'ig-grid-tile--portrait'}`}
                 onClick={() => setModal({ type: 'post', postId: post.id })}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') setModal({ type: 'post', postId: post.id });
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setModal({ type: 'post', postId: post.id });
+                  }
                 }}
               >
-                <img src={m.src} alt={m.alt} className={filterClass} loading="lazy" />
+                <img
+                  src={m.src}
+                  alt={m.alt}
+                  className={filterClass}
+                  style={{ objectPosition: 'center 22%' }}
+                  loading="lazy"
+                />
                 <span className="ig-tile-type-icon">
                   {post.kind === 'reel' ? (
                     <ReelsIcon size={18} />
@@ -356,6 +407,12 @@ export const ProfileView: React.FC = () => {
                     <CarouselBadgeIcon size={18} />
                   ) : null}
                 </span>
+                {isReelCard && (
+                  <span className="ig-tile-views">
+                    <PlayIcon size={13} />
+                    {formatCompactNumber(estViews)}
+                  </span>
+                )}
                 <div className="ig-tile-overlay">
                   <span className="ig-tile-stat">
                     <HeartIcon active size={18} color="#fff" />
