@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import {
   addDoc,
+  arrayUnion,
   collection,
   collectionGroup,
   deleteDoc,
@@ -29,6 +30,7 @@ import { getInitialsAvatarDataUrl } from '../services/mediaStorage';
 import type {
   AppDatabase,
   AspectChoice,
+  ChatRequestPref,
   Comment,
   DirectMessage,
   DrawerPanel,
@@ -163,6 +165,12 @@ interface InstagramContextValue {
   startOrOpenThread: (targetUserId: string) => string;
   toggleMessageReaction: (threadId: string, messageId: string, emoji: string) => Promise<void>;
   markThreadRead: (threadId: string) => void;
+  createGroupChat: (payload: { name: string; memberIds: string[]; createdByLink: boolean }) => Promise<string | null>;
+  joinGroupByLink: (groupId: string, inviteCode?: string) => Promise<boolean>;
+  setThreadRequestState: (threadId: string, state: ChatRequestPref | 'clear') => Promise<void>;
+  dmMuted: boolean;
+  setDmMuted: (muted: boolean) => void;
+  toggleDmMuted: () => void;
   markNotificationsRead: () => void;
   updateProfile: (
     updates: Partial<Pick<User, 'fullName' | 'username' | 'bio' | 'website' | 'category' | 'avatar'>>
@@ -177,6 +185,16 @@ const InstagramContext = createContext<InstagramContextValue | null>(null);
 
 const RECENT_SEARCHES_KEY = 'feed_recent_searches_v1';
 const THEME_KEY = 'feed_theme_v1';
+const DM_MUTED_KEY = 'feed_dm_muted_v1';
+
+function generateInviteCode(): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let out = '';
+  for (let i = 0; i < 12; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const POPUP_FALLBACK_CODES = new Set([
@@ -283,6 +301,41 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdAtMs: number;
     }[]
   >([]);
+  const [fsGroups, setFsGroups] = useState<
+    {
+      id: string;
+      name: string;
+      adminId: string;
+      memberIds: string[];
+      inviteCode?: string;
+      createdByLink: boolean;
+      createdAtMs: number;
+      updatedAtMs: number;
+    }[]
+  >([]);
+  const [fsGroupMessages, setFsGroupMessages] = useState<
+    Record<
+      string,
+      {
+        id: string;
+        senderId: string;
+        text?: string;
+        imageSrc?: string;
+        sharedPostId?: string;
+        reaction?: string;
+        seenByIds?: string[];
+        createdAtMs: number;
+      }[]
+    >
+  >({});
+  const [fsChatPrefs, setFsChatPrefs] = useState<Record<string, ChatRequestPref>>({});
+  const [dmMuted, setDmMutedState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DM_MUTED_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [fsNotifications, setFsNotifications] = useState<NotificationItem[]>([]);
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
@@ -303,6 +356,17 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeThreadNonce, setActiveThreadNonce] = useState<number>(0);
   const [modal, setModal] = useState<ActiveModal>({ type: 'none' });
   const [toast, setToast] = useState<string | null>(null);
+  const activeThreadIdRef = useRef(activeThreadId);
+  const routeRef = useRef(route);
+  const dmMutedRef = useRef(dmMuted);
+  const seenMsgIdsRef = useRef<Set<string>>(new Set());
+  const msgListenerPrimedRef = useRef(false);
+  const usersRef = useRef<User[]>([]);
+  const groupSubMapRef = useRef<Map<string, Unsubscribe>>(new Map());
+  useEffect(() => { activeThreadIdRef.current = activeThreadId; }, [activeThreadId]);
+  useEffect(() => { routeRef.current = route; }, [route]);
+  useEffect(() => { dmMutedRef.current = dmMuted; }, [dmMuted]);
+  useEffect(() => { usersRef.current = fsUsers; }, [fsUsers]);
   const [typingThreadIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -372,6 +436,13 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFsStoryLikes([]);
       setFsStoryViews([]);
       setFsMessages([]);
+      groupSubMapRef.current.forEach((fn) => fn());
+      groupSubMapRef.current.clear();
+      setFsGroups([]);
+      setFsGroupMessages({});
+      setFsChatPrefs({});
+      seenMsgIdsRef.current.clear();
+      msgListenerPrimedRef.current = false;
       setFsNotifications([]);
     };
 
@@ -690,25 +761,151 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             where('participants', 'array-contains', user.uid)
           ),
           (snap) => {
-            setFsMessages(
-              snap.docs.map((d) => {
-                const data = d.data();
-                return {
-                  id: d.id,
-                  threadId: String(data.threadId),
-                  senderId: String(data.senderId),
-                  recipientId: String(data.recipientId),
-                  text: data.text ? String(data.text) : undefined,
-                  imageSrc: data.imageSrc ? String(data.imageSrc) : undefined,
-                  sharedPostId: data.sharedPostId ? String(data.sharedPostId) : undefined,
-                  reaction: data.reaction ? String(data.reaction) : undefined,
-                  seen: Boolean(data.seen),
-                  createdAtMs: Number(data.createdAtMs || Date.now()),
-                };
-              })
-            );
+            const parsed = snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                threadId: String(data.threadId),
+                senderId: String(data.senderId),
+                recipientId: String(data.recipientId),
+                text: data.text ? String(data.text) : undefined,
+                imageSrc: data.imageSrc ? String(data.imageSrc) : undefined,
+                sharedPostId: data.sharedPostId ? String(data.sharedPostId) : undefined,
+                reaction: data.reaction ? String(data.reaction) : undefined,
+                seen: Boolean(data.seen),
+                createdAtMs: Number(data.createdAtMs || Date.now()),
+              };
+            });
+
+            if (msgListenerPrimedRef.current) {
+              for (const m of parsed) {
+                if (seenMsgIdsRef.current.has(m.id)) continue;
+                if (
+                  m.senderId !== user.uid &&
+                  !dmMutedRef.current &&
+                  typeof Notification !== 'undefined' &&
+                  Notification.permission === 'granted' &&
+                  (document.hidden ||
+                    routeRef.current !== 'messages' ||
+                    activeThreadIdRef.current !== canonicalThreadId(m.senderId, m.recipientId))
+                ) {
+                  const sender = usersRef.current.find((u) => u.id === m.senderId);
+                  try {
+                    new Notification(sender?.fullName || sender?.username || 'New message on Feed', {
+                      body: m.text || (m.imageSrc ? 'Sent a photo' : 'Sent a post'),
+                      icon: '/favicon-192.png',
+                    });
+                  } catch {
+                    // ignore Notification errors on restricted contexts
+                  }
+                }
+              }
+            }
+            parsed.forEach((m) => seenMsgIdsRef.current.add(m.id));
+            msgListenerPrimedRef.current = true;
+            setFsMessages(parsed);
           },
           logErr('messages')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'users', user.uid, 'chatPrefs')),
+          (snap) => {
+            const prefs: Record<string, ChatRequestPref> = {};
+            snap.docs.forEach((d) => {
+              const st = d.data().state;
+              if (st === 'accepted' || st === 'hidden') prefs[d.id] = st;
+            });
+            setFsChatPrefs(prefs);
+          },
+          logErr('chatPrefs')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'groups'), where('memberIds', 'array-contains', user.uid)),
+          (snap) => {
+            const list = snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                name: String(data.name || 'Group Chat'),
+                adminId: String(data.adminId || ''),
+                memberIds: Array.isArray(data.memberIds) ? data.memberIds.map(String) : [],
+                inviteCode: data.inviteCode ? String(data.inviteCode) : undefined,
+                createdByLink: Boolean(data.createdByLink),
+                createdAtMs: Number(data.createdAtMs || Date.now()),
+                updatedAtMs: Number(data.updatedAtMs || Date.now()),
+              };
+            });
+            setFsGroups(list);
+
+            const activeIds = new Set(list.map((g) => g.id));
+            // Cleanup removed group listeners
+            groupSubMapRef.current.forEach((unsub, gid) => {
+              if (!activeIds.has(gid)) {
+                unsub();
+                groupSubMapRef.current.delete(gid);
+              }
+            });
+            // Subscribe to each active group's messages subcollection
+            list.forEach((g) => {
+              if (groupSubMapRef.current.has(g.id)) return;
+              let primed = false;
+              const seen = new Set<string>();
+              const uSub = onSnapshot(
+                collection(firestoreDb, 'groups', g.id, 'messages'),
+                (msnap) => {
+                  const gmsgs = msnap.docs.map((md) => {
+                    const mdData = md.data();
+                    return {
+                      id: md.id,
+                      senderId: String(mdData.senderId || ''),
+                      text: mdData.text ? String(mdData.text) : undefined,
+                      imageSrc: mdData.imageSrc ? String(mdData.imageSrc) : undefined,
+                      sharedPostId: mdData.sharedPostId ? String(mdData.sharedPostId) : undefined,
+                      reaction: mdData.reaction ? String(mdData.reaction) : undefined,
+                      seenByIds: Array.isArray(mdData.seenByIds) ? mdData.seenByIds.map(String) : [],
+                      createdAtMs: Number(mdData.createdAtMs || Date.now()),
+                    };
+                  });
+                  if (primed) {
+                    for (const gm of gmsgs) {
+                      if (seen.has(gm.id)) continue;
+                      if (
+                        gm.senderId !== user.uid &&
+                        !dmMutedRef.current &&
+                        typeof Notification !== 'undefined' &&
+                        Notification.permission === 'granted' &&
+                        (document.hidden ||
+                          routeRef.current !== 'messages' ||
+                          activeThreadIdRef.current !== `group_${g.id}`)
+                      ) {
+                        const sender = usersRef.current.find((u) => u.id === gm.senderId);
+                        try {
+                          new Notification(`${g.name}`, {
+                            body: `${sender?.username || 'Member'}: ${gm.text || (gm.imageSrc ? 'Sent a photo' : 'Sent a post')}`,
+                            icon: '/favicon-192.png',
+                          });
+                        } catch {
+                          // ignore
+                        }
+                      }
+                    }
+                  }
+                  gmsgs.forEach((gm) => seen.add(gm.id));
+                  primed = true;
+                  setFsGroupMessages((prev) => ({ ...prev, [g.id]: gmsgs }));
+                },
+                logErr(`groupMessages:${g.id}`)
+              );
+              groupSubMapRef.current.set(g.id, uSub);
+            });
+          },
+          logErr('groups')
         )
       );
 
@@ -1047,12 +1244,57 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const unreadCount = msgs.filter(
         (m) => m.recipientId === activeUid && !m.seen
       ).length;
+      const otherId = sample.senderId === activeUid ? sample.recipientId : sample.senderId;
+      const pref = fsChatPrefs[tid];
+      const iSentAny = msgs.some((m) => m.senderId === activeUid);
+      const isFollowingOther = (userMap.get(activeUid)?.followingIds ?? []).includes(otherId);
+      const requestState: MessageThread['requestState'] =
+        pref === 'hidden'
+          ? 'hidden'
+          : pref === 'accepted' || iSentAny || isFollowingOther
+          ? 'inbox'
+          : 'request';
       threadMap.set(tid, {
         id: tid,
         participantIds: [sample.senderId, sample.recipientId],
         messages: converted,
         unreadCount,
         updatedAtMs: msgs[msgs.length - 1].createdAtMs,
+        isGroup: false,
+        requestState,
+      });
+    }
+
+    // Merge real Firestore Group Chats directly into Inbox
+    for (const g of fsGroups) {
+      const gTid = `group_${g.id}`;
+      const rawMsgs = [...(fsGroupMessages[g.id] ?? [])].sort((a, b) => a.createdAtMs - b.createdAtMs);
+      const converted: DirectMessage[] = rawMsgs.map((m) => ({
+        id: m.id,
+        senderId: m.senderId,
+        text: m.text,
+        imageSrc: m.imageSrc,
+        sharedPostId: m.sharedPostId,
+        reaction: m.reaction,
+        createdAt: formatRelativeTime(m.createdAtMs),
+        seen: (m.seenByIds ?? []).length > 1,
+      }));
+      const unreadCount = rawMsgs.filter(
+        (m) => m.senderId !== activeUid && !(m.seenByIds ?? []).includes(activeUid)
+      ).length;
+      const latestMs = rawMsgs.length > 0 ? rawMsgs[rawMsgs.length - 1].createdAtMs : g.updatedAtMs;
+      threadMap.set(gTid, {
+        id: gTid,
+        participantIds: g.memberIds,
+        messages: converted,
+        unreadCount,
+        updatedAtMs: latestMs,
+        isGroup: true,
+        groupName: g.name,
+        groupAdminId: g.adminId,
+        inviteCode: g.inviteCode,
+        createdByLink: g.createdByLink,
+        requestState: 'inbox',
       });
     }
 
@@ -1097,6 +1339,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fsStoryLikes,
     fsStoryViews,
     fsMessages,
+    fsGroups,
+    fsGroupMessages,
+    fsChatPrefs,
     fsNotifications,
     recentSearches,
     theme,
@@ -1464,6 +1709,28 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const shared = content.sharedPostId || '';
       if (!trimmedText && !img && !shared) return false;
 
+      // Group Chat message path
+      if (threadId.startsWith('group_')) {
+        const groupId = threadId.replace(/^group_/, '');
+        try {
+          await addDoc(collection(firestoreDb, 'groups', groupId, 'messages'), {
+            senderId: user.uid,
+            ...(trimmedText ? { text: trimmedText } : {}),
+            ...(img ? { imageSrc: img } : {}),
+            ...(shared ? { sharedPostId: shared } : {}),
+            seenByIds: [user.uid],
+            createdAtMs: Date.now(),
+          });
+          void updateDoc(doc(firestoreDb, 'groups', groupId), { updatedAtMs: Date.now() }).catch(() => {});
+          setActiveThreadId(threadId);
+          return true;
+        } catch (err) {
+          console.error('Send group message error:', err);
+          showToast('Could not send group message.');
+          return false;
+        }
+      }
+
       // Resolve recipient UID directly when provided, else from existing thread or canonical thread ID
       let recipientId = content.recipientId && content.recipientId !== user.uid ? content.recipientId : '';
       if (!recipientId) {
@@ -1515,7 +1782,12 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const user = auth.currentUser;
       if (!user) return false;
       try {
-        await deleteDoc(doc(firestoreDb, 'messages', messageId));
+        const tid = activeThreadIdRef.current;
+        if (tid.startsWith('group_')) {
+          await deleteDoc(doc(firestoreDb, 'groups', tid.replace(/^group_/, ''), 'messages', messageId));
+        } else {
+          await deleteDoc(doc(firestoreDb, 'messages', messageId));
+        }
         showToast('Message unsent');
         return true;
       } catch (err) {
@@ -1543,10 +1815,19 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const toggleMessageReaction = useCallback(
-    async (_threadId: string, messageId: string, emoji: string): Promise<void> => {
-      const msg = fsMessages.find((m) => m.id === messageId);
-      if (!msg) return;
+    async (threadId: string, messageId: string, emoji: string): Promise<void> => {
       try {
+        if (threadId.startsWith('group_')) {
+          const gid = threadId.replace(/^group_/, '');
+          const gmsg = (fsGroupMessages[gid] ?? []).find((m) => m.id === messageId);
+          if (!gmsg) return;
+          await updateDoc(doc(firestoreDb, 'groups', gid, 'messages', messageId), {
+            reaction: gmsg.reaction === emoji ? '' : emoji,
+          });
+          return;
+        }
+        const msg = fsMessages.find((m) => m.id === messageId);
+        if (!msg) return;
         await updateDoc(doc(firestoreDb, 'messages', messageId), {
           reaction: msg.reaction === emoji ? '' : emoji,
         });
@@ -1555,13 +1836,25 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         showToast('Could not update reaction.');
       }
     },
-    [fsMessages, showToast]
+    [fsMessages, fsGroupMessages, showToast]
   );
 
   const markThreadRead = useCallback(
     (threadId: string) => {
       const uid = auth.currentUser?.uid;
       if (!uid || !threadId) return;
+      if (threadId.startsWith('group_')) {
+        const gid = threadId.replace(/^group_/, '');
+        const unread = (fsGroupMessages[gid] ?? []).filter(
+          (m) => m.senderId !== uid && !(m.seenByIds ?? []).includes(uid)
+        );
+        unread.forEach((m) => {
+          void updateDoc(doc(firestoreDb, 'groups', gid, 'messages', m.id), {
+            seenByIds: arrayUnion(uid),
+          }).catch(() => {});
+        });
+        return;
+      }
       const unread = fsMessages.filter(
         (m) =>
           m.recipientId === uid &&
@@ -1572,8 +1865,135 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         void updateDoc(doc(firestoreDb, 'messages', m.id), { seen: true }).catch(() => {});
       });
     },
-    [fsMessages]
+    [fsMessages, fsGroupMessages]
   );
+
+  const createGroupChat = useCallback(
+    async (payload: { name: string; memberIds: string[]; createdByLink: boolean }): Promise<string | null> => {
+      const user = auth.currentUser;
+      if (!user) {
+        showToast('Please sign in to create a group.');
+        return null;
+      }
+      const cleanName = payload.name.trim().slice(0, 80);
+      if (!cleanName) {
+        showToast('Enter a group name.');
+        return null;
+      }
+      const members = Array.from(new Set([user.uid, ...payload.memberIds.filter(Boolean)]));
+      const now = Date.now();
+      const inviteCode = generateInviteCode();
+      try {
+        const ref = await addDoc(collection(firestoreDb, 'groups'), {
+          name: cleanName,
+          adminId: user.uid,
+          memberIds: members,
+          inviteCode,
+          createdByLink: payload.createdByLink,
+          createdAtMs: now,
+          updatedAtMs: now,
+        });
+        const gTid = `group_${ref.id}`;
+        setActiveThreadId(gTid);
+        setActiveThreadNonce((n) => n + 1);
+        setRouteState('messages');
+        showToast(payload.createdByLink ? `Created "${cleanName}" with invite link` : `Created group "${cleanName}"`);
+        return gTid;
+      } catch (err) {
+        console.error('Create group error:', err);
+        showToast('Could not create group chat.');
+        return null;
+      }
+    },
+    [showToast]
+  );
+
+  const joinGroupByLink = useCallback(
+    async (groupId: string, inviteCode?: string): Promise<boolean> => {
+      const user = auth.currentUser;
+      if (!user || !groupId) return false;
+      try {
+        const ref = doc(firestoreDb, 'groups', groupId);
+        const snap = await getDocFromServer(ref);
+        if (!snap.exists()) {
+          showToast('Group invite link is no longer active.');
+          return false;
+        }
+        const data = snap.data();
+        if (!data.createdByLink) {
+          showToast('This group does not accept invite links.');
+          return false;
+        }
+        if (data.inviteCode && data.inviteCode !== inviteCode) {
+          showToast('Invalid group invite link.');
+          return false;
+        }
+        const members = Array.isArray(data.memberIds) ? data.memberIds.map(String) : [];
+        if (!members.includes(user.uid)) {
+          await updateDoc(ref, {
+            memberIds: arrayUnion(user.uid),
+            updatedAtMs: Date.now(),
+          });
+        }
+        setActiveThreadId(`group_${groupId}`);
+        setActiveThreadNonce((n) => n + 1);
+        setRouteState('messages');
+        showToast(`Joined "${String(data.name || 'Group')}"`);
+        return true;
+      } catch (err) {
+        console.error('Join group error:', err);
+        showToast('Could not join group.');
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  const setThreadRequestState = useCallback(
+    async (threadId: string, state: ChatRequestPref | 'clear') => {
+      const user = auth.currentUser;
+      if (!user || !threadId || threadId.startsWith('group_')) return;
+      try {
+        const ref = doc(firestoreDb, 'users', user.uid, 'chatPrefs', threadId);
+        if (state === 'clear') {
+          await deleteDoc(ref);
+        } else {
+          await setDoc(ref, { state, updatedAtMs: Date.now() });
+        }
+        showToast(state === 'hidden' ? 'Moved to Hidden Requests' : state === 'accepted' ? 'Request accepted' : 'Moved to Requests');
+      } catch (err) {
+        console.error('Request pref error:', err);
+        showToast('Could not update request.');
+      }
+    },
+    [showToast]
+  );
+
+  const setDmMuted = useCallback((muted: boolean) => {
+    setDmMutedState(muted);
+    try {
+      localStorage.setItem(DM_MUTED_KEY, String(muted));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleDmMuted = useCallback(() => {
+    setDmMuted(!dmMutedRef.current);
+  }, [setDmMuted]);
+
+  // Auto-join group when arriving via ?join=<groupId>&code=<inviteCode>
+  useEffect(() => {
+    if (!authUser) return;
+    const url = new URL(window.location.href);
+    const joinGid = url.searchParams.get('join');
+    if (!joinGid) return;
+    const code = url.searchParams.get('code') || undefined;
+    url.searchParams.delete('join');
+    url.searchParams.delete('code');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    void joinGroupByLink(joinGid, code);
+  }, [authUser, joinGroupByLink]);
 
   const markNotificationsRead = useCallback(() => {
     const unread = fsNotifications.filter((n) => !n.read);
@@ -1820,6 +2240,12 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     startOrOpenThread,
     toggleMessageReaction,
     markThreadRead,
+    createGroupChat,
+    joinGroupByLink,
+    setThreadRequestState,
+    dmMuted,
+    setDmMuted,
+    toggleDmMuted,
     markNotificationsRead,
     updateProfile,
     updateNote,

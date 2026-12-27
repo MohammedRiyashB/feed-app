@@ -121,12 +121,20 @@ export interface DirectMessage {
   seen?: boolean;
 }
 
+export type ChatRequestPref = 'accepted' | 'hidden';
+
 export interface MessageThread {
   id: string;
   participantIds: string[];
   messages: DirectMessage[];
   unreadCount: number;
   updatedAtMs: number;
+  isGroup?: boolean;
+  groupName?: string;
+  groupAdminId?: string;
+  inviteCode?: string;
+  createdByLink?: boolean;
+  requestState?: 'inbox' | 'request' | 'hidden';
 }
 
 export interface NotificationItem {

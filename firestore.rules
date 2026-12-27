@@ -458,6 +458,107 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.senderId == request.auth.uid;
     }
 
+    function isValidGroup(data) {
+      return hasRequiredFields(['name', 'adminId', 'memberIds', 'createdByLink', 'createdAtMs', 'updatedAtMs'])
+        && hasOnlyAllowedFields(['name', 'adminId', 'memberIds', 'inviteCode', 'createdByLink', 'createdAtMs', 'updatedAtMs'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.adminId is string && data.adminId.size() > 0 && data.adminId.size() <= 128
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 2000
+        && (data.adminId in data.memberIds)
+        && data.createdByLink is bool
+        && (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 32))
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.updatedAtMs is int && data.updatedAtMs > 0;
+    }
+
+    function isValidGroupMessage(data) {
+      return hasRequiredFields(['senderId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['senderId', 'text', 'imageSrc', 'sharedPostId', 'reaction', 'seenByIds', 'createdAtMs'])
+        && data.senderId is string && data.senderId == request.auth.uid
+        && (!('text' in data) || (data.text is string && data.text.size() <= 1000))
+        && (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 450000))
+        && (!('sharedPostId' in data) || (data.sharedPostId is string && data.sharedPostId.size() <= 128))
+        && (!('reaction' in data) || (data.reaction is string && data.reaction.size() <= 16))
+        && (!('seenByIds' in data) || data.seenByIds is list)
+        && (
+          ('text' in data && data.text.size() > 0)
+          || ('imageSrc' in data && data.imageSrc.size() > 0)
+          || ('sharedPostId' in data && data.sharedPostId.size() > 0)
+        )
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isGroupMember(groupId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/groups/$(groupId))
+        && (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds);
+    }
+
+    match /groups/{groupId} {
+      allow list: if isAuthenticated() && (request.auth.uid in resource.data.memberIds);
+      allow get: if isAuthenticated() && (
+        (request.auth.uid in resource.data.memberIds)
+        || resource.data.createdByLink == true
+      );
+      allow create: if isAuthenticated()
+        && request.resource.data.adminId == request.auth.uid
+        && (request.auth.uid in request.resource.data.memberIds)
+        && isValidGroup(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (
+          resource.data.adminId == request.auth.uid
+          && isValidGroup(request.resource.data)
+          && areImmutableFieldsUnchanged(['adminId', 'createdAtMs'])
+        )
+        || (
+          (request.auth.uid in resource.data.memberIds)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAtMs'])
+          && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0
+        )
+        || (
+          resource.data.createdByLink == true
+          && !(request.auth.uid in resource.data.memberIds)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAtMs'])
+          && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+          && request.resource.data.memberIds.size() <= 2000
+          && (request.auth.uid in request.resource.data.memberIds)
+          && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0
+        )
+      );
+      allow delete: if isAuthenticated() && resource.data.adminId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get, list: if isGroupMember(groupId);
+        allow create: if isGroupMember(groupId) && isValidGroupMessage(request.resource.data);
+        allow update: if isGroupMember(groupId) && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction'])
+            && (!('reaction' in request.resource.data) || (request.resource.data.reaction is string && request.resource.data.reaction.size() <= 16))
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenByIds'])
+            && request.resource.data.seenByIds is list
+            && (request.auth.uid in request.resource.data.seenByIds)
+          )
+        );
+        allow delete: if isGroupMember(groupId) && (
+          resource.data.senderId == request.auth.uid
+          || get(/databases/$(database)/documents/groups/$(groupId)).data.adminId == request.auth.uid
+        );
+      }
+    }
+
+    match /users/{userId}/chatPrefs/{threadId} {
+      allow get, list: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && hasRequiredFields(['state', 'updatedAtMs'])
+        && hasOnlyAllowedFields(['state', 'updatedAtMs'])
+        && request.resource.data.state in ['accepted', 'hidden']
+        && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0;
+      allow delete: if isOwner(userId);
+    }
+
     match /notifications/{notifId} {
       allow get, list: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
       allow create: if isAuthenticated() && isValidNotification(request.resource.data);

@@ -1,22 +1,41 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { uploadMediaFile } from '../services/mediaStorage';
+import type { MessageThread, User } from '../types/instagram';
 import {
-  ChevronIcon,
+  ArrowLeftIcon,
+  BellIcon,
+  BellOffIcon,
+  CheckIcon,
+  CloseIcon,
   CopyIcon,
-  CreateIcon,
   EmojiSmileIcon,
+  EyeOffIcon,
+  FilterSlidersIcon,
   GalleryIcon,
   HeartIcon,
   InfoIcon,
+  LinkChainIcon,
+  PencilSquareIcon,
   ReplyIcon,
   SearchIcon,
   TrashIcon,
+  UsersGroupIcon,
   VerifiedBadge,
 } from './Icons';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
 const DM_QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '🙌', '✨', '👍', '📷'];
+
+type InboxSection = 'inbox' | 'requests' | 'hidden';
+type InboxFilter = 'all' | 'unread' | 'unverified';
+type ComposeView = 'none' | 'menu' | 'new_dm' | 'group' | 'group_link';
+
+const FILTER_OPTIONS: { id: InboxFilter; label: string; desc: string }[] = [
+  { id: 'all', label: 'All', desc: 'Every chat in this folder' },
+  { id: 'unread', label: 'Unread', desc: 'Waiting for your reply' },
+  { id: 'unverified', label: 'Unverified', desc: 'Accounts without a badge' },
+];
 
 export const MessagesView: React.FC = () => {
   const {
@@ -26,31 +45,81 @@ export const MessagesView: React.FC = () => {
     activeThreadNonce,
     setActiveThreadId,
     getUser,
+    startOrOpenThread,
     sendMessage,
     deleteMessage,
     toggleMessageReaction,
     markThreadRead,
+    createGroupChat,
+    setThreadRequestState,
+    dmMuted,
+    setDmMuted,
     openProfile,
     setModal,
+    setRoute,
     showToast,
   } = useInstagram();
 
+  // Sidebar navigation & filters (NO Live Chat, NO Settings at top)
+  const [section, setSection] = useState<InboxSection>('inbox');
+  const [filter, setFilter] = useState<InboxFilter>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [inboxQuery, setInboxQuery] = useState('');
+
+  // Compose flows (Pencil icon -> New Message / Create a Group Chat / Create with a Link)
+  const [composeView, setComposeView] = useState<ComposeView>('none');
+  const [dmSearch, setDmSearch] = useState('');
+  const [groupName, setGroupName] = useState('');
+  const [groupSearch, setGroupSearch] = useState('');
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [linkGroupName, setLinkGroupName] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+
+  // Notification prompt modal ("Never Miss a Message")
+  const [notifPromptOpen, setNotifPromptOpen] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  );
+
+  // Active chat composer state
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const [inboxQuery, setInboxQuery] = useState('');
-  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'following'>('all');
   const [replyingTo, setReplyingTo] = useState<{ text: string; sender: string } | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [activeActionMsgId, setActiveActionMsgId] = useState<string | null>(null);
-  // Automatically open the chat pane on mobile if navigated here via "Message", "New message", or "Share"
   const [mobileShowChat, setMobileShowChat] = useState(() => activeThreadNonce > 0 && Boolean(activeThreadId));
+
   const lastHandledNonceRef = useRef(activeThreadNonce);
+  const filterRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Close filter popover on outside click / Escape
+  useEffect(() => {
+    if (!filterOpen && !notifPromptOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (filterOpen && filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false);
+        setNotifPromptOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [filterOpen, notifPromptOpen]);
+
+  // All threads belonging to current user
   const myThreads = useMemo(
     () =>
       db.threads
@@ -59,24 +128,59 @@ export const MessagesView: React.FC = () => {
     [db.threads, currentUser.id]
   );
 
-  const filteredThreads = useMemo(() => {
+  const inboxCount = useMemo(
+    () => myThreads.filter((t) => (t.requestState ?? 'inbox') === 'inbox' && t.unreadCount > 0).length,
+    [myThreads]
+  );
+  const requestThreads = useMemo(
+    () => myThreads.filter((t) => t.requestState === 'request'),
+    [myThreads]
+  );
+  const hiddenThreads = useMemo(
+    () => myThreads.filter((t) => t.requestState === 'hidden'),
+    [myThreads]
+  );
+
+  const visibleThreads = useMemo(() => {
     const q = inboxQuery.trim().toLowerCase().replace(/^@/, '');
     return myThreads.filter((t) => {
-      if (inboxFilter === 'unread' && t.unreadCount <= 0) return false;
-      const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
-      if (inboxFilter === 'following' && !currentUser.followingIds.includes(otherId)) return false;
+      const state = t.requestState ?? 'inbox';
+      if (section === 'inbox' && state !== 'inbox') return false;
+      if (section === 'requests' && state !== 'request') return false;
+      if (section === 'hidden' && state !== 'hidden') return false;
+
+      if (filter === 'unread' && t.unreadCount <= 0) return false;
+      if (filter === 'unverified') {
+        if (t.isGroup) {
+          // Include groups only if creator isn't verified
+          const admin = t.groupAdminId ? db.users.find((u) => u.id === t.groupAdminId) : undefined;
+          if (admin?.verified) return false;
+        } else {
+          const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
+          const other = db.users.find((u) => u.id === otherId);
+          if (other?.verified) return false;
+        }
+      }
+
       if (!q) return true;
-      const other = db.users.find((u) => u.id === otherId);
       const lastText = t.messages[t.messages.length - 1]?.text ?? '';
+      if (t.isGroup) {
+        return (
+          (t.groupName ?? '').toLowerCase().includes(q) ||
+          lastText.toLowerCase().includes(q)
+        );
+      }
+      const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
+      const other = db.users.find((u) => u.id === otherId);
       return (
         Boolean(other && (other.username.toLowerCase().includes(q) || other.fullName.toLowerCase().includes(q))) ||
         lastText.toLowerCase().includes(q)
       );
     });
-  }, [myThreads, inboxQuery, inboxFilter, currentUser.id, currentUser.followingIds, db.users]);
+  }, [myThreads, section, filter, inboxQuery, currentUser.id, db.users]);
 
-  // Also resolve a virtual empty thread if user clicked "Message" or picked a member in NewMessageModal
-  const activeThread = useMemo(() => {
+  // Active thread resolution (supports existing DMs, Groups, and virtual new 1:1 threads)
+  const activeThread = useMemo<MessageThread | undefined>(() => {
     const existing = myThreads.find((t) => t.id === activeThreadId);
     if (existing) return existing;
     if (activeThreadId && activeThreadId.startsWith('thread_')) {
@@ -93,23 +197,31 @@ export const MessagesView: React.FC = () => {
           messages: [],
           unreadCount: 0,
           updatedAtMs: 0,
+          isGroup: false,
+          requestState: 'inbox',
         };
       }
     }
-    return myThreads[0];
-  }, [myThreads, activeThreadId, db.users, currentUser.id]);
+    return section === 'inbox' ? visibleThreads[0] ?? myThreads.find((t) => (t.requestState ?? 'inbox') === 'inbox') : visibleThreads[0];
+  }, [myThreads, visibleThreads, activeThreadId, db.users, currentUser.id, section]);
 
-  const peer = activeThread
-    ? getUser(
-        activeThread.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id
-      )
+  const peer = activeThread && !activeThread.isGroup
+    ? getUser(activeThread.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id)
     : undefined;
 
-  // Whenever startOrOpenThread() is called anywhere while MessagesView is mounted, open the chat on mobile
+  const groupMembers = useMemo<User[]>(() => {
+    if (!activeThread?.isGroup) return [];
+    return activeThread.participantIds
+      .map((id) => getUser(id))
+      .filter((u): u is User => Boolean(u));
+  }, [activeThread, getUser]);
+
+  // Auto-open chat on mobile when navigating via Profile/Share/Create Group
   useEffect(() => {
     if (activeThreadNonce > 0 && activeThreadNonce !== lastHandledNonceRef.current) {
       lastHandledNonceRef.current = activeThreadNonce;
       setMobileShowChat(true);
+      setComposeView('none');
       setReplyingTo(null);
       setShowEmojiPicker(false);
       setActiveActionMsgId(null);
@@ -118,7 +230,6 @@ export const MessagesView: React.FC = () => {
 
   useEffect(() => {
     if (!activeThread || activeThread.unreadCount <= 0) return;
-    // On mobile only mark read when the user actually opened the chat pane
     if (window.innerWidth <= 768 && !mobileShowChat) return;
     markThreadRead(activeThread.id);
   }, [activeThread, mobileShowChat, markThreadRead]);
@@ -127,16 +238,150 @@ export const MessagesView: React.FC = () => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeThread?.id, activeThread?.messages.length]);
 
+  // Platform-wide users for New Message (anyone on Feed, not just friends)
+  const dmDirectory = useMemo(() => {
+    const q = dmSearch.trim().toLowerCase().replace(/^@/, '');
+    return db.users
+      .filter((u) => u.id !== currentUser.id)
+      .filter(
+        (u) =>
+          !q ||
+          u.username.toLowerCase().includes(q) ||
+          u.fullName.toLowerCase().includes(q) ||
+          u.bio.toLowerCase().includes(q)
+      )
+      .sort((a, b) => Number(currentUser.followingIds.includes(b.id)) - Number(currentUser.followingIds.includes(a.id)));
+  }, [db.users, currentUser.id, currentUser.followingIds, dmSearch]);
+
+  // STRICT RESTRICTION: Group Chats selectable list is ONLY Friends & Following users
+  const eligibleGroupUsers = useMemo(() => {
+    const q = groupSearch.trim().toLowerCase().replace(/^@/, '');
+    return db.users
+      .filter((u) => u.id !== currentUser.id && currentUser.followingIds.includes(u.id))
+      .filter(
+        (u) =>
+          !q ||
+          u.username.toLowerCase().includes(q) ||
+          u.fullName.toLowerCase().includes(q)
+      );
+  }, [db.users, currentUser.id, currentUser.followingIds, groupSearch]);
+
+  const toggleGroupMember = (uid: string) => {
+    setSelectedMemberIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
+  const resetCompose = () => {
+    setComposeView('none');
+    setDmSearch('');
+    setGroupName('');
+    setGroupSearch('');
+    setSelectedMemberIds([]);
+    setLinkGroupName('');
+  };
+
+  const handleOpenNotificationsPrompt = () => {
+    if (typeof Notification !== 'undefined') {
+      setNotifPermission(Notification.permission);
+    } else {
+      setNotifPermission('unsupported');
+    }
+    setNotifPromptOpen(true);
+  };
+
+  const handleTurnOnNotifications = async () => {
+    if (typeof Notification === 'undefined') {
+      showToast('Browser notifications are not supported on this device.');
+      setNotifPromptOpen(false);
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+      if (result === 'granted') {
+        setDmMuted(false);
+        showToast('Notifications enabled!');
+        try {
+          new Notification('Feed Messages', {
+            body: 'Notifications are now on — you will never miss a message.',
+            icon: '/favicon-192.png',
+          });
+        } catch {
+          // ignore sandboxed Notification display errors
+        }
+      } else if (result === 'denied') {
+        showToast('Notifications are blocked in your Chrome site settings.');
+      }
+    } catch {
+      showToast('Could not request notification permission.');
+    }
+    setNotifPromptOpen(false);
+  };
+
+  const handleCreateSelectedGroup = async () => {
+    if (creatingGroup) return;
+    if (selectedMemberIds.length === 0) {
+      showToast('Select at least one friend or someone you follow.');
+      return;
+    }
+    const autoName =
+      groupName.trim() ||
+      selectedMemberIds
+        .slice(0, 3)
+        .map((id) => getUser(id)?.fullName.split(' ')[0] || 'Member')
+        .join(', ');
+    setCreatingGroup(true);
+    const gid = await createGroupChat({
+      name: autoName,
+      memberIds: selectedMemberIds,
+      createdByLink: false,
+    });
+    setCreatingGroup(false);
+    if (gid) {
+      setSection('inbox');
+      setFilter('all');
+      resetCompose();
+      setMobileShowChat(true);
+    }
+  };
+
+  const handleCreateLinkGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creatingGroup || !linkGroupName.trim()) return;
+    setCreatingGroup(true);
+    const gid = await createGroupChat({
+      name: linkGroupName.trim(),
+      memberIds: [],
+      createdByLink: true,
+    });
+    setCreatingGroup(false);
+    if (gid) {
+      setSection('inbox');
+      setFilter('all');
+      resetCompose();
+      setMobileShowChat(true);
+    }
+  };
+
+  const handleCopyGroupInvite = (t: MessageThread) => {
+    if (!t.isGroup) return;
+    const rawId = t.id.replace(/^group_/, '');
+    const url = `${window.location.origin}/?join=${rawId}${t.inviteCode ? `&code=${t.inviteCode}` : ''}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    showToast('Group invite link copied');
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || !peer || !draft.trim() || sending) return;
+    if (!activeThread || (!activeThread.isGroup && !peer) || !draft.trim() || sending) return;
     const rawText = draft.trim();
     const finalText = replyingTo
       ? `Replying to "${replyingTo.text.slice(0, 36)}": ${rawText}`
       : rawText;
     setSending(true);
     const ok = await sendMessage(activeThread.id, {
-      recipientId: peer.id,
+      recipientId: activeThread.isGroup ? undefined : peer?.id,
       text: finalText,
     });
     setSending(false);
@@ -149,20 +394,26 @@ export const MessagesView: React.FC = () => {
   };
 
   const handleSendHeart = async () => {
-    if (!activeThread || !peer || sending) return;
+    if (!activeThread || (!activeThread.isGroup && !peer) || sending) return;
     setSending(true);
-    await sendMessage(activeThread.id, { recipientId: peer.id, text: '❤️' });
+    await sendMessage(activeThread.id, {
+      recipientId: activeThread.isGroup ? undefined : peer?.id,
+      text: '❤️',
+    });
     setSending(false);
   };
 
   const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !activeThread || !peer) return;
+    if (!file || !activeThread || (!activeThread.isGroup && !peer)) return;
     setUploadingPhoto(true);
     try {
       const res = await uploadMediaFile(file, 'dm');
-      await sendMessage(activeThread.id, { recipientId: peer.id, imageSrc: res.url });
+      await sendMessage(activeThread.id, {
+        recipientId: activeThread.isGroup ? undefined : peer?.id,
+        imageSrc: res.url,
+      });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not send photo.');
     } finally {
@@ -170,632 +421,1259 @@ export const MessagesView: React.FC = () => {
     }
   };
 
-  const notesUsers = useMemo(
-    () => [currentUser, ...db.users.filter((u) => u.id !== currentUser.id && u.note)],
-    [currentUser, db.users]
-  );
-
-  // Index of the latest outgoing message for displaying Seen / Sent status
   const lastMyMessageId = useMemo(() => {
     if (!activeThread) return null;
     for (let i = activeThread.messages.length - 1; i >= 0; i--) {
-      if (activeThread.messages[i].senderId === currentUser.id) {
-        return activeThread.messages[i].id;
-      }
+      if (activeThread.messages[i].senderId === currentUser.id) return activeThread.messages[i].id;
     }
     return null;
   }, [activeThread, currentUser.id]);
 
+  const notificationsMuted = dmMuted || notifPermission !== 'granted';
+  const activeTitle = activeThread?.isGroup
+    ? activeThread.groupName || 'Group Chat'
+    : peer?.fullName || peer?.username || 'Messages';
+
   return (
-    <div className="ig-messages-page">
-      <h1 className="sr-only">Direct Messages</h1>
+    <div className="msg-shell">
+      <h1 className="sr-only">Messages</h1>
 
-      <aside className={`ig-dm-sidebar ${mobileShowChat ? 'is-hidden-mobile' : ''}`}>
-        <div className="ig-dm-header">
-          <button
-            type="button"
-            style={{ fontSize: 19, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
-            onClick={() => setModal({ type: 'switchAccount' })}
-          >
-            <span>{currentUser.username}</span>
-            <ChevronIcon dir="down" size={14} />
-          </button>
-
-          <button
-            id="dm-new-message-btn"
-            type="button"
-            className="ig-icon-btn"
-            aria-label="New message"
-            onClick={() => setModal({ type: 'newMessage' })}
-          >
-            <CreateIcon size={22} />
-          </button>
-        </div>
-
-        <div className="ig-scroll-fade-wrap">
-          <div className="ig-dm-notes-strip no-scrollbar">
-            {notesUsers.map((u) => {
-              const isMe = u.id === currentUser.id;
-              return (
-                <button
-                  key={u.id}
-                  type="button"
-                  className="ig-note-item"
-                  onClick={() => {
-                    if (isMe) setModal({ type: 'noteEditor' });
-                    else openProfile(u.id);
-                  }}
-                >
-                  <span className="ig-note-bubble">
-                    {u.note ? u.note : isMe ? 'Note...' : ''}
-                  </span>
-                  <img src={u.avatar} alt={u.username} className="ig-note-avatar" />
-                  <span className="ig-note-name">
-                    {isMe ? 'Your note' : u.fullName.split(' ')[0]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div
-          style={{
-            padding: '12px 20px 6px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontWeight: 700,
-            fontSize: 15,
-          }}
-        >
-          <span>Messages</span>
-          <span style={{ color: 'var(--ig-text-secondary)', fontWeight: 500, fontSize: 13 }}>
-            {myThreads.length} {myThreads.length === 1 ? 'chat' : 'chats'}
-          </span>
-        </div>
-
-        <div className="ig-dm-inbox-search">
-          <SearchIcon size={15} />
-          <input
-            type="search"
-            value={inboxQuery}
-            onChange={(e) => setInboxQuery(e.target.value)}
-            placeholder="Search messages"
-            aria-label="Search messages"
-          />
-          {inboxQuery && (
-            <button
-              type="button"
-              className="ig-dm-search-clear"
-              aria-label="Clear search"
-              onClick={() => setInboxQuery('')}
-            >
-              ×
-            </button>
-          )}
-        </div>
-
-        <div className="ig-dm-inbox-pills" role="tablist" aria-label="Filter conversations">
-          {([
-            ['all', 'All'],
-            ['unread', 'Unread'],
-            ['following', 'Following'],
-          ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={inboxFilter === key}
-              className={`hy-pill ${inboxFilter === key ? 'is-active' : ''}`}
-              onClick={() => setInboxFilter(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="ig-dm-threads">
-          {filteredThreads.length === 0 ? (
-            <div style={{ padding: '28px 20px', textAlign: 'center', fontSize: 13, color: 'var(--ig-text-secondary)' }}>
-              <p style={{ marginBottom: 12 }}>
-                {myThreads.length === 0
-                  ? 'No conversations yet.'
-                  : 'No matching chats.'}
-              </p>
-              {myThreads.length === 0 ? (
-                <button
-                  type="button"
-                  className="ig-btn ig-btn--primary"
-                  onClick={() => setModal({ type: 'newMessage' })}
-                >
-                  Start a chat
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="hy-btn-outline"
-                  onClick={() => {
-                    setInboxQuery('');
-                    setInboxFilter('all');
-                  }}
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
-          ) : (
-            filteredThreads.map((t) => {
-              const otherId = t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id;
-              const other = getUser(otherId);
-              if (!other) return null;
-              const lastMsg = t.messages[t.messages.length - 1];
-              const isActive = activeThread?.id === t.id;
-              const preview = lastMsg?.sharedPostId
-                ? lastMsg.text
-                  ? `Shared a post · ${lastMsg.text}`
-                  : 'Sent a post'
-                : lastMsg?.imageSrc
-                ? 'Sent a photo'
-                : lastMsg?.text ?? 'Say hi!';
-
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`ig-dm-thread-row ${isActive ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setActiveThreadId(t.id);
-                    markThreadRead(t.id);
-                    setActiveActionMsgId(null);
-                    setMobileShowChat(true);
-                  }}
-                >
-                  <div style={{ position: 'relative', flexShrink: 0 }}>
-                    <img
-                      src={other.avatar}
-                      alt={other.username}
-                      style={{ width: 54, height: 54, borderRadius: '50%', objectFit: 'cover' }}
-                    />
-                    {other.isOnline && <span className="ig-online-dot" />}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: t.unreadCount > 0 ? 700 : 500,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {other.fullName}
-                      </span>
-                      {other.verified && <VerifiedBadge size={12} />}
-                    </div>
-                    <div className={`ig-dm-thread-preview ${t.unreadCount > 0 ? 'is-unread' : ''}`}>
-                      <span className="ig-dm-thread-preview__text">{preview}</span>
-                      {lastMsg && (
-                        <span className="ig-dm-thread-preview__time">· {lastMsg.createdAt}</span>
-                      )}
-                    </div>
-                  </div>
-                  {t.unreadCount > 0 && <span className="ig-dm-unread-dot" aria-label={`${t.unreadCount} unread`} />}
-                </button>
-              );
-            })
-          )}
-        </div>
-      </aside>
-
-      <section className={`ig-dm-chat ${!mobileShowChat ? 'is-hidden-mobile' : ''}`}>
-        {activeThread && peer ? (
+      {/* =================================================================
+          LEFT PANE: Fresh Modern Messaging Inbox / Requests / Compose
+          ================================================================= */}
+      <aside className={`msg-pane ${mobileShowChat ? 'is-hidden-mobile' : ''}`}>
+        {composeView === 'none' ? (
           <>
-            <header className="ig-dm-chat-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* Top Bar: Bold Messages + Mute Bell + Pencil Compose (NO dropdown, NO settings) */}
+            <header className="msg-topbar">
+              <div className="msg-topbar-left">
+                <h2 className="msg-heading">Messages</h2>
                 <button
+                  id="msg-mute-btn"
                   type="button"
-                  className="ig-icon-btn ig-dm-back-btn"
-                  aria-label="Back to inbox"
-                  onClick={() => setMobileShowChat(false)}
+                  className={`msg-bell-btn ${notificationsMuted ? 'is-muted' : 'is-on'}`}
+                  aria-label={notificationsMuted ? 'Turn on message notifications' : 'Message notifications settings'}
+                  title={notificationsMuted ? 'Turn on notifications' : 'Notifications on'}
+                  onClick={handleOpenNotificationsPrompt}
                 >
-                  <ChevronIcon dir="left" size={18} />
-                </button>
-                <button
-                  type="button"
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}
-                  onClick={() => openProfile(peer.id)}
-                >
-                  <div style={{ position: 'relative' }}>
-                    <img
-                      src={peer.avatar}
-                      alt={peer.username}
-                      style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
-                    />
-                    {peer.isOnline && <span className="ig-online-dot" />}
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      {peer.fullName}
-                      {peer.verified && <VerifiedBadge size={13} />}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
-                      {peer.isOnline ? 'Active now' : `@${peer.username}`}
-                    </div>
-                  </div>
+                  {notificationsMuted ? <BellOffIcon size={18} /> : <BellIcon size={18} />}
                 </button>
               </div>
 
               <button
+                id="dm-new-message-btn"
                 type="button"
-                className="ig-icon-btn"
-                aria-label="Conversation details"
-                onClick={() => setShowDetails((v) => !v)}
+                className="msg-compose-btn"
+                aria-label="New message or group chat"
+                title="New message"
+                onClick={() => setComposeView('menu')}
               >
-                <InfoIcon size={22} />
+                <PencilSquareIcon size={19} />
               </button>
             </header>
 
-            <div className="ig-dm-main-split">
-              <div className="ig-dm-conversation">
+            {/* Sleek Search Field */}
+            <div className="msg-search-wrap">
+              <div className="msg-search-box">
+                <SearchIcon size={16} />
+                <input
+                  id="msg-inbox-search"
+                  type="search"
+                  value={inboxQuery}
+                  onChange={(e) => setInboxQuery(e.target.value)}
+                  placeholder="Search chats or messages…"
+                  aria-label="Search chats or messages"
+                />
+                {inboxQuery && (
+                  <button
+                    type="button"
+                    className="msg-clear-btn"
+                    aria-label="Clear search"
+                    onClick={() => setInboxQuery('')}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Distinct Modern Segmented Switch (Inbox | Requests ONLY — NO Live Chat) + Filter Trigger */}
+            <div className="msg-controls-row">
+              {section === 'hidden' ? (
+                <div className="msg-subbar">
+                  <button
+                    id="msg-hidden-back-btn"
+                    type="button"
+                    className="msg-back-chip"
+                    onClick={() => setSection('requests')}
+                  >
+                    <ArrowLeftIcon size={16} />
+                    <span>Back</span>
+                  </button>
+                  <span className="msg-subbar-title">Hidden Requests</span>
+                </div>
+              ) : (
                 <div
-                  className="ig-dm-chat-body"
-                  onClick={() => {
-                    if (activeActionMsgId) setActiveActionMsgId(null);
-                  }}
+                  className="msg-segmented"
+                  role="tablist"
+                  aria-label="Message folders"
+                  style={{ '--seg-idx': section === 'requests' ? 1 : 0 } as React.CSSProperties}
                 >
-                  <div className="ig-dm-intro-card">
-                    <img src={peer.avatar} alt={peer.username} />
-                    <div style={{ fontWeight: 700, fontSize: 18 }}>{peer.fullName}</div>
-                    <div style={{ color: 'var(--ig-text-secondary)', fontSize: 13, marginBottom: 12 }}>
-                      @{peer.username} · Feed
+                  <span className="msg-seg-thumb" aria-hidden="true" />
+                  <button
+                    id="msg-tab-inbox"
+                    type="button"
+                    role="tab"
+                    aria-selected={section === 'inbox'}
+                    className={`msg-seg-btn ${section === 'inbox' ? 'is-active' : ''}`}
+                    onClick={() => setSection('inbox')}
+                  >
+                    <span>Inbox</span>
+                    {inboxCount > 0 && <span className="msg-seg-badge">{inboxCount}</span>}
+                  </button>
+                  <button
+                    id="msg-tab-requests"
+                    type="button"
+                    role="tab"
+                    aria-selected={section === 'requests'}
+                    className={`msg-seg-btn ${section === 'requests' ? 'is-active' : ''}`}
+                    onClick={() => setSection('requests')}
+                  >
+                    <span>Requests</span>
+                    {requestThreads.length > 0 && (
+                      <span className="msg-seg-badge is-accent">{requestThreads.length}</span>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              <div className="msg-filter-anchor" ref={filterRef}>
+                <button
+                  id="msg-filter-btn"
+                  type="button"
+                  className={`msg-filter-trigger ${filter !== 'all' ? 'is-filtered' : ''}`}
+                  aria-label="Filter messages"
+                  aria-expanded={filterOpen}
+                  onClick={() => setFilterOpen((v) => !v)}
+                >
+                  <FilterSlidersIcon size={17} />
+                  {filter !== 'all' && <span className="msg-filter-dot" />}
+                </button>
+
+                {filterOpen && (
+                  <div className="msg-filter-card" role="menu" aria-label="Filter options">
+                    <div className="msg-filter-card-head">
+                      <span>Filter view</span>
+                      {filter !== 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilter('all');
+                            setFilterOpen(false);
+                          }}
+                        >
+                          Reset
+                        </button>
+                      )}
                     </div>
+                    {FILTER_OPTIONS.map((opt) => {
+                      const active = filter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          id={`msg-filter-${opt.id}`}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          className={`msg-filter-opt ${active ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setFilter(opt.id);
+                            setFilterOpen(false);
+                          }}
+                        >
+                          <div className="msg-filter-opt-copy">
+                            <strong>{opt.label}</strong>
+                            <small>{opt.desc}</small>
+                          </div>
+                          <span className={`msg-filter-check ${active ? 'is-on' : ''}`}>
+                            {active && <CheckIcon size={12} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Active Filter Chip Pill when not "All" */}
+            {filter !== 'all' && (
+              <div className="msg-active-filter">
+                <span>Showing: <strong>{filter === 'unread' ? 'Unread' : 'Unverified'}</strong></span>
+                <button type="button" onClick={() => setFilter('all')}>Clear</button>
+              </div>
+            )}
+
+            {/* Requests Action Bar: Back + Hidden Requests (NO Settings) */}
+            {section === 'requests' && (
+              <div className="msg-requests-bar">
+                <button
+                  id="msg-requests-back-btn"
+                  type="button"
+                  className="msg-back-chip"
+                  onClick={() => setSection('inbox')}
+                >
+                  <ArrowLeftIcon size={15} />
+                  <span>Back</span>
+                </button>
+                <button
+                  id="msg-hidden-requests-btn"
+                  type="button"
+                  className="msg-hidden-btn"
+                  onClick={() => setSection('hidden')}
+                >
+                  <EyeOffIcon size={15} />
+                  <span>Hidden Requests{hiddenThreads.length > 0 ? ` (${hiddenThreads.length})` : ''}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Smooth-Scrolling Conversation Card List */}
+            <div className="msg-list">
+              {visibleThreads.length === 0 ? (
+                <div className="msg-empty">
+                  <div className="msg-empty-icon">
+                    {section === 'requests' ? (
+                      <UsersGroupIcon size={28} />
+                    ) : section === 'hidden' ? (
+                      <EyeOffIcon size={28} />
+                    ) : (
+                      <PencilSquareIcon size={26} />
+                    )}
+                  </div>
+                  <h3>
+                    {section === 'requests'
+                      ? 'No Message Requests'
+                      : section === 'hidden'
+                      ? 'No Hidden Requests'
+                      : filter !== 'all' || inboxQuery.trim()
+                      ? 'No matching chats'
+                      : 'Your inbox is quiet'}
+                  </h3>
+                  <p>
+                    {section === 'requests'
+                      ? 'Messages from people you don’t follow yet appear right here.'
+                      : section === 'hidden'
+                      ? 'Hidden requests you tuck away stay private here.'
+                      : filter !== 'all' || inboxQuery.trim()
+                      ? 'Try clearing your search or switching back to All.'
+                      : 'Tap the compose button to start a direct chat or create a group.'}
+                  </p>
+                  {section === 'inbox' && filter === 'all' && !inboxQuery.trim() && (
                     <button
                       type="button"
-                      className="ig-btn ig-btn--secondary"
-                      onClick={() => openProfile(peer.id)}
+                      className="msg-primary-btn"
+                      onClick={() => setComposeView('menu')}
+                    >
+                      New Message
+                    </button>
+                  )}
+                  {(filter !== 'all' || inboxQuery.trim()) && (
+                    <button
+                      type="button"
+                      className="msg-ghost-btn"
+                      onClick={() => {
+                        setFilter('all');
+                        setInboxQuery('');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                visibleThreads.map((t) => {
+                  const isActive = activeThread?.id === t.id && section === 'inbox';
+                  const lastMsg = t.messages[t.messages.length - 1];
+                  const isGroup = Boolean(t.isGroup);
+                  const otherId = !isGroup
+                    ? t.participantIds.find((id) => id !== currentUser.id) ?? currentUser.id
+                    : '';
+                  const other = !isGroup ? getUser(otherId) : undefined;
+                  if (!isGroup && !other) return null;
+
+                  const title = isGroup ? t.groupName || 'Group Chat' : other!.fullName || other!.username;
+                  const preview = lastMsg?.sharedPostId
+                    ? lastMsg.text
+                      ? `Shared · ${lastMsg.text}`
+                      : 'Shared a post'
+                    : lastMsg?.imageSrc
+                    ? 'Sent a photo'
+                    : lastMsg?.text
+                    ? lastMsg.text
+                    : isGroup
+                    ? `${t.participantIds.length} ${t.participantIds.length === 1 ? 'member' : 'members'}${t.createdByLink ? ' · Invite link' : ''}`
+                    : 'Start chatting';
+
+                  const stackAvatars = isGroup
+                    ? t.participantIds
+                        .map((id) => getUser(id)?.avatar)
+                        .filter((src): src is string => Boolean(src))
+                        .slice(0, 2)
+                    : [];
+
+                  return (
+                    <div
+                      key={t.id}
+                      className={`msg-card-row ${isActive ? 'is-active' : ''} ${t.unreadCount > 0 ? 'is-unread' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="msg-card-main"
+                        onClick={() => {
+                          setActiveThreadId(t.id);
+                          setMobileShowChat(true);
+                          setReplyingTo(null);
+                          setShowEmojiPicker(false);
+                          setActiveActionMsgId(null);
+                        }}
+                      >
+                        {isGroup ? (
+                          <div className="msg-group-avatar" aria-hidden="true">
+                            {stackAvatars.length >= 2 ? (
+                              <>
+                                <img src={stackAvatars[0]} alt="" className="is-a" />
+                                <img src={stackAvatars[1]} alt="" className="is-b" />
+                              </>
+                            ) : (
+                              <span>{(t.groupName || 'G').slice(0, 2).toUpperCase()}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="msg-avatar-box">
+                            <img src={other!.avatar} alt={other!.username} />
+                            {other!.isOnline && <span className="msg-online-dot" />}
+                          </div>
+                        )}
+
+                        <div className="msg-card-body">
+                          <div className="msg-card-top">
+                            <span className="msg-card-name">
+                              <span>{title}</span>
+                              {!isGroup && other!.verified && <VerifiedBadge size={13} />}
+                              {isGroup && <span className="msg-group-tag">Group</span>}
+                            </span>
+                            <span className="msg-card-time">{lastMsg?.createdAt ?? ''}</span>
+                          </div>
+                          <div className="msg-card-preview-row">
+                            <span className="msg-card-preview">{preview}</span>
+                            {t.unreadCount > 0 && (
+                              <span className="msg-unread-pill">{t.unreadCount}</span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+
+                      {/* Request / Hidden inline actions */}
+                      {section === 'requests' && !isGroup && (
+                        <div className="msg-req-actions">
+                          <button
+                            type="button"
+                            className="msg-req-accept"
+                            onClick={() => {
+                              void setThreadRequestState(t.id, 'accepted');
+                              setSection('inbox');
+                              setActiveThreadId(t.id);
+                              setMobileShowChat(true);
+                            }}
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            className="msg-req-hide"
+                            onClick={() => void setThreadRequestState(t.id, 'hidden')}
+                          >
+                            Hide
+                          </button>
+                        </div>
+                      )}
+
+                      {section === 'hidden' && !isGroup && (
+                        <div className="msg-req-actions">
+                          <button
+                            type="button"
+                            className="msg-req-accept"
+                            onClick={() => void setThreadRequestState(t.id, 'accepted')}
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            className="msg-req-hide"
+                            onClick={() => void setThreadRequestState(t.id, 'clear')}
+                          >
+                            Unhide
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        ) : (
+          /* ===============================================================
+             COMPOSE FLOWS: Launcher | New Message | Create Group | Link Group
+             =============================================================== */
+          <div className="msg-compose-panel">
+            {/* Launcher (2 clear options: New Message & Create a Group Chat) */}
+            {composeView === 'menu' && (
+              <>
+                <header className="msg-compose-head">
+                  <button
+                    type="button"
+                    className="msg-icon-btn"
+                    aria-label="Back to messages"
+                    onClick={resetCompose}
+                  >
+                    <ArrowLeftIcon size={20} />
+                  </button>
+                  <h2>New Messages</h2>
+                  <span style={{ width: 34 }} />
+                </header>
+
+                <div className="msg-compose-scroll">
+                  <button
+                    id="msg-opt-new-dm"
+                    type="button"
+                    className="msg-choice-card"
+                    onClick={() => setComposeView('new_dm')}
+                  >
+                    <span className="msg-choice-icon is-blue">
+                      <PencilSquareIcon size={20} />
+                    </span>
+                    <div className="msg-choice-copy">
+                      <strong>New Message</strong>
+                      <small>Search anyone on Feed and start a private chat</small>
+                    </div>
+                  </button>
+
+                  <button
+                    id="msg-opt-create-group"
+                    type="button"
+                    className="msg-choice-card"
+                    onClick={() => setComposeView('group')}
+                  >
+                    <span className="msg-choice-icon is-violet">
+                      <UsersGroupIcon size={20} />
+                    </span>
+                    <div className="msg-choice-copy">
+                      <strong>Create a Group Chat</strong>
+                      <small>Add unlimited friends &amp; following, or invite via link</small>
+                    </div>
+                  </button>
+
+                  <div className="msg-section-cap">Quick Suggestions</div>
+                  <div className="msg-suggestions">
+                    {dmDirectory.slice(0, 6).map((u) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        className="msg-user-row"
+                        onClick={() => {
+                          startOrOpenThread(u.id);
+                          setSection('inbox');
+                          resetCompose();
+                          setMobileShowChat(true);
+                        }}
+                      >
+                        <img src={u.avatar} alt={u.username} />
+                        <div>
+                          <strong>
+                            <span>{u.fullName}</span>
+                            {u.verified && <VerifiedBadge size={12} />}
+                          </strong>
+                          <small>@{u.username}</small>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* New Message — Search ANY user on the platform + Suggestions */}
+            {composeView === 'new_dm' && (
+              <>
+                <header className="msg-compose-head">
+                  <button
+                    type="button"
+                    className="msg-icon-btn"
+                    aria-label="Back"
+                    onClick={() => {
+                      setDmSearch('');
+                      setComposeView('menu');
+                    }}
+                  >
+                    <ArrowLeftIcon size={20} />
+                  </button>
+                  <h2>New Message</h2>
+                  <span style={{ width: 34 }} />
+                </header>
+
+                <div className="msg-search-wrap">
+                  <div className="msg-search-box is-to">
+                    <span className="msg-to-label">To</span>
+                    <input
+                      id="msg-new-dm-search"
+                      type="search"
+                      autoFocus
+                      value={dmSearch}
+                      onChange={(e) => setDmSearch(e.target.value)}
+                      placeholder="Search anyone on Feed…"
+                    />
+                    {dmSearch && (
+                      <button
+                        type="button"
+                        className="msg-clear-btn"
+                        aria-label="Clear"
+                        onClick={() => setDmSearch('')}
+                      >
+                        <CloseIcon size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="msg-compose-scroll">
+                  <button
+                    type="button"
+                    className="msg-link-shortcut"
+                    onClick={() => setComposeView('group')}
+                  >
+                    <span className="msg-shortcut-icon">
+                      <UsersGroupIcon size={18} />
+                    </span>
+                    <span>Create a Group Chat</span>
+                    <span className="msg-chevron">›</span>
+                  </button>
+
+                  <div className="msg-section-cap">
+                    {dmSearch.trim() ? 'Results' : 'Suggestions'}
+                  </div>
+
+                  {dmDirectory.length === 0 ? (
+                    <div className="msg-empty is-compact">
+                      <p>No users matched “{dmSearch}”.</p>
+                    </div>
+                  ) : (
+                    <div className="msg-suggestions">
+                      {dmDirectory.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          className="msg-user-row"
+                          onClick={() => {
+                            startOrOpenThread(u.id);
+                            setSection('inbox');
+                            resetCompose();
+                            setMobileShowChat(true);
+                          }}
+                        >
+                          <img src={u.avatar} alt={u.username} />
+                          <div>
+                            <strong>
+                              <span>{u.fullName}</span>
+                              {u.verified && <VerifiedBadge size={12} />}
+                            </strong>
+                            <small>@{u.username}</small>
+                          </div>
+                          {currentUser.followingIds.includes(u.id) && (
+                            <span className="msg-rel-tag">Following</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Create a Group Chat (Unlimited Friends/Following + Create with a Link) */}
+            {composeView === 'group' && (
+              <>
+                <header className="msg-compose-head">
+                  <button
+                    type="button"
+                    className="msg-icon-btn"
+                    aria-label="Back"
+                    onClick={() => setComposeView('menu')}
+                  >
+                    <ArrowLeftIcon size={20} />
+                  </button>
+                  <input
+                    id="msg-group-name-input"
+                    type="text"
+                    maxLength={80}
+                    className="msg-inline-title-input"
+                    placeholder="+ Add group name"
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                  />
+                  <button
+                    id="msg-group-create-btn"
+                    type="button"
+                    className="msg-done-btn"
+                    disabled={selectedMemberIds.length === 0 || creatingGroup}
+                    onClick={() => void handleCreateSelectedGroup()}
+                  >
+                    {creatingGroup ? '…' : 'Create'}
+                  </button>
+                </header>
+
+                <div className="msg-search-wrap">
+                  <div className="msg-search-box is-to">
+                    <span className="msg-to-label">To</span>
+                    <input
+                      id="msg-group-search"
+                      type="search"
+                      value={groupSearch}
+                      onChange={(e) => setGroupSearch(e.target.value)}
+                      placeholder="Search friends & following…"
+                    />
+                  </div>
+                </div>
+
+                {selectedMemberIds.length > 0 && (
+                  <div className="msg-chip-bar no-scrollbar">
+                    {selectedMemberIds.map((uid) => {
+                      const u = getUser(uid);
+                      if (!u) return null;
+                      return (
+                        <button
+                          key={uid}
+                          type="button"
+                          className="msg-member-chip"
+                          onClick={() => toggleGroupMember(uid)}
+                        >
+                          <img src={u.avatar} alt="" />
+                          <span>{u.fullName.split(' ')[0]}</span>
+                          <CloseIcon size={11} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="msg-compose-scroll">
+                  <button
+                    id="msg-create-with-link-btn"
+                    type="button"
+                    className="msg-link-shortcut is-highlighted"
+                    onClick={() => setComposeView('group_link')}
+                  >
+                    <span className="msg-shortcut-icon is-link">
+                      <LinkChainIcon size={18} />
+                    </span>
+                    <div className="msg-shortcut-copy">
+                      <strong>Create with a Link</strong>
+                      <small>Create a named group anyone can join via link</small>
+                    </div>
+                    <span className="msg-chevron">›</span>
+                  </button>
+
+                  <div className="msg-section-cap">
+                    <span>Friends &amp; Following</span>
+                    <span className="msg-cap-count">
+                      {selectedMemberIds.length} selected
+                    </span>
+                  </div>
+
+                  {eligibleGroupUsers.length === 0 ? (
+                    <div className="msg-empty is-compact">
+                      <p>
+                        {groupSearch.trim()
+                          ? `No friends or following matched “${groupSearch}”.`
+                          : 'Group chats can only include friends or people you follow. Follow people on Explore or use Create with a Link above.'}
+                      </p>
+                      {!groupSearch.trim() && (
+                        <button
+                          type="button"
+                          className="msg-ghost-btn"
+                          onClick={() => setRoute('explore')}
+                        >
+                          Find people
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="msg-suggestions">
+                      {eligibleGroupUsers.map((u) => {
+                        const checked = selectedMemberIds.includes(u.id);
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            className={`msg-user-row ${checked ? 'is-selected' : ''}`}
+                            onClick={() => toggleGroupMember(u.id)}
+                          >
+                            <img src={u.avatar} alt={u.username} />
+                            <div>
+                              <strong>
+                                <span>{u.fullName}</span>
+                                {u.verified && <VerifiedBadge size={12} />}
+                              </strong>
+                              <small>@{u.username}</small>
+                            </div>
+                            <span className={`msg-checkbox ${checked ? 'is-checked' : ''}`}>
+                              {checked && <CheckIcon size={12} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Create Group with a Link (Enter Group Name -> Create) */}
+            {composeView === 'group_link' && (
+              <form className="msg-link-form" onSubmit={(e) => void handleCreateLinkGroup(e)}>
+                <header className="msg-compose-head">
+                  <button
+                    type="button"
+                    className="msg-icon-btn"
+                    aria-label="Back"
+                    onClick={() => setComposeView('group')}
+                  >
+                    <ArrowLeftIcon size={20} />
+                  </button>
+                  <h2>New Group Chat</h2>
+                  <button
+                    id="msg-link-group-submit"
+                    type="submit"
+                    className="msg-done-btn"
+                    disabled={!linkGroupName.trim() || creatingGroup}
+                  >
+                    {creatingGroup ? '…' : 'Create'}
+                  </button>
+                </header>
+
+                <div className="msg-link-form-body">
+                  <div className="msg-link-field">
+                    <label htmlFor="msg-link-group-name">Group name</label>
+                    <input
+                      id="msg-link-group-name"
+                      type="text"
+                      maxLength={80}
+                      autoFocus
+                      placeholder="Enter group name…"
+                      value={linkGroupName}
+                      onChange={(e) => setLinkGroupName(e.target.value)}
+                    />
+                  </div>
+                  <p className="msg-link-note">
+                    Anyone with the invite link can view the group name and join this conversation live.
+                    You can share the link right from the group chat details.
+                  </p>
+                  <button
+                    type="submit"
+                    className="msg-primary-btn msg-primary-btn--wide"
+                    disabled={!linkGroupName.trim() || creatingGroup}
+                  >
+                    {creatingGroup ? 'Creating…' : 'Create Group'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </aside>
+
+      {/* =================================================================
+          RIGHT PANE: Live 1:1 DM or Group Conversation Stage
+          ================================================================= */}
+      <section className={`msg-stage ${!mobileShowChat ? 'is-hidden-mobile' : ''}`}>
+        {activeThread && (activeThread.isGroup || peer) ? (
+          <>
+            <header className="msg-stage-head">
+              <div className="msg-stage-user">
+                <button
+                  type="button"
+                  className="msg-stage-back"
+                  aria-label="Back to messages"
+                  onClick={() => setMobileShowChat(false)}
+                >
+                  <ArrowLeftIcon size={20} />
+                </button>
+
+                {activeThread.isGroup ? (
+                  <button
+                    type="button"
+                    className="msg-stage-identity"
+                    onClick={() => setShowDetails((v) => !v)}
+                  >
+                    <span className="msg-group-avatar is-sm">
+                      {groupMembers.length >= 2 ? (
+                        <>
+                          <img src={groupMembers[0].avatar} alt="" className="is-a" />
+                          <img src={groupMembers[1].avatar} alt="" className="is-b" />
+                        </>
+                      ) : (
+                        <span>{(activeThread.groupName || 'G').slice(0, 2).toUpperCase()}</span>
+                      )}
+                    </span>
+                    <span className="msg-stage-names">
+                      <strong>{activeTitle}</strong>
+                      <small>
+                        {activeThread.participantIds.length}{' '}
+                        {activeThread.participantIds.length === 1 ? 'member' : 'members'}
+                      </small>
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="msg-stage-identity"
+                    onClick={() => openProfile(peer!.id)}
+                  >
+                    <span className="msg-avatar-box is-sm">
+                      <img src={peer!.avatar} alt={peer!.username} />
+                      {peer!.isOnline && <span className="msg-online-dot" />}
+                    </span>
+                    <span className="msg-stage-names">
+                      <strong>
+                        <span>{peer!.fullName}</span>
+                        {peer!.verified && <VerifiedBadge size={13} />}
+                      </strong>
+                      <small>{peer!.isOnline ? 'Active now' : `@${peer!.username}`}</small>
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <div className="msg-stage-actions">
+                {activeThread.isGroup && activeThread.createdByLink && (
+                  <button
+                    type="button"
+                    className="msg-pill-action"
+                    onClick={() => handleCopyGroupInvite(activeThread)}
+                  >
+                    <LinkChainIcon size={14} />
+                    <span>Invite link</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="msg-icon-btn"
+                  aria-label="Conversation details"
+                  onClick={() => setShowDetails((v) => !v)}
+                >
+                  <InfoIcon size={20} />
+                </button>
+              </div>
+            </header>
+
+            {showDetails && (
+              <div className="msg-details-bar">
+                {activeThread.isGroup ? (
+                  <div className="msg-details-group">
+                    <div className="msg-details-row">
+                      <strong>Members ({groupMembers.length})</strong>
+                      {activeThread.createdByLink && (
+                        <button
+                          type="button"
+                          className="msg-link-btn"
+                          onClick={() => handleCopyGroupInvite(activeThread)}
+                        >
+                          Copy invite link
+                        </button>
+                      )}
+                    </div>
+                    <div className="msg-member-list">
+                      {groupMembers.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className="msg-member-pill"
+                          onClick={() => openProfile(m.id)}
+                        >
+                          <img src={m.avatar} alt="" />
+                          <span>@{m.username}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="msg-details-row">
+                    <span>@{peer!.username}</span>
+                    {activeThread.requestState === 'request' && (
+                      <button
+                        type="button"
+                        className="msg-req-accept"
+                        onClick={() => void setThreadRequestState(activeThread.id, 'accepted')}
+                      >
+                        Move to Inbox
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="msg-link-btn"
+                      onClick={() => openProfile(peer!.id)}
                     >
                       View profile
                     </button>
                   </div>
+                )}
+              </div>
+            )}
 
-                  {activeThread.messages.length === 0 && (
-                    <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--ig-text-secondary)', margin: '8px 0 18px' }}>
-                      Send a message below to start chatting with @{peer.username}.
+            {/* Chat Message Scroll Area */}
+            <div className="msg-thread-scroll">
+              <div className="msg-thread-intro">
+                {activeThread.isGroup ? (
+                  <>
+                    <div className="msg-group-avatar is-lg">
+                      {groupMembers.length >= 2 ? (
+                        <>
+                          <img src={groupMembers[0].avatar} alt="" className="is-a" />
+                          <img src={groupMembers[1].avatar} alt="" className="is-b" />
+                        </>
+                      ) : (
+                        <span>{(activeThread.groupName || 'G').slice(0, 2).toUpperCase()}</span>
+                      )}
+                    </div>
+                    <h3>{activeTitle}</h3>
+                    <p>
+                      {activeThread.participantIds.length}{' '}
+                      {activeThread.participantIds.length === 1 ? 'member' : 'members'}
+                      {activeThread.createdByLink ? ' · Invite link enabled' : ''}
                     </p>
-                  )}
+                    {activeThread.createdByLink && (
+                      <button
+                        type="button"
+                        className="msg-ghost-btn"
+                        onClick={() => handleCopyGroupInvite(activeThread)}
+                      >
+                        <LinkChainIcon size={14} />
+                        <span>Copy invite link</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <img src={peer!.avatar} alt={peer!.username} className="msg-intro-avatar" />
+                    <h3>{peer!.fullName}</h3>
+                    <p>@{peer!.username} · Feed</p>
+                    <button
+                      type="button"
+                      className="msg-ghost-btn"
+                      onClick={() => openProfile(peer!.id)}
+                    >
+                      View profile
+                    </button>
+                  </>
+                )}
+              </div>
 
-                  {activeThread.messages.map((m) => {
-                    const isMe = m.senderId === currentUser.id;
-                    const sharedPost = m.sharedPostId
-                      ? db.posts.find((p) => p.id === m.sharedPostId)
-                      : undefined;
-                    const sharedAuthor = sharedPost ? getUser(sharedPost.userId) : undefined;
-                    const isLastMine = m.id === lastMyMessageId;
-                    const actionsOpen = activeActionMsgId === m.id;
+              {activeThread.messages.map((m) => {
+                const isMe = m.senderId === currentUser.id;
+                const sender = getUser(m.senderId);
+                const sharedPost = m.sharedPostId
+                  ? db.posts.find((p) => p.id === m.sharedPostId)
+                  : undefined;
+                const sharedAuthor = sharedPost ? getUser(sharedPost.userId) : undefined;
+                const showReceipt = isMe && m.id === lastMyMessageId;
+                const toolsOpen = activeActionMsgId === m.id;
 
-                    return (
-                      <React.Fragment key={m.id}>
-                        <div
-                          className={`ig-dm-bubble-row ig-bubble-in ${isMe ? 'ig-dm-bubble-row--me' : ''} ${
-                            actionsOpen ? 'is-actions-open' : ''
-                          }`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveActionMsgId((prev) => (prev === m.id ? null : m.id));
-                          }}
-                          onDoubleClick={() => void toggleMessageReaction(activeThread.id, m.id, '❤️')}
-                        >
-                          {!isMe && (
-                            <img
-                              src={peer.avatar}
-                              alt={peer.username}
-                              style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                            />
-                          )}
+                return (
+                  <div key={m.id} className="msg-bubble-group">
+                    {activeThread.isGroup && !isMe && sender && (
+                      <span className="msg-sender-label">{sender.fullName}</span>
+                    )}
+                    <div className={`msg-bubble-row ${isMe ? 'is-me' : ''} ${toolsOpen ? 'is-open' : ''}`}>
+                      {!isMe && sender && (
+                        <img src={sender.avatar} alt={sender.username} className="msg-bubble-avatar" />
+                      )}
 
-                          <div className="ig-dm-bubble-wrap">
-                            {sharedPost ? (
-                              <div className="ig-dm-shared-stack">
-                                <div
-                                  className="ig-dm-shared-card"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setModal({ type: 'post', postId: sharedPost.id });
-                                  }}
-                                >
-                                  <div className="ig-dm-shared-card__head">
-                                    {sharedAuthor && (
-                                      <img src={sharedAuthor.avatar} alt={sharedAuthor.username} />
-                                    )}
-                                    <span>{sharedAuthor?.username ?? 'creator'}</span>
-                                  </div>
-                                  {sharedPost.media[0]?.type === 'video' ? (
-                                    <video
-                                      src={sharedPost.media[0].src}
-                                      muted
-                                      playsInline
-                                      style={{ width: '100%', maxHeight: 240, objectFit: 'cover', display: 'block' }}
-                                    />
-                                  ) : (
-                                    <img src={sharedPost.media[0].src} alt={sharedPost.media[0].alt} />
-                                  )}
-                                  {sharedPost.caption && (
-                                    <div className="ig-dm-shared-card__cap">{sharedPost.caption}</div>
-                                  )}
-                                </div>
-                                {m.text && (
-                                  <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
-                                    {m.text}
-                                  </div>
-                                )}
+                      <div className={`msg-bubble-stack ${isMe ? 'is-me' : ''}`}>
+                        {sharedPost && sharedAuthor ? (
+                          <div className="msg-shared-wrap">
+                            <button
+                              type="button"
+                              className="msg-shared-card"
+                              onClick={() => setModal({ type: 'post', postId: sharedPost.id })}
+                            >
+                              <div className="msg-shared-head">
+                                <img src={sharedAuthor.avatar} alt="" />
+                                <span>{sharedAuthor.username}</span>
                               </div>
-                            ) : m.imageSrc ? (
-                              <div className="ig-dm-shared-stack">
-                                <img
-                                  src={m.imageSrc}
-                                  alt="Shared photo"
-                                  style={{
-                                    width: 220,
-                                    maxWidth: '65vw',
-                                    borderRadius: 18,
-                                    border: '1px solid var(--ig-border)',
-                                    display: 'block',
-                                  }}
-                                />
-                                {m.text && (
-                                  <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
-                                    {m.text}
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div className={`ig-dm-bubble ${isMe ? 'ig-dm-bubble--me' : ''}`}>
-                                {m.text}
-                              </div>
-                            )}
-
-                            {m.reaction && (
-                              <button
-                                type="button"
-                                className={`ig-dm-reaction-badge ${isMe ? 'is-me' : ''}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void toggleMessageReaction(activeThread.id, m.id, m.reaction!);
-                                }}
-                                title="Remove reaction"
-                              >
-                                {m.reaction}
-                              </button>
-                            )}
+                              {sharedPost.media[0] && (
+                                <img src={sharedPost.media[0].src} alt="" className="msg-shared-img" />
+                              )}
+                              {sharedPost.caption && (
+                                <p className="msg-shared-cap">{sharedPost.caption.slice(0, 72)}</p>
+                              )}
+                            </button>
+                            {m.text && <div className={`msg-bubble ${isMe ? 'is-me' : ''}`}>{m.text}</div>}
                           </div>
-
+                        ) : m.imageSrc ? (
+                          <img src={m.imageSrc} alt="Shared photo" className="msg-photo-bubble" />
+                        ) : (
                           <div
-                            className={`ig-dm-hover-tools ${isMe ? 'is-me' : ''}`}
-                            onClick={(e) => e.stopPropagation()}
+                            className={`msg-bubble ${isMe ? 'is-me' : ''}`}
+                            onClick={() => setActiveActionMsgId((prev) => (prev === m.id ? null : m.id))}
+                            onDoubleClick={() => void toggleMessageReaction(activeThread.id, m.id, '❤️')}
                           >
-                            <div className="ig-dm-react-bar">
-                              {DM_REACTIONS.map((em) => (
-                                <button
-                                  key={em}
-                                  type="button"
-                                  aria-label={`React with ${em}`}
-                                  onClick={() => {
-                                    void toggleMessageReaction(activeThread.id, m.id, em);
-                                    setActiveActionMsgId(null);
-                                  }}
-                                >
-                                  {em}
-                                </button>
-                              ))}
-                            </div>
-                            {m.text && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="ig-dm-tool-icon"
-                                  aria-label="Reply to message"
-                                  onClick={() => {
-                                    setReplyingTo({
-                                      text: m.text!,
-                                      sender: isMe ? 'yourself' : peer.fullName,
-                                    });
-                                    setActiveActionMsgId(null);
-                                    inputRef.current?.focus();
-                                  }}
-                                >
-                                  <ReplyIcon size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ig-dm-tool-icon"
-                                  aria-label="Copy message"
-                                  onClick={() => {
-                                    navigator.clipboard?.writeText(m.text!).catch(() => {});
-                                    setActiveActionMsgId(null);
-                                    showToast('Message copied');
-                                  }}
-                                >
-                                  <CopyIcon size={14} />
-                                </button>
-                              </>
-                            )}
-                            {isMe && (
-                              <button
-                                type="button"
-                                className="ig-dm-tool-icon"
-                                aria-label="Unsend message"
-                                onClick={() => {
-                                  void deleteMessage(m.id);
-                                  setActiveActionMsgId(null);
-                                }}
-                              >
-                                <TrashIcon size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {(isLastMine || actionsOpen) && (
-                          <div className={`ig-dm-msg-meta ${isMe ? 'is-me' : ''}`}>
-                            <span>{m.createdAt}</span>
-                            {isLastMine && (
-                              <span>{m.seen ? '· Seen' : '· Sent'}</span>
-                            )}
+                            {m.text}
                           </div>
                         )}
-                      </React.Fragment>
-                    );
-                  })}
 
-                  <div ref={chatEndRef} />
-                </div>
-
-                {replyingTo && (
-                  <div className="ig-dm-reply-banner">
-                    <span>
-                      Replying to <strong>{replyingTo.sender}</strong>: {replyingTo.text.slice(0, 60)}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Cancel reply"
-                      onClick={() => setReplyingTo(null)}
-                      style={{ fontSize: 18, color: 'var(--ig-text-secondary)' }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                )}
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handlePhotoPick(e)}
-                  style={{ display: 'none' }}
-                />
-
-                <form className="ig-dm-composer" onSubmit={(e) => void handleSend(e)}>
-                  <div className="ig-dm-pill-input" style={{ position: 'relative' }}>
-                    <button
-                      type="button"
-                      className="ig-icon-btn"
-                      aria-label="Insert emoji"
-                      onClick={() => setShowEmojiPicker((v) => !v)}
-                    >
-                      <EmojiSmileIcon size={21} />
-                    </button>
-                    <input
-                      ref={inputRef}
-                      id="dm-message-input"
-                      type="text"
-                      placeholder={
-                        uploadingPhoto
-                          ? 'Uploading photo...'
-                          : sending
-                          ? 'Sending...'
-                          : 'Message...'
-                      }
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                    />
-                    {draft.trim() ? (
-                      <button
-                        id="dm-send-btn"
-                        type="submit"
-                        className="ig-link-blue"
-                        disabled={sending}
-                        style={{ opacity: sending ? 0.5 : 1 }}
-                      >
-                        {sending ? 'Sending...' : 'Send'}
-                      </button>
-                    ) : (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <button
-                          type="button"
-                          className="ig-icon-btn"
-                          aria-label="Attach photo"
-                          disabled={uploadingPhoto || sending}
-                          onClick={() => fileInputRef.current?.click()}
-                        >
-                          <GalleryIcon size={21} />
-                        </button>
-                        <button
-                          type="button"
-                          className="ig-icon-btn"
-                          aria-label="Send heart"
-                          disabled={sending}
-                          onClick={() => void handleSendHeart()}
-                        >
-                          <HeartIcon size={21} color="currentColor" />
-                        </button>
+                        {m.reaction && (
+                          <button
+                            type="button"
+                            className="msg-reaction-pill"
+                            onClick={() => void toggleMessageReaction(activeThread.id, m.id, m.reaction!)}
+                          >
+                            {m.reaction}
+                          </button>
+                        )}
                       </div>
-                    )}
 
-                    {showEmojiPicker && (
-                      <div className="ig-emoji-popover" style={{ bottom: 52, left: 0 }}>
-                        {DM_QUICK_EMOJIS.map((em) => (
+                      <div className="msg-tools">
+                        {DM_REACTIONS.slice(0, 3).map((em) => (
                           <button
                             key={em}
                             type="button"
-                            className="ig-emoji-popover__btn"
                             onClick={() => {
-                              setDraft((prev) => `${prev}${em}`);
-                              inputRef.current?.focus();
+                              void toggleMessageReaction(activeThread.id, m.id, em);
+                              setActiveActionMsgId(null);
                             }}
                           >
                             {em}
                           </button>
                         ))}
-                      </div>
-                    )}
-                  </div>
-                </form>
-              </div>
-
-              {showDetails && (
-                <aside className="ig-dm-details">
-                  <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 14 }}>Details</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-                    <img
-                      src={peer.avatar}
-                      alt={peer.username}
-                      style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover' }}
-                    />
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{peer.fullName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>
-                        @{peer.username}
+                        {m.text && (
+                          <button
+                            type="button"
+                            aria-label="Reply"
+                            onClick={() => {
+                              setReplyingTo({
+                                text: m.text!,
+                                sender: isMe ? 'yourself' : sender?.username || 'member',
+                              });
+                              setActiveActionMsgId(null);
+                              inputRef.current?.focus();
+                            }}
+                          >
+                            <ReplyIcon size={13} />
+                          </button>
+                        )}
+                        {m.text && (
+                          <button
+                            type="button"
+                            aria-label="Copy"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(m.text!).catch(() => {});
+                              showToast('Copied');
+                              setActiveActionMsgId(null);
+                            }}
+                          >
+                            <CopyIcon size={13} />
+                          </button>
+                        )}
+                        {(isMe || activeThread.groupAdminId === currentUser.id) && (
+                          <button
+                            type="button"
+                            aria-label="Unsend"
+                            onClick={() => {
+                              void deleteMessage(m.id);
+                              setActiveActionMsgId(null);
+                            }}
+                          >
+                            <TrashIcon size={13} />
+                          </button>
+                        )}
                       </div>
                     </div>
+
+                    <div className={`msg-meta ${isMe ? 'is-me' : ''}`}>
+                      <span>{m.createdAt}</span>
+                      {showReceipt && <span>· {m.seen ? 'Seen' : 'Sent'}</span>}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    className="ig-btn ig-btn--secondary"
-                    style={{ width: '100%' }}
-                    onClick={() => openProfile(peer.id)}
-                  >
-                    Open profile
-                  </button>
-                </aside>
-              )}
+                );
+              })}
+
+              <div ref={chatEndRef} />
             </div>
+
+            {replyingTo && (
+              <div className="msg-reply-bar">
+                <span>
+                  Replying to <strong>{replyingTo.sender}</strong>: {replyingTo.text.slice(0, 56)}
+                </span>
+                <button type="button" onClick={() => setReplyingTo(null)}>
+                  <CloseIcon size={14} />
+                </button>
+              </div>
+            )}
+
+            {showEmojiPicker && (
+              <div className="msg-emoji-bar">
+                {DM_QUICK_EMOJIS.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      setDraft((d) => d + em);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <form className="msg-composer" onSubmit={(e) => void handleSend(e)}>
+              <div className="msg-composer-box">
+                <button
+                  type="button"
+                  className="msg-icon-btn"
+                  aria-label="Emoji"
+                  onClick={() => setShowEmojiPicker((v) => !v)}
+                >
+                  <EmojiSmileIcon size={20} />
+                </button>
+                <input
+                  ref={inputRef}
+                  id="dm-message-input"
+                  type="text"
+                  placeholder={uploadingPhoto ? 'Uploading photo…' : 'Message…'}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  disabled={uploadingPhoto}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handlePhotoPick(e)}
+                />
+                {draft.trim() ? (
+                  <button id="dm-send-btn" type="submit" className="msg-send-pill" disabled={sending}>
+                    {sending ? '…' : 'Send'}
+                  </button>
+                ) : (
+                  <div className="msg-composer-icons">
+                    <button
+                      type="button"
+                      className="msg-icon-btn"
+                      aria-label="Send photo"
+                      disabled={uploadingPhoto}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <GalleryIcon size={19} />
+                    </button>
+                    <button
+                      type="button"
+                      className="msg-icon-btn"
+                      aria-label="Send heart"
+                      disabled={sending}
+                      onClick={() => void handleSendHeart()}
+                    >
+                      <HeartIcon size={19} color="currentColor" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </form>
           </>
         ) : (
-          <div style={{ margin: 'auto', textAlign: 'center', padding: 24, maxWidth: 320 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>Your messages</h2>
-            <p style={{ color: 'var(--ig-text-secondary)', fontSize: 14, marginBottom: 16 }}>
-              Send real photos and messages directly to friends on Feed.
-            </p>
+          <div className="msg-stage-empty">
+            <div className="msg-empty-icon is-lg">
+              <PencilSquareIcon size={30} />
+            </div>
+            <h3>Your Messages</h3>
+            <p>Pick a conversation, check message requests, or start a new chat or group.</p>
             <button
               type="button"
-              className="ig-btn ig-btn--primary"
-              onClick={() => setModal({ type: 'newMessage' })}
+              className="msg-primary-btn"
+              onClick={() => {
+                setComposeView('menu');
+                setMobileShowChat(false);
+              }}
             >
-              Send message
+              New Message
             </button>
           </div>
         )}
       </section>
+
+      {/* =================================================================
+          "Never Miss a Message" Browser Notifications Prompt Modal
+          ================================================================= */}
+      {notifPromptOpen && (
+        <div
+          className="msg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="msg-notif-title"
+          onClick={() => setNotifPromptOpen(false)}
+        >
+          <div className="msg-notif-card" onClick={(e) => e.stopPropagation()}>
+            <div className="msg-notif-badge">
+              {notificationsMuted ? <BellOffIcon size={26} /> : <BellIcon size={26} />}
+            </div>
+            <h3 id="msg-notif-title">Never Miss a Message</h3>
+            <p>
+              {notifPermission === 'denied'
+                ? 'Notifications are currently blocked by Chrome. Enable them in your site settings to get instant alerts.'
+                : notifPermission === 'granted' && !dmMuted
+                ? 'Chrome notifications are active for incoming direct and group messages.'
+                : 'Get notified right away in Chrome when someone messages you or invites you to a group.'}
+            </p>
+
+            <div className="msg-notif-actions">
+              {notifPermission === 'granted' && !dmMuted ? (
+                <button
+                  id="msg-notif-mute-confirm"
+                  type="button"
+                  className="msg-primary-btn msg-primary-btn--wide"
+                  onClick={() => {
+                    setDmMuted(true);
+                    showToast('Message notifications muted');
+                    setNotifPromptOpen(false);
+                  }}
+                >
+                  Mute Notifications
+                </button>
+              ) : (
+                <button
+                  id="msg-notif-enable-btn"
+                  type="button"
+                  className="msg-primary-btn msg-primary-btn--wide"
+                  onClick={() => void handleTurnOnNotifications()}
+                >
+                  Turn On Notifications
+                </button>
+              )}
+              <button
+                type="button"
+                className="msg-ghost-btn msg-primary-btn--wide"
+                onClick={() => setNotifPromptOpen(false)}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
