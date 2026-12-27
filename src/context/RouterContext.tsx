@@ -10,9 +10,6 @@ export type ParsedRoute =
   | { page: 'activity'; filter: ActivityFilter }
   | { page: 'chat'; threadId?: string; section: 'inbox' | 'requests' | 'hidden' }
   | { page: 'create'; mode: 'post' | 'story'; quotedPostId?: string; songSlug?: string; locationName?: string }
-  | { page: 'reels'; reelId?: string }
-  | { page: 'reelUpload' }
-  | { page: 'mediaAdmin' }
   | { page: 'post'; postId: string }
   | { page: 'audio'; slug: string }
   | { page: 'location'; slug: string }
@@ -59,7 +56,7 @@ const ACTIVITY_FILTERS: ActivityFilter[] = [
   'likes',
 ];
 
-const PROFILE_TABS: ProfileTab[] = ['posts', 'reels', 'replies', 'media', 'reposts', 'likes', 'saved'];
+const PROFILE_TABS: ProfileTab[] = ['posts', 'replies', 'media', 'reposts', 'likes', 'saved'];
 
 export function parseAppUrl(pathname: string, search: string): ParsedRoute {
   const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
@@ -101,19 +98,7 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
     return { page: 'chat', threadId: second, section: 'inbox' };
   }
 
-  if (firstLow === 'reels' || firstLow === 'reel') {
-    if (second && (second.toLowerCase() === 'upload' || second.toLowerCase() === 'new' || second.toLowerCase() === 'create')) {
-      return { page: 'reelUpload' };
-    }
-    return { page: 'reels', reelId: second || undefined };
-  }
-
-  if (firstLow === 'admin' && second?.toLowerCase() === 'media') {
-    return { page: 'mediaAdmin' };
-  }
-
   if (firstLow === 'create' || firstLow === 'compose') {
-    if (second?.toLowerCase() === 'reel') return { page: 'reelUpload' };
     const mode = second?.toLowerCase() === 'story' ? 'story' : 'post';
     return {
       page: 'create',

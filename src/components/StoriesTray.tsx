@@ -111,18 +111,6 @@ export const StoriesTray: React.FC = () => {
                 />
               </div>
             </button>
-            <button
-              id="add-story-plus-btn"
-              type="button"
-              className="ig-story-plus"
-              aria-label="Add to your story"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate('/compose/story');
-              }}
-            >
-              +
-            </button>
           </div>
           <span className="ig-story-name">Your story</span>
         </div>

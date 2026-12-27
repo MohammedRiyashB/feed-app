@@ -313,14 +313,6 @@ export const SettingsView: React.FC = () => {
       onClick: () => openSection('help'),
     },
     {
-      key: 'media-admin',
-      label: 'Media & IPFS Admin',
-      subtitle: 'Reels storage & pin health',
-      keywords: 'ipfs reels admin storage pin quota cid media',
-      icon: <ChartIcon size={21} />,
-      onClick: () => navigate('/admin/media'),
-    },
-    {
       key: 'switch-accounts',
       label: 'Switch accounts',
       subtitle: `@${currentUser.username}`,

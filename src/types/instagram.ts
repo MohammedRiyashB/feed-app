@@ -2,7 +2,7 @@ export type NavRoute = 'home' | 'explore' | 'activity' | 'messages' | 'profile' 
 
 export type DrawerPanel = 'none' | 'search' | 'notifications';
 
-export type ProfileTab = 'posts' | 'reels' | 'replies' | 'media' | 'reposts' | 'likes' | 'saved';
+export type ProfileTab = 'posts' | 'replies' | 'media' | 'reposts' | 'likes' | 'saved';
 
 export type ThemeMode = 'light' | 'dark';
 
