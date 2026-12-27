@@ -10,7 +10,7 @@ export interface SongTrack {
   artworkUrl?: string;
 }
 
-export type AudioContextMode = 'none' | 'feed' | 'story' | 'audio-page' | 'lightbox';
+export type AudioContextMode = 'none' | 'feed' | 'note' | 'story' | 'audio-page' | 'lightbox';
 
 const SONG_TAG_RE = /\n?\[\[song:([^\]]+)\]\]\s*$/;
 const SAVED_SONGS_KEY = 'feed_saved_songs_v1';

@@ -2250,9 +2250,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             ...(img ? { imageSrc: img } : {}),
             ...(shared ? { sharedPostId: shared } : {}),
             seenByIds: [user.uid],
-            createdAtMs: Date.now(),
+            createdAtMs: Math.floor(Date.now()),
           });
-          void updateDoc(doc(firestoreDb, 'groups', groupId), { updatedAtMs: Date.now() }).catch(() => {});
+          void updateDoc(doc(firestoreDb, 'groups', groupId), { updatedAtMs: Math.floor(Date.now()) }).catch(() => {});
           setActiveThreadId(threadId);
           return true;
         } catch (err) {
