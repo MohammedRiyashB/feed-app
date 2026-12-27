@@ -9,8 +9,10 @@ import {
 } from './FeedBrandMotion';
 import {
   BookmarkIcon,
+  ChartIcon,
   CloseIcon,
   CreateIcon,
+  DraftsIcon,
   ExploreIcon,
   HeartIcon,
   HomeIcon,
@@ -20,9 +22,12 @@ import {
   PlusIcon,
   QrCodeIcon,
   SearchIcon,
+  SettingsGearIcon,
+  StarIcon,
   SunMoonIcon,
   VerifiedBadge,
 } from './Icons';
+import { useSettings } from '../context/SettingsContext';
 
 export const NavigationShell: React.FC = () => {
   const {
@@ -36,6 +41,7 @@ export const NavigationShell: React.FC = () => {
     markNotificationsRead,
     signOutAccount,
   } = useInstagram();
+  const { settings, setThreadsModal, setSettingsSection } = useSettings();
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -314,6 +320,50 @@ export const NavigationShell: React.FC = () => {
                 role="menuitem"
                 onClick={() => {
                   setMoreOpen(false);
+                  openProfile(currentUser.id, 'likes');
+                }}
+              >
+                <HeartIcon size={18} color="currentColor" />
+                <span>Your likes</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setThreadsModal({ type: 'drafts' });
+                }}
+              >
+                <DraftsIcon size={18} />
+                <span>Drafts{settings.drafts.length > 0 ? ` (${settings.drafts.length})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setThreadsModal({ type: 'insights' });
+                }}
+              >
+                <ChartIcon size={18} />
+                <span>Insights</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setModal({ type: 'closeFriends' });
+                }}
+              >
+                <StarIcon size={18} />
+                <span>Close Friends</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
                   setModal({ type: 'create', initialMode: 'story' });
                 }}
               >
@@ -321,6 +371,19 @@ export const NavigationShell: React.FC = () => {
                 <span>New story</span>
               </button>
               <div className="hy-popover-sep" />
+              <button
+                id="more-settings-btn"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setSettingsSection('appearance');
+                  setRoute('settings');
+                }}
+              >
+                <SettingsGearIcon size={18} />
+                <span>Settings</span>
+              </button>
               <button
                 id="more-logout-btn"
                 type="button"
@@ -534,6 +597,69 @@ export const NavigationShell: React.FC = () => {
             <div className="hy-mob-drawer-sep" />
 
             <div className="hy-mob-drawer-nav">
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  openProfile(currentUser.id, 'likes');
+                }}
+              >
+                <HeartIcon size={20} color="currentColor" />
+                <span>Your likes</span>
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setThreadsModal({ type: 'drafts' });
+                }}
+              >
+                <DraftsIcon size={20} />
+                <span>Drafts</span>
+                {settings.drafts.length > 0 && <span className="hy-drawer-pill">{settings.drafts.length}</span>}
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setThreadsModal({ type: 'insights' });
+                }}
+              >
+                <ChartIcon size={20} />
+                <span>Insights</span>
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setModal({ type: 'closeFriends' });
+                }}
+              >
+                <StarIcon size={20} />
+                <span>Close Friends</span>
+              </button>
+
+              <button
+                id="drawer-settings-btn"
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setSettingsSection('appearance');
+                  setRoute('settings');
+                }}
+              >
+                <SettingsGearIcon size={20} />
+                <span>Settings</span>
+              </button>
+
               <button
                 id="drawer-theme-toggle"
                 type="button"

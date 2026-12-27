@@ -3,16 +3,21 @@ import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import {
   CarouselBadgeIcon,
+  ChartIcon,
   CommentIcon,
+  DraftsIcon,
   HeartIcon,
   LinkChainIcon,
+  LockShieldIcon,
   PlusIcon,
+  SettingsGearIcon,
   ShareArrowIcon,
   StarIcon,
   SunMoonIcon,
   VerifiedBadge,
 } from './Icons';
 import { PostCard } from './PostCard';
+import { useSettings } from '../context/SettingsContext';
 
 export const ProfileView: React.FC = () => {
   const {
@@ -33,13 +38,14 @@ export const ProfileView: React.FC = () => {
     closeFriendIds,
     deleteHighlight,
   } = useInstagram();
+  const { settings, setThreadsModal, setSettingsSection } = useSettings();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [newCollectionName, setNewCollectionName] = useState('');
 
   const user = getUser(profileUserId) ?? currentUser;
   const isMe = user.id === currentUser.id;
-  const tab = profileTab === 'saved' && !isMe ? 'posts' : profileTab;
+  const tab = (profileTab === 'saved' || profileTab === 'likes') && !isMe ? 'posts' : profileTab;
   const setTab = setProfileTab;
   const following = isFollowing(user.id);
 
@@ -50,6 +56,7 @@ export const ProfileView: React.FC = () => {
         { id: 'replies' as const, label: 'Replies' },
         { id: 'media' as const, label: 'Media' },
         { id: 'reposts' as const, label: 'Reposts' },
+        ...(isMe ? [{ id: 'likes' as const, label: 'Likes' }] : []),
         ...(isMe ? [{ id: 'saved' as const, label: 'Saved' }] : []),
       ],
     [isMe]
@@ -88,6 +95,14 @@ export const ProfileView: React.FC = () => {
         .filter((p) => p.repostedByIds.includes(user.id))
         .sort((a, b) => b.timestampMs - a.timestampMs),
     [db.posts, user.id]
+  );
+
+  const likedPosts = useMemo(
+    () =>
+      db.posts
+        .filter((p) => p.likedByIds.includes(currentUser.id))
+        .sort((a, b) => b.timestampMs - a.timestampMs),
+    [db.posts, currentUser.id]
   );
 
   const savedPosts = useMemo(() => {
@@ -155,6 +170,23 @@ export const ProfileView: React.FC = () => {
           </a>
         )}
 
+        {isMe && settings.profileLinks.length > 0 && (
+          <div className="tr-bio-links">
+            {settings.profileLinks.map((lnk) => (
+              <a
+                key={lnk.id}
+                href={lnk.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tr-bio-link-pill"
+              >
+                <LinkChainIcon size={12} />
+                <span>{lnk.title}</span>
+              </a>
+            ))}
+          </div>
+        )}
+
         {/* Stacked follower preview + X clickable counts */}
         <div className="hy-prof-stats">
           {followerAvatars.length > 0 && (
@@ -205,6 +237,28 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 className="hy-prof-icon-btn"
+                aria-label="Account insights"
+                title="Account insights"
+                onClick={() => setThreadsModal({ type: 'insights' })}
+              >
+                <ChartIcon size={17} />
+              </button>
+              <button
+                id="profile-settings-btn"
+                type="button"
+                className="hy-prof-icon-btn"
+                aria-label="Settings"
+                title="Settings"
+                onClick={() => {
+                  setSettingsSection('appearance');
+                  setRoute('settings');
+                }}
+              >
+                <SettingsGearIcon size={17} />
+              </button>
+              <button
+                type="button"
+                className="hy-prof-icon-btn"
                 aria-label={`Switch to ${db.theme === 'dark' ? 'light' : 'dark'} mode`}
                 title={`Switch to ${db.theme === 'dark' ? 'light' : 'dark'} mode`}
                 onClick={toggleTheme}
@@ -245,7 +299,7 @@ export const ProfileView: React.FC = () => {
           )}
         </div>
 
-        {/* Close Friends & Story Highlights (Own Profile) */}
+        {/* Close Friends, Drafts & Story Highlights (Own Profile) */}
         {isMe && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
             <button
@@ -255,6 +309,14 @@ export const ProfileView: React.FC = () => {
             >
               <StarIcon size={12} filled />
               <span>Close Friends{closeFriendIds.length > 0 ? ` (${closeFriendIds.length})` : ''}</span>
+            </button>
+            <button
+              type="button"
+              className="tr-rail-pill-btn"
+              onClick={() => setThreadsModal({ type: 'drafts' })}
+            >
+              <DraftsIcon size={13} />
+              <span>Drafts{settings.drafts.length > 0 ? ` (${settings.drafts.length})` : ''}</span>
             </button>
           </div>
         )}
@@ -499,6 +561,31 @@ export const ProfileView: React.FC = () => {
             ))}
           </div>
         )
+      )}
+
+      {/* Likes Tab (Own profile) */}
+      {tab === 'likes' && isMe && (
+        <>
+          {settings.privateLikes && (
+            <div className="tr-feed-subbar">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <LockShieldIcon size={13} /> Private likes enabled — only you see this tab
+              </span>
+            </div>
+          )}
+          {likedPosts.length === 0 ? (
+            <div className="hy-empty">
+              <p className="hy-empty-title">No liked posts yet</p>
+              <p className="hy-empty-sub">Posts you like appear here for quick access.</p>
+            </div>
+          ) : (
+            <div className="hy-stream">
+              {likedPosts.map((p, i) => (
+                <PostCard key={p.id} post={p} index={i} />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {/* Saved Tab */}

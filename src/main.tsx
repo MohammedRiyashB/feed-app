@@ -8,6 +8,7 @@ import './styles/messages.css';
 import './styles/qr.css';
 import './styles/calls.css';
 import './styles/upgrades.css';
+import './styles/threads-redesign.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(
