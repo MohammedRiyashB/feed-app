@@ -1,13 +1,14 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { AuthGateView } from './components/AuthGateView';
 import { FeedAnimatedMark } from './components/FeedBrandMotion';
 import { HomeFeed } from './components/HomeFeed';
 import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
+import { ThreadsModalsRoot } from './components/ThreadsModals';
 import { CallProvider } from './context/CallContext';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
-import { SettingsProvider } from './context/SettingsContext';
-import { ThreadsModalsRoot } from './components/ThreadsModals';
+import { RouterProvider, useRouter } from './context/RouterContext';
+import { SettingsProvider, useSettings } from './context/SettingsContext';
 
 const ActivityView = lazy(() =>
   import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
@@ -27,11 +28,149 @@ const ProfileView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
+const PostPermalinkPage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.PostPermalinkPage }))
+);
+const InsightsPage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.InsightsPage }))
+);
+const DraftsPage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.DraftsPage }))
+);
+const SavedPage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.SavedPage }))
+);
+const LikesPage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.LikesPage }))
+);
+const CloseFriendsPage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.CloseFriendsPage }))
+);
+const CreatePage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.CreatePage }))
+);
+const EditProfilePage = lazy(() =>
+  import('./components/DedicatedPages').then((m) => ({ default: m.EditProfilePage }))
+);
+
+const PageFallback: React.FC = () => (
+  <div className="rb-page-col" style={{ padding: 24, display: 'grid', gap: 12 }}>
+    <div className="rb-skeleton" style={{ width: '40%', height: 18 }} />
+    <div className="rb-skeleton" style={{ width: '92%' }} />
+    <div className="rb-skeleton" style={{ width: '78%' }} />
+    <div className="rb-skeleton" style={{ width: '86%', height: 140, borderRadius: 16 }} />
+  </div>
+);
+
+/** Keeps real browser URLs synchronized with InstagramContext & SettingsContext */
+const RouterBridge: React.FC = () => {
+  const { parsed, navigate } = useRouter();
+  const {
+    db,
+    currentUser,
+    authUser,
+    route,
+    setRoute,
+    openProfile,
+    openExploreTag,
+    setActiveThreadId,
+    setModal,
+    setAuthScreenMode,
+    getUserByUsername,
+  } = useInstagram();
+  const { setSettingsSection } = useSettings();
+  const prevCtxRouteRef = useRef(route);
+  const prevPathRef = useRef<string>('');
+
+  // Sync URL -> Context when browser URL changes (initial load, click, Back/Forward)
+  useEffect(() => {
+    const sig = JSON.stringify(parsed);
+    if (prevPathRef.current === sig) return;
+    prevPathRef.current = sig;
+
+    if (!authUser) {
+      if (parsed.page === 'auth') setAuthScreenMode(parsed.mode);
+      return;
+    }
+
+    switch (parsed.page) {
+      case 'home':
+        setRoute('home');
+        break;
+      case 'explore':
+        openExploreTag(parsed.query || null);
+        break;
+      case 'activity':
+        setRoute('activity');
+        break;
+      case 'chat':
+        setRoute('messages');
+        if (parsed.threadId) setActiveThreadId(parsed.threadId);
+        break;
+      case 'settings':
+        setRoute('settings');
+        if (parsed.section) setSettingsSection(parsed.section);
+        break;
+      case 'profile': {
+        const target =
+          (parsed.userId ? db.users.find((u) => u.id === parsed.userId) : undefined) ||
+          (parsed.username ? getUserByUsername(parsed.username) : undefined) ||
+          currentUser;
+        if (parsed.sub === 'qr') {
+          openProfile(target.id, 'posts');
+          setModal({ type: 'profileQr', userId: target.id });
+        } else if (parsed.sub === 'followers' || parsed.sub === 'following') {
+          openProfile(target.id, 'posts');
+          setModal({ type: 'followers', userId: target.id, tab: parsed.sub });
+        } else {
+          openProfile(target.id, parsed.tab);
+        }
+        break;
+      }
+      case 'auth':
+        navigate('/', { replace: true });
+        break;
+      default:
+        break;
+    }
+  }, [
+    parsed,
+    authUser,
+    db.users,
+    currentUser,
+    setRoute,
+    openProfile,
+    openExploreTag,
+    setActiveThreadId,
+    setModal,
+    setAuthScreenMode,
+    getUserByUsername,
+    setSettingsSection,
+    navigate,
+  ]);
+
+  // Sync legacy context-driven route jumps -> real browser URLs
+  useEffect(() => {
+    if (!authUser) return;
+    if (prevCtxRouteRef.current === route) return;
+    prevCtxRouteRef.current = route;
+    if (route === 'messages' && parsed.page !== 'chat') navigate('/chat');
+    else if (route === 'explore' && parsed.page !== 'explore') navigate('/search');
+    else if (route === 'activity' && parsed.page !== 'activity') navigate('/activity');
+    else if (route === 'settings' && parsed.page !== 'settings') navigate('/settings');
+    else if (route === 'profile' && parsed.page !== 'profile') {
+      navigate(`/@${currentUser.username}`);
+    } else if (route === 'home' && parsed.page !== 'home') {
+      navigate('/');
+    }
+  }, [route, authUser, parsed.page, navigate, currentUser.username]);
+
+  return null;
+};
 
 const AppWorkspace: React.FC = () => {
-  const { authUser, authReady, route, drawer, toast, authBannerUrl, dismissAuthBanner } =
-    useInstagram();
-  const isCompact = drawer !== 'none' || route === 'messages';
+  const { authUser, authReady, toast, authBannerUrl, dismissAuthBanner } = useInstagram();
+  const { parsed } = useRouter();
 
   const authBanner = authBannerUrl ? (
     <div
@@ -42,10 +181,10 @@ const AppWorkspace: React.FC = () => {
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 130,
-        background: 'var(--ig-bg-elevated)',
-        border: '1px solid var(--ig-border)',
-        borderRadius: 12,
-        boxShadow: 'var(--ig-shadow-md)',
+        background: 'var(--rb-surface)',
+        border: '1px solid var(--rb-line)',
+        borderRadius: 14,
+        boxShadow: 'var(--rb-shadow-pop)',
         padding: '10px 16px',
         display: 'flex',
         alignItems: 'center',
@@ -53,23 +192,21 @@ const AppWorkspace: React.FC = () => {
         maxWidth: '92vw',
       }}
     >
-      <span style={{ fontSize: 13 }}>
-        Pop-ups are blocked inside this embedded preview.
-      </span>
+      <span style={{ fontSize: 13 }}>Pop-ups are blocked inside this embedded preview.</span>
       <a
         href={authBannerUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="ig-btn ig-btn--primary"
-        style={{ whiteSpace: 'nowrap' }}
+        className="rb-primary-btn"
+        style={{ whiteSpace: 'nowrap', textDecoration: 'none' }}
       >
-        Open in Browser to Sign In
+        Open in Browser
       </a>
       <button
         type="button"
         onClick={dismissAuthBanner}
         aria-label="Dismiss sign-in notice"
-        style={{ fontSize: 16, padding: '0 4px', color: 'var(--ig-text-secondary)' }}
+        style={{ fontSize: 16, padding: '0 4px', color: 'var(--rb-ink-2)', background: 'none', border: 'none', cursor: 'pointer' }}
       >
         ×
       </button>
@@ -98,25 +235,45 @@ const AppWorkspace: React.FC = () => {
     );
   }
 
+  const pageKey =
+    parsed.page === 'post'
+      ? `post-${parsed.postId}`
+      : parsed.page === 'insights'
+      ? `insights-${parsed.postId ?? 'all'}`
+      : parsed.page === 'profile'
+      ? `profile-${parsed.username ?? parsed.userId ?? 'me'}-${parsed.sub ?? 'view'}`
+      : parsed.page === 'settings'
+      ? `settings-${parsed.section ?? 'index'}`
+      : parsed.page === 'create'
+      ? `create-${parsed.mode}`
+      : parsed.page;
+
+  const isChat = parsed.page === 'chat';
+
   return (
-    <div className={`ig-shell ig-shell--${route}`} data-route={route}>
+    <div className={`rb-shell rb-shell--${parsed.page}`} data-page={parsed.page}>
       <NavigationShell />
 
-      <main
-        className={`ig-main ${isCompact ? 'ig-main--compact' : ''} ${
-          route === 'messages' ? 'ig-main--messages' : ''
-        }`}
-      >
+      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''}`}>
         {authBanner}
-
-        <div key={route} className="ig-route-enter">
-          <Suspense fallback={<div className="up-lazy-fallback">Loading…</div>}>
-            {route === 'home' && <HomeFeed />}
-            {route === 'explore' && <ExploreView />}
-            {route === 'activity' && <ActivityView />}
-            {route === 'messages' && <MessagesView />}
-            {route === 'profile' && <ProfileView />}
-            {route === 'settings' && <SettingsView />}
+        <div key={pageKey} className="rb-route-stage">
+          <Suspense fallback={<PageFallback />}>
+            {parsed.page === 'home' && <HomeFeed />}
+            {parsed.page === 'explore' && <ExploreView />}
+            {parsed.page === 'activity' && <ActivityView />}
+            {parsed.page === 'chat' && <MessagesView />}
+            {parsed.page === 'settings' && <SettingsView />}
+            {parsed.page === 'post' && <PostPermalinkPage postId={parsed.postId} />}
+            {parsed.page === 'insights' && <InsightsPage postId={parsed.postId} />}
+            {parsed.page === 'drafts' && <DraftsPage />}
+            {parsed.page === 'saved' && <SavedPage />}
+            {parsed.page === 'likes' && <LikesPage />}
+            {parsed.page === 'closeFriends' && <CloseFriendsPage />}
+            {parsed.page === 'create' && (
+              <CreatePage initialMode={parsed.mode} quotedPostId={parsed.quotedPostId} />
+            )}
+            {parsed.page === 'profile' && parsed.sub === 'edit' && <EditProfilePage />}
+            {parsed.page === 'profile' && parsed.sub !== 'edit' && <ProfileView />}
           </Suspense>
         </div>
       </main>
@@ -138,13 +295,16 @@ const AppWorkspace: React.FC = () => {
 
 export function App() {
   return (
-    <InstagramProvider>
-      <SettingsProvider>
-        <CallProvider>
-          <AppWorkspace />
-        </CallProvider>
-      </SettingsProvider>
-    </InstagramProvider>
+    <RouterProvider>
+      <InstagramProvider>
+        <SettingsProvider>
+          <CallProvider>
+            <RouterBridge />
+            <AppWorkspace />
+          </CallProvider>
+        </SettingsProvider>
+      </InstagramProvider>
+    </RouterProvider>
   );
 }
 

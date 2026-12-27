@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
 import {
   formatGhostRemaining,
   isGhostPost,
@@ -24,6 +25,7 @@ import {
   LockShieldIcon,
   LogOutIcon,
   PlusIcon,
+  SearchIcon,
   SunMoonIcon,
   TimerIcon,
   TrashIcon,
@@ -67,7 +69,8 @@ const SwitchRow: React.FC<{
 );
 
 export const SettingsView: React.FC = () => {
-  const { db, currentUser, getUser, setRoute, toggleTheme, signOutAccount, setModal } = useInstagram();
+  const { db, currentUser, getUser, toggleTheme, signOutAccount, setModal } = useInstagram();
+  const { parsed, navigate, goBack } = useRouter();
   const {
     settings,
     settingsSection,
@@ -98,6 +101,7 @@ export const SettingsView: React.FC = () => {
   const [wordDraft, setWordDraft] = useState('');
   const [linkTitle, setLinkTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
+  const [settingsQuery, setSettingsQuery] = useState('');
 
   const pendingReplies = useMemo(() => {
     const items: { postId: string; postCaption: string; replyId: string; authorName: string; authorUsername: string; text: string }[] = [];
@@ -120,42 +124,69 @@ export const SettingsView: React.FC = () => {
     return items;
   }, [db.posts, currentUser.id, getUser, isReplyPendingApproval]);
 
-  const sections: { id: SettingsSectionId; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'appearance', label: 'Appearance', icon: <SunMoonIcon isDark={db.theme === 'dark'} size={17} /> },
-    { id: 'feeds', label: 'Feeds & Filters', icon: <FilterSlidersIcon size={17} />, badge: settings.customFeeds.length || undefined },
-    { id: 'privacy', label: 'Privacy & Safety', icon: <LockShieldIcon size={17} />, badge: pendingReplies.length || undefined },
-    { id: 'links', label: 'Profile Links', icon: <LinkChainIcon size={16} />, badge: settings.profileLinks.length || undefined },
-    { id: 'notifications', label: 'Notifications', icon: <BellIcon size={17} /> },
-    { id: 'time', label: 'Time Tools', icon: <TimerIcon size={17} /> },
-    { id: 'drafts', label: 'Drafts', icon: <DraftsIcon size={17} />, badge: settings.drafts.length || undefined },
-    { id: 'data', label: 'Account & Data', icon: <DownloadIcon size={17} /> },
+  const sections: { id: SettingsSectionId; label: string; keywords: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: 'appearance', label: 'Appearance', keywords: 'theme dark light mode density font size accent motion stories ghost', icon: <SunMoonIcon isDark={db.theme === 'dark'} size={17} /> },
+    { id: 'feeds', label: 'Feeds & Filters', keywords: 'default feed following sort custom topic hidden words', icon: <FilterSlidersIcon size={17} />, badge: settings.customFeeds.length || undefined },
+    { id: 'privacy', label: 'Privacy & Safety', keywords: 'private likes hide count spoiler reply approvals mute block hidden posts', icon: <LockShieldIcon size={17} />, badge: pendingReplies.length || undefined },
+    { id: 'links', label: 'Profile Links', keywords: 'bio website url reorder links', icon: <LinkChainIcon size={16} />, badge: settings.profileLinks.length || undefined },
+    { id: 'notifications', label: 'Notifications', keywords: 'pause alerts likes replies reposts follows mentions', icon: <BellIcon size={17} /> },
+    { id: 'time', label: 'Time Tools', keywords: 'wellbeing screen time goal break reminder', icon: <TimerIcon size={17} /> },
+    { id: 'drafts', label: 'Drafts', keywords: 'saved unpublished posts', icon: <DraftsIcon size={17} />, badge: settings.drafts.length || undefined },
+    { id: 'data', label: 'Account & Data', keywords: 'export backup json insights reset logout sign out', icon: <DownloadIcon size={17} /> },
   ];
+
+  const q = settingsQuery.trim().toLowerCase();
+  const visibleSections = q
+    ? sections.filter((s) => s.label.toLowerCase().includes(q) || s.keywords.includes(q))
+    : sections;
+
+  const isMobileDetail = parsed.page === 'settings' && Boolean(parsed.section);
+  const openSection = (id: SettingsSectionId) => {
+    setSettingsSection(id);
+    navigate(`/settings/${id}`);
+  };
 
   const goalSec = settings.dailyGoalMin > 0 ? settings.dailyGoalMin * 60 : 0;
   const pct = goalSec > 0 ? Math.min(100, Math.round((todaySeconds / goalSec) * 100)) : 0;
 
   return (
     <div className="tr-settings-page hy-view-enter">
-      <header className="tr-settings-header">
+      <header className="rb-page-head" style={{ marginBottom: 16 }}>
         <button
           type="button"
-          className="tr-icon-btn"
-          aria-label="Back to profile"
-          onClick={() => setRoute('profile')}
+          className="rb-icon-btn"
+          aria-label="Back"
+          onClick={() => {
+            if (isMobileDetail) navigate('/settings');
+            else goBack(`/@${currentUser.username}`);
+          }}
         >
           <ArrowLeftIcon size={20} />
         </button>
-        <h1>Settings</h1>
+        <h1 className="rb-page-title">
+          {isMobileDetail ? sections.find((s) => s.id === settingsSection)?.label ?? 'Settings' : 'Settings'}
+        </h1>
+        <span style={{ minWidth: 36 }} />
       </header>
+
+      <div className="rb-settings-search" style={{ margin: '0 14px 14px' }}>
+        <SearchIcon size={16} />
+        <input
+          type="search"
+          placeholder="Search settings (e.g. privacy, dark mode, links)…"
+          value={settingsQuery}
+          onChange={(e) => setSettingsQuery(e.target.value)}
+        />
+      </div>
 
       <div className="tr-settings-grid">
         <nav className="tr-settings-nav" aria-label="Settings sections">
-          {sections.map((s) => (
+          {visibleSections.map((s) => (
             <button
               key={s.id}
               type="button"
               className={`tr-settings-nav-btn ${settingsSection === s.id ? 'is-active' : ''}`}
-              onClick={() => setSettingsSection(s.id)}
+              onClick={() => openSection(s.id)}
             >
               {s.icon}
               <span>{s.label}</span>

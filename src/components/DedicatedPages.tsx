@@ -1,0 +1,927 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
+import {
+  formatGhostRemaining,
+  isGhostPost,
+  useSettings,
+} from '../context/SettingsContext';
+import { formatCompactNumber } from '../services/instagramApi';
+import { uploadMediaFile } from '../services/mediaStorage';
+import {
+  BookmarkIcon,
+  CameraIcon,
+  ChartIcon,
+  CloseIcon,
+  DraftsIcon,
+  GalleryIcon,
+  GhostIcon,
+  HeartIcon,
+  LinkChainIcon,
+  LockShieldIcon,
+  PollIcon,
+  StarIcon,
+  TrashIcon,
+  VerifiedBadge,
+} from './Icons';
+import { PageHeader } from './NavigationShell';
+import { PostCard } from './PostCard';
+import { RichText } from './RichText';
+import { SmartAutocomplete } from './SmartAutocomplete';
+
+/* ======================== /post/:postId ======================== */
+export const PostPermalinkPage: React.FC<{ postId: string }> = ({ postId }) => {
+  const {
+    db,
+    currentUser,
+    getUser,
+    addComment,
+    toggleLikeComment,
+    deleteComment,
+    allHashtags,
+  } = useInstagram();
+  const { navigate } = useRouter();
+  const { settings, isReplyPendingApproval, approveReply, ignoreReply } = useSettings();
+  const [replyText, setReplyText] = useState('');
+
+  const post = db.posts.find((p) => p.id === postId);
+
+  if (!post) {
+    return (
+      <div className="rb-page-col">
+        <PageHeader title="Thread" backTo="/" />
+        <div className="hy-empty">
+          <p className="hy-empty-title">Post not found</p>
+          <p className="hy-empty-sub">This thread may have been deleted or removed.</p>
+          <button type="button" className="rb-primary-btn" onClick={() => navigate('/')}>
+            Back to Home
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isOwner = post.userId === currentUser.id;
+  const sendReply = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim()) return;
+    addComment(post.id, replyText.trim());
+    setReplyText('');
+  };
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader
+        title="Thread"
+        backTo="/"
+        right={
+          isOwner ? (
+            <button
+              type="button"
+              className="rb-icon-btn"
+              aria-label="Post insights"
+              onClick={() => navigate(`/insights/${post.id}`)}
+            >
+              <ChartIcon size={18} />
+            </button>
+          ) : null
+        }
+      />
+
+      <PostCard post={post} showThreadLine={post.comments.length > 0} />
+
+      <div style={{ padding: '10px 16px', fontSize: 12.5, fontWeight: 700, color: 'var(--rb-ink-2)', borderBottom: '1px solid var(--rb-line)' }}>
+        Replies ({post.comments.length})
+        {settings.replyApprovalMode !== 'off' && isOwner && ' · Approvals active'}
+      </div>
+
+      {post.comments.length === 0 ? (
+        <div className="hy-empty" style={{ padding: '36px 20px' }}>
+          <p className="hy-empty-title">No replies yet</p>
+          <p className="hy-empty-sub">Start the conversation below.</p>
+        </div>
+      ) : (
+        <div>
+          {post.comments.map((c) => {
+            const commenter = getUser(c.userId);
+            if (!commenter) return null;
+            const liked = c.likedByIds.includes(currentUser.id);
+            const pending = isReplyPendingApproval(c.id, c.userId, post.userId);
+            return (
+              <div key={c.id} className="rb-reply-row">
+                <img
+                  src={commenter.avatar}
+                  alt={commenter.username}
+                  className="rb-reply-avatar"
+                  onClick={() => navigate(`/@${commenter.username}`)}
+                />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13.5 }}>
+                    <strong
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => navigate(`/@${commenter.username}`)}
+                    >
+                      {commenter.username}
+                    </strong>
+                    {commenter.verified && <VerifiedBadge size={12} />}
+                    <span style={{ color: 'var(--rb-ink-2)', fontSize: 12 }}>{c.createdAt}</span>
+                    {pending && (
+                      <span className="tr-pending-pill" style={{ marginTop: 0 }}>Pending</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 14.5, lineHeight: 1.45, marginTop: 3, whiteSpace: 'pre-wrap' }}>
+                    <RichText text={c.text} />
+                  </div>
+                  {c.likedByIds.length > 0 && !settings.hideLikeCounts && (
+                    <div style={{ fontSize: 12, color: 'var(--rb-ink-2)', marginTop: 4 }}>
+                      {c.likedByIds.length} {c.likedByIds.length === 1 ? 'like' : 'likes'}
+                    </div>
+                  )}
+                  {pending && (
+                    <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                      <button type="button" className="rb-primary-btn" style={{ height: 28, fontSize: 12 }} onClick={() => approveReply(c.id)}>
+                        Approve
+                      </button>
+                      <button type="button" className="rb-ghost-btn" style={{ height: 28, fontSize: 12 }} onClick={() => ignoreReply(c.id)}>
+                        Hide
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    className="rb-icon-btn"
+                    style={{ width: 30, height: 30 }}
+                    aria-label={liked ? 'Unlike reply' : 'Like reply'}
+                    onClick={() => toggleLikeComment(post.id, c.id)}
+                  >
+                    <HeartIcon active={liked} size={14} color={liked ? 'var(--rb-danger)' : 'currentColor'} />
+                  </button>
+                  {c.userId === currentUser.id && (
+                    <button
+                      type="button"
+                      className="rb-icon-btn"
+                      style={{ width: 30, height: 30, color: 'var(--rb-ink-2)' }}
+                      aria-label="Delete reply"
+                      onClick={() => void deleteComment(c.id)}
+                    >
+                      <TrashIcon size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!post.commentsDisabled && (
+        <form className="rb-reply-bar" onSubmit={sendReply} style={{ position: 'sticky' }}>
+          <div style={{ flex: 1, position: 'relative' }}>
+            <SmartAutocomplete
+              value={replyText}
+              onSelect={setReplyText}
+              users={db.users}
+              hashtags={allHashtags}
+              position="above"
+            />
+            <input
+              type="text"
+              className="rb-reply-input"
+              style={{ width: '100%' }}
+              maxLength={500}
+              placeholder={`Reply to @${getUser(post.userId)?.username ?? 'thread'}…`}
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="rb-primary-btn" disabled={!replyText.trim()}>
+            Reply
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};
+
+/* ======================== /insights & /insights/:postId ======================== */
+export const InsightsPage: React.FC<{ postId?: string }> = ({ postId }) => {
+  const { db, currentUser } = useInstagram();
+  const { navigate } = useRouter();
+  const { todaySeconds } = useSettings();
+
+  const myPosts = useMemo(
+    () => db.posts.filter((p) => p.userId === currentUser.id),
+    [db.posts, currentUser.id]
+  );
+
+  const data = useMemo(() => {
+    const focusPost = postId ? db.posts.find((p) => p.id === postId) : undefined;
+    const scope = focusPost ? [focusPost] : myPosts;
+    const likes = scope.reduce((s, p) => s + p.likedByIds.length, 0);
+    const replies = scope.reduce((s, p) => s + p.comments.length, 0);
+    const reposts = scope.reduce((s, p) => s + p.repostedByIds.length, 0);
+    const saves = scope.reduce((s, p) => s + p.savedByUserIds.length, 0);
+    const total = likes + replies + reposts + saves;
+    const engRate =
+      currentUser.followersCount > 0 && scope.length > 0
+        ? Math.round((total / scope.length / currentUser.followersCount) * 100)
+        : 0;
+
+    const days: { label: string; value: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const start = d.getTime();
+      const end = start + 86_400_000;
+      const dayPosts = scope.filter((p) => p.timestampMs >= start && p.timestampMs < end);
+      days.push({
+        label: d.toLocaleDateString(undefined, { weekday: 'short' }),
+        value: dayPosts.reduce(
+          (s, p) => s + 1 + p.likedByIds.length + p.comments.length + p.repostedByIds.length,
+          0
+        ),
+      });
+    }
+    const maxVal = Math.max(1, ...days.map((d) => d.value));
+    const ranked = [...myPosts].sort(
+      (a, b) =>
+        b.likedByIds.length + b.comments.length * 2 + b.repostedByIds.length * 2 -
+        (a.likedByIds.length + a.comments.length * 2 + a.repostedByIds.length * 2)
+    );
+    return { focusPost, likes, replies, reposts, saves, engRate, days, maxVal, ranked };
+  }, [db.posts, myPosts, postId, currentUser.followersCount]);
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader title={data.focusPost ? 'Post insights' : 'Insights'} backTo={`/@${currentUser.username}`} />
+      <div className="rb-pad">
+        {data.focusPost && (
+          <div className="tr-list-card" onClick={() => navigate(`/post/${data.focusPost!.id}`)} style={{ cursor: 'pointer' }}>
+            <div className="tr-list-card-meta">
+              <strong>{data.focusPost.caption || 'Media post'}</strong>
+              <small>{data.focusPost.createdAt} · Tap to open thread</small>
+            </div>
+          </div>
+        )}
+
+        <div className="tr-kpi-grid">
+          <div className="tr-kpi-card"><strong>{formatCompactNumber(data.likes)}</strong><span>Likes</span></div>
+          <div className="tr-kpi-card"><strong>{formatCompactNumber(data.replies)}</strong><span>Replies</span></div>
+          <div className="tr-kpi-card"><strong>{formatCompactNumber(data.reposts)}</strong><span>Reposts</span></div>
+          <div className="tr-kpi-card"><strong>{formatCompactNumber(data.saves)}</strong><span>Bookmarks</span></div>
+          <div className="tr-kpi-card"><strong>{data.engRate}%</strong><span>Eng. rate</span></div>
+          <div className="tr-kpi-card"><strong>{Math.floor(todaySeconds / 60)}m</strong><span>Active today</span></div>
+        </div>
+
+        <div>
+          <strong style={{ fontSize: 13.5, display: 'block', marginBottom: 8 }}>7-day activity</strong>
+          <div className="tr-bar-chart" style={{ height: 140 }}>
+            {data.days.map((d) => (
+              <div key={d.label} className="tr-bar-col">
+                <div className="tr-bar-fill" style={{ height: `${Math.max(5, Math.round((d.value / data.maxVal) * 82))}%` }} />
+                <span>{d.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {!data.focusPost && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <strong style={{ fontSize: 14 }}>Top posts ({data.ranked.length})</strong>
+            {data.ranked.length === 0 ? (
+              <small style={{ color: 'var(--rb-ink-2)' }}>Publish posts to see performance rankings here.</small>
+            ) : (
+              data.ranked.slice(0, 12).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="tr-list-card"
+                  style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }}
+                  onClick={() => navigate(`/insights/${p.id}`)}
+                >
+                  <div className="tr-list-card-meta">
+                    <strong>{p.caption || 'Media post'}</strong>
+                    <small>
+                      {p.likedByIds.length} likes · {p.comments.length} replies · {p.repostedByIds.length} reposts · {p.createdAt}
+                    </small>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ======================== /drafts ======================== */
+export const DraftsPage: React.FC = () => {
+  const { navigate } = useRouter();
+  const { settings, deleteDraft, requestLoadDraft } = useSettings();
+  const [query, setQuery] = useState('');
+
+  const filtered = settings.drafts.filter(
+    (d) =>
+      !query.trim() ||
+      d.caption.toLowerCase().includes(query.toLowerCase()) ||
+      d.topic.toLowerCase().includes(query.toLowerCase())
+  );
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader
+        title={`Drafts (${settings.drafts.length})`}
+        backTo="/"
+        right={
+          <button type="button" className="rb-primary-btn" style={{ height: 32, fontSize: 12.5 }} onClick={() => navigate('/create')}>
+            New
+          </button>
+        }
+      />
+      <div className="rb-pad">
+        <input
+          type="search"
+          className="ig-input-field"
+          placeholder="Search drafts…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {filtered.length === 0 ? (
+          <div className="hy-empty">
+            <DraftsIcon size={28} />
+            <p className="hy-empty-title">No drafts saved</p>
+            <p className="hy-empty-sub">Unfinished posts and Ghost thoughts live here.</p>
+          </div>
+        ) : (
+          filtered.map((d) => (
+            <div key={d.id} className="tr-list-card">
+              <div className="tr-list-card-meta">
+                <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {d.isGhost && <GhostIcon size={13} />}
+                  <span>{d.caption || '(Poll / empty draft)'}</span>
+                </strong>
+                <small>
+                  {d.topic ? `${d.topic} · ` : ''}
+                  {new Date(d.updatedAtMs).toLocaleString()}
+                </small>
+              </div>
+              <div className="tr-list-actions">
+                <button
+                  type="button"
+                  className="rb-primary-btn"
+                  style={{ height: 32, fontSize: 12.5 }}
+                  onClick={() => {
+                    requestLoadDraft(d);
+                    navigate('/create');
+                  }}
+                >
+                  Resume
+                </button>
+                <button type="button" className="rb-icon-btn" aria-label="Delete draft" onClick={() => deleteDraft(d.id)}>
+                  <TrashIcon size={15} />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ======================== /saved ======================== */
+export const SavedPage: React.FC = () => {
+  const { db, currentUser, createCollection } = useInstagram();
+  const [selectedId, setSelectedId] = useState('all');
+  const [newName, setNewName] = useState('');
+
+  const posts = useMemo(() => {
+    const all = db.posts.filter((p) => p.savedByUserIds.includes(currentUser.id));
+    if (selectedId === 'all') return all;
+    const col = db.collections.find((c) => c.id === selectedId);
+    return col ? all.filter((p) => col.postIds.includes(p.id)) : all;
+  }, [db.posts, db.collections, currentUser.id, selectedId]);
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader title="Saved" backTo={`/@${currentUser.username}`} />
+      <div className="hy-pill-strip no-scrollbar hy-collections-strip" style={{ padding: '10px 14px', borderBottom: '1px solid var(--rb-line)' }}>
+        <button type="button" className={`hy-filter-pill ${selectedId === 'all' ? 'is-active' : ''}`} onClick={() => setSelectedId('all')}>
+          All saved
+        </button>
+        {db.collections.map((c) => (
+          <button key={c.id} type="button" className={`hy-filter-pill ${selectedId === c.id ? 'is-active' : ''}`} onClick={() => setSelectedId(c.id)}>
+            {c.name} ({c.postIds.length})
+          </button>
+        ))}
+        <form
+          className="hy-new-collection"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newName.trim()) return;
+            createCollection(newName.trim());
+            setNewName('');
+          }}
+        >
+          <input type="text" placeholder="+ New collection" value={newName} onChange={(e) => setNewName(e.target.value)} />
+        </form>
+      </div>
+      {posts.length === 0 ? (
+        <div className="hy-empty">
+          <BookmarkIcon size={28} />
+          <p className="hy-empty-title">No saved posts</p>
+          <p className="hy-empty-sub">Bookmark posts to organize them into collections.</p>
+        </div>
+      ) : (
+        posts.map((p, i) => <PostCard key={p.id} post={p} index={i} />)
+      )}
+    </div>
+  );
+};
+
+/* ======================== /likes ======================== */
+export const LikesPage: React.FC = () => {
+  const { db, currentUser } = useInstagram();
+  const { settings } = useSettings();
+  const posts = useMemo(
+    () =>
+      db.posts
+        .filter((p) => p.likedByIds.includes(currentUser.id))
+        .sort((a, b) => b.timestampMs - a.timestampMs),
+    [db.posts, currentUser.id]
+  );
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader title="Your likes" backTo={`/@${currentUser.username}`} />
+      {settings.privateLikes && (
+        <div className="tr-feed-subbar">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <LockShieldIcon size={13} /> Private likes enabled — visible only to you
+          </span>
+        </div>
+      )}
+      {posts.length === 0 ? (
+        <div className="hy-empty">
+          <HeartIcon size={28} color="currentColor" />
+          <p className="hy-empty-title">No liked posts yet</p>
+          <p className="hy-empty-sub">Tap the heart on any post to save it here.</p>
+        </div>
+      ) : (
+        posts.map((p, i) => <PostCard key={p.id} post={p} index={i} />)
+      )}
+    </div>
+  );
+};
+
+/* ======================== /close-friends ======================== */
+export const CloseFriendsPage: React.FC = () => {
+  const { db, currentUser, closeFriendIds, toggleCloseFriend } = useInstagram();
+  const [search, setSearch] = useState('');
+
+  const list = db.users
+    .filter((u) => u.id !== currentUser.id)
+    .filter(
+      (u) =>
+        !search.trim() ||
+        u.username.toLowerCase().includes(search.toLowerCase()) ||
+        u.fullName.toLowerCase().includes(search.toLowerCase())
+    );
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader title={`Close Friends (${closeFriendIds.length})`} backTo={`/@${currentUser.username}`} />
+      <div className="rb-pad">
+        <input
+          type="search"
+          className="ig-input-field"
+          placeholder="Search people…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        {list.length === 0 ? (
+          <small style={{ color: 'var(--rb-ink-2)' }}>No matching accounts.</small>
+        ) : (
+          list.map((u) => {
+            const active = closeFriendIds.includes(u.id);
+            return (
+              <div key={u.id} className="tr-list-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <img src={u.avatar} alt={u.username} style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover' }} />
+                  <div className="tr-list-card-meta">
+                    <strong>{u.fullName}</strong>
+                    <small>@{u.username}</small>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={active ? 'rb-primary-btn' : 'rb-ghost-btn'}
+                  style={{ height: 32, fontSize: 12.5 }}
+                  onClick={() => toggleCloseFriend(u.id)}
+                >
+                  <StarIcon size={12} filled={active} />
+                  {active ? 'Added' : 'Add'}
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ======================== /create & /compose/story ======================== */
+export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?: string }> = ({
+  initialMode,
+  quotedPostId,
+}) => {
+  const { db, currentUser, createPost, createStory, setModal, showToast, allHashtags } = useInstagram();
+  const { navigate } = useRouter();
+  const { pendingDraftToLoad, consumePendingDraft, saveDraft, deleteDraft } = useSettings();
+
+  const [mode, setMode] = useState<'post' | 'story'>(initialMode);
+  const [caption, setCaption] = useState(() => pendingDraftToLoad?.caption ?? '');
+  const [topic, setTopic] = useState(() => pendingDraftToLoad?.topic ?? '');
+  const [location, setLocation] = useState('');
+  const [isGhost, setIsGhost] = useState(() => pendingDraftToLoad?.isGhost ?? false);
+  const [isCloseFriends, setIsCloseFriends] = useState(false);
+  const [stickerText, setStickerText] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [showPoll, setShowPoll] = useState(() => Boolean(pendingDraftToLoad && pendingDraftToLoad.pollOptions.length >= 2));
+  const [pollOptions, setPollOptions] = useState<string[]>(() =>
+    pendingDraftToLoad && pendingDraftToLoad.pollOptions.length >= 2 ? pendingDraftToLoad.pollOptions : ['', '']
+  );
+  const [draftId, setDraftId] = useState<string | undefined>(() => pendingDraftToLoad?.id);
+  const [uploading, setUploading] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (pendingDraftToLoad) consumePendingDraft();
+  }, [pendingDraftToLoad, consumePendingDraft]);
+
+  const quotedPost = quotedPostId ? db.posts.find((p) => p.id === quotedPostId) : undefined;
+
+  const pickFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).slice(0, mode === 'story' ? 1 : 4 - photos.length);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setUploading(true);
+    try {
+      const purpose = mode === 'story' ? 'story' : files.length + photos.length > 1 ? 'carousel' : 'post';
+      const uploaded = await Promise.all(files.map((f) => uploadMediaFile(f, purpose)));
+      setPhotos((prev) => (mode === 'story' ? [uploaded[0].url] : [...prev, ...uploaded.map((u) => u.url)].slice(0, 4)));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not attach image.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const canPublish =
+    !posting &&
+    !uploading &&
+    (mode === 'story'
+      ? photos.length > 0
+      : caption.trim().length > 0 ||
+        photos.length > 0 ||
+        Boolean(quotedPost) ||
+        (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
+
+  const publish = async () => {
+    if (!canPublish) return;
+    setPosting(true);
+    try {
+      if (mode === 'story') {
+        await createStory({
+          mediaSrc: photos[0],
+          caption: caption.trim(),
+          stickerText: stickerText.trim(),
+          filter: 'normal',
+          isCloseFriends,
+        });
+        navigate('/');
+      } else {
+        const finalTopic = isGhost ? 'Ghost' : topic.trim();
+        await createPost({
+          kind: photos.length > 1 ? 'carousel' : photos.length === 0 ? 'thread' : 'post',
+          images: photos,
+          aspect: '4/5',
+          filter: 'normal',
+          brightness: 1,
+          contrast: 1,
+          saturate: 1,
+          caption,
+          topic: finalTopic,
+          location: location.trim(),
+          category: finalTopic || 'General',
+          quotedPostId: quotedPost?.id,
+          pollOptions: showPoll ? pollOptions.filter((o) => o.trim()) : undefined,
+          commentsDisabled: false,
+        });
+        if (draftId) deleteDraft(draftId);
+        navigate(isGhost ? '/ghost' : '/');
+      }
+    } catch {
+      // handled with toast
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  return (
+    <div className="rb-page-col" style={{ display: 'flex', flexDirection: 'column' }}>
+      <PageHeader
+        title={mode === 'story' ? 'New story' : isGhost ? 'New Ghost post' : 'New post'}
+        backTo="/"
+        right={
+          <button
+            type="button"
+            className="rb-ghost-btn"
+            style={{ height: 32, fontSize: 12.5 }}
+            onClick={() => setModal({ type: 'create', initialMode: mode, quotedPostId })}
+          >
+            <CameraIcon size={15} /> Camera
+          </button>
+        }
+      />
+
+      <div className="rb-tabs">
+        <button type="button" className={`rb-tab ${mode === 'post' ? 'is-active' : ''}`} onClick={() => setMode('post')}>
+          Post
+        </button>
+        <button type="button" className={`rb-tab ${mode === 'story' ? 'is-active' : ''}`} onClick={() => setMode('story')}>
+          Story
+        </button>
+      </div>
+
+      <div className="rb-compose-page-card" style={{ flex: 1 }}>
+        <img src={currentUser.avatar} alt={currentUser.username} className="rb-compose-avatar" />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 14 }}>{currentUser.username}</strong>
+            {mode === 'post' && (
+              <input
+                type="text"
+                className="tr-chip"
+                style={{ border: '1px solid var(--rb-line)', background: 'transparent', outline: 'none', maxWidth: 160 }}
+                placeholder="› Add topic"
+                value={isGhost ? 'Ghost' : topic}
+                disabled={isGhost}
+                maxLength={32}
+                onChange={(e) => setTopic(e.target.value)}
+              />
+            )}
+          </div>
+
+          <SmartAutocomplete value={caption} onSelect={setCaption} users={db.users} hashtags={allHashtags} position="below" />
+          <textarea
+            className="rb-compose-textarea"
+            maxLength={mode === 'story' ? 300 : 2200}
+            placeholder={mode === 'story' ? 'Add a caption to your story…' : isGhost ? 'Share a 24h disappearing thought…' : "What's new?"}
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+            autoFocus
+          />
+
+          {photos.length > 0 && (
+            <div className="hy-composer-media">
+              {photos.map((src, idx) => (
+                <div key={`${idx}-${src.slice(-10)}`} className="hy-composer-media-item">
+                  <img src={src} alt={`Attachment ${idx + 1}`} />
+                  <button type="button" aria-label="Remove" onClick={() => setPhotos((p) => p.filter((_, i) => i !== idx))}>
+                    <CloseIcon size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {mode === 'story' && (
+            <div style={{ display: 'grid', gap: 8 }}>
+              <input
+                type="text"
+                className="ig-input-field"
+                placeholder="Optional sticker text (e.g. Weekend vibes)"
+                value={stickerText}
+                maxLength={60}
+                onChange={(e) => setStickerText(e.target.value)}
+              />
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={isCloseFriends} onChange={(e) => setIsCloseFriends(e.target.checked)} />
+                <StarIcon size={14} filled={isCloseFriends} /> Share to Close Friends only
+              </label>
+            </div>
+          )}
+
+          {mode === 'post' && showPoll && (
+            <div className="hy-composer-poll">
+              {pollOptions.map((opt, idx) => (
+                <input
+                  key={idx}
+                  type="text"
+                  className="ig-input-field"
+                  maxLength={60}
+                  placeholder={`Option ${idx + 1}`}
+                  value={opt}
+                  onChange={(e) => setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
+                />
+              ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                {pollOptions.length < 4 ? (
+                  <button type="button" className="hy-link-btn" onClick={() => setPollOptions((p) => [...p, ''])}>+ Add option</button>
+                ) : <span />}
+                <button type="button" className="hy-muted-btn" onClick={() => { setShowPoll(false); setPollOptions(['', '']); }}>
+                  Remove poll
+                </button>
+              </div>
+            </div>
+          )}
+
+          {mode === 'post' && (
+            <input
+              type="text"
+              className="ig-input-field"
+              placeholder="Location (optional)"
+              maxLength={80}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+            />
+          )}
+
+          {quotedPost && (
+            <div className="hy-quote-card">
+              <small style={{ color: 'var(--rb-ink-2)' }}>Quoting {isGhostPost(quotedPost) ? `Ghost (${formatGhostRemaining(quotedPost.timestampMs)})` : 'post'}</small>
+              <p className="hy-quote-text">{quotedPost.caption.slice(0, 180)}</p>
+            </div>
+          )}
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple={mode === 'post'}
+            style={{ display: 'none' }}
+            onChange={(e) => void pickFiles(e)}
+          />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <button type="button" className="tr-composer-chip" onClick={() => fileRef.current?.click()}>
+              <GalleryIcon size={14} /> {uploading ? 'Uploading…' : 'Photo'}
+            </button>
+            {mode === 'post' && (
+              <>
+                <button type="button" className={`tr-composer-chip ${showPoll ? 'is-active' : ''}`} onClick={() => setShowPoll((v) => !v)}>
+                  <PollIcon size={14} /> Poll
+                </button>
+                <button type="button" className={`tr-composer-chip ${isGhost ? 'is-active' : ''}`} onClick={() => setIsGhost((v) => !v)}>
+                  <GhostIcon size={14} /> Ghost 24h
+                </button>
+                <button
+                  type="button"
+                  className="tr-composer-chip"
+                  onClick={() => setCaption((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}||spoiler||`)}
+                >
+                  || Spoiler
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="rb-compose-foot">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {mode === 'post' && (
+            <button
+              type="button"
+              className="rb-ghost-btn"
+              style={{ height: 34, fontSize: 13 }}
+              disabled={!caption.trim() && pollOptions.every((o) => !o.trim())}
+              onClick={() => {
+                const saved = saveDraft({ caption, topic, isGhost, pollOptions: showPoll ? pollOptions : [] }, draftId);
+                setDraftId(saved.id);
+                navigate('/drafts');
+              }}
+            >
+              <DraftsIcon size={14} /> Save draft
+            </button>
+          )}
+          <small style={{ color: 'var(--rb-ink-2)' }}>{(mode === 'story' ? 300 : 2200) - caption.length}</small>
+        </div>
+        <button type="button" className="rb-primary-btn" disabled={!canPublish} onClick={() => void publish()}>
+          {posting ? 'Publishing…' : mode === 'story' ? 'Share story' : isGhost ? 'Post Ghost' : 'Post'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/* ======================== /@:username/edit ======================== */
+export const EditProfilePage: React.FC = () => {
+  const { currentUser, updateProfile, showToast } = useInstagram();
+  const { navigate } = useRouter();
+
+  const [fullName, setFullName] = useState(currentUser.fullName);
+  const [username, setUsername] = useState(currentUser.username);
+  const [bio, setBio] = useState(currentUser.bio);
+  const [category, setCategory] = useState(currentUser.category ?? '');
+  const [website, setWebsite] = useState(currentUser.website ?? '');
+  const [avatar, setAvatar] = useState(currentUser.avatar);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const pickAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    try {
+      const res = await uploadMediaFile(file, 'avatar');
+      setAvatar(res.url);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not update photo.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await updateProfile({ fullName, username, bio, category, website, avatar });
+      navigate(`/@${username.trim().toLowerCase() || currentUser.username}`);
+    } catch {
+      // toast handles errors
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rb-page-col">
+      <PageHeader title="Edit profile" backTo={`/@${currentUser.username}`} />
+      <form className="rb-pad" onSubmit={(e) => void handleSave(e)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <img
+            src={avatar}
+            alt={username}
+            style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--rb-line)' }}
+          />
+          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void pickAvatar(e)} />
+          <button type="button" className="rb-ghost-btn" onClick={() => fileRef.current?.click()} disabled={uploading}>
+            {uploading ? 'Uploading…' : 'Change photo'}
+          </button>
+        </div>
+
+        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
+          Name
+          <input type="text" className="ig-input-field" value={fullName} maxLength={80} onChange={(e) => setFullName(e.target.value)} required />
+        </label>
+        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
+          Username (unique)
+          <input type="text" className="ig-input-field" value={username} maxLength={30} onChange={(e) => setUsername(e.target.value.toLowerCase())} required />
+        </label>
+        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
+          Bio
+          <textarea rows={3} className="ig-input-field" value={bio} maxLength={300} onChange={(e) => setBio(e.target.value)} />
+        </label>
+        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
+          Category / Role
+          <input type="text" className="ig-input-field" value={category} maxLength={50} placeholder="Creator, Designer, Developer…" onChange={(e) => setCategory(e.target.value)} />
+        </label>
+        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
+          Primary Website
+          <input type="text" className="ig-input-field" value={website} maxLength={120} placeholder="https://…" onChange={(e) => setWebsite(e.target.value)} />
+        </label>
+
+        <button
+          type="button"
+          className="tr-list-card"
+          style={{ width: '100%', cursor: 'pointer', textAlign: 'left' }}
+          onClick={() => navigate('/settings/links')}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+            <LinkChainIcon size={15} /> Manage multiple bio links
+          </span>
+          <small style={{ color: 'var(--rb-ink-2)' }}>→</small>
+        </button>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+          <button type="button" className="rb-ghost-btn" onClick={() => navigate(`/@${currentUser.username}`)}>
+            Cancel
+          </button>
+          <button type="submit" className="rb-primary-btn" disabled={saving || uploading}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};

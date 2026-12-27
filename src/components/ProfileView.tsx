@@ -17,6 +17,7 @@ import {
   VerifiedBadge,
 } from './Icons';
 import { PostCard } from './PostCard';
+import { useRouter } from '../context/RouterContext';
 import { useSettings } from '../context/SettingsContext';
 
 export const ProfileView: React.FC = () => {
@@ -30,7 +31,6 @@ export const ProfileView: React.FC = () => {
     isFollowing,
     toggleFollow,
     startOrOpenThread,
-    setRoute,
     setModal,
     createCollection,
     toggleTheme,
@@ -38,7 +38,8 @@ export const ProfileView: React.FC = () => {
     closeFriendIds,
     deleteHighlight,
   } = useInstagram();
-  const { settings, setThreadsModal, setSettingsSection } = useSettings();
+  const { navigate } = useRouter();
+  const { settings } = useSettings();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [newCollectionName, setNewCollectionName] = useState('');
@@ -46,7 +47,10 @@ export const ProfileView: React.FC = () => {
   const user = getUser(profileUserId) ?? currentUser;
   const isMe = user.id === currentUser.id;
   const tab = (profileTab === 'saved' || profileTab === 'likes') && !isMe ? 'posts' : profileTab;
-  const setTab = setProfileTab;
+  const setTab = (next: typeof profileTab) => {
+    setProfileTab(next);
+    navigate(next === 'posts' ? `/@${user.username}` : `/@${user.username}/${next}`);
+  };
   const following = isFollowing(user.id);
 
   const tabs = useMemo(
@@ -221,7 +225,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 className="hy-prof-btn"
-                onClick={() => setModal({ type: 'editProfile' })}
+                onClick={() => navigate(`/@${currentUser.username}/edit`)}
               >
                 Edit profile
               </button>
@@ -239,7 +243,7 @@ export const ProfileView: React.FC = () => {
                 className="hy-prof-icon-btn"
                 aria-label="Account insights"
                 title="Account insights"
-                onClick={() => setThreadsModal({ type: 'insights' })}
+                onClick={() => navigate('/insights')}
               >
                 <ChartIcon size={17} />
               </button>
@@ -249,10 +253,7 @@ export const ProfileView: React.FC = () => {
                 className="hy-prof-icon-btn"
                 aria-label="Settings"
                 title="Settings"
-                onClick={() => {
-                  setSettingsSection('appearance');
-                  setRoute('settings');
-                }}
+                onClick={() => navigate('/settings')}
               >
                 <SettingsGearIcon size={17} />
               </button>
@@ -279,8 +280,8 @@ export const ProfileView: React.FC = () => {
                 type="button"
                 className="hy-prof-btn"
                 onClick={() => {
-                  startOrOpenThread(user.id);
-                  setRoute('messages');
+                  const tid = startOrOpenThread(user.id);
+                  navigate(`/chat/${tid}`);
                 }}
               >
                 Message
@@ -305,7 +306,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               className="up-cf-pill"
-              onClick={() => setModal({ type: 'closeFriends' })}
+              onClick={() => navigate('/close-friends')}
             >
               <StarIcon size={12} filled />
               <span>Close Friends{closeFriendIds.length > 0 ? ` (${closeFriendIds.length})` : ''}</span>
@@ -313,7 +314,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               className="tr-rail-pill-btn"
-              onClick={() => setThreadsModal({ type: 'drafts' })}
+              onClick={() => navigate('/drafts')}
             >
               <DraftsIcon size={13} />
               <span>Drafts{settings.drafts.length > 0 ? ` (${settings.drafts.length})` : ''}</span>

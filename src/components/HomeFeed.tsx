@@ -7,6 +7,7 @@ import {
   triggerFeedRefresh,
 } from './FeedBrandMotion';
 import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
 import {
   isGhostExpired,
   isGhostPost,
@@ -43,11 +44,11 @@ export const HomeFeed: React.FC = () => {
     setModal,
     showToast,
   } = useInstagram();
+  const { parsed, navigate } = useRouter();
   const {
     settings,
     updateSettings,
     setThreadsModal,
-    setSettingsSection,
     pendingDraftToLoad,
     consumePendingDraft,
     saveDraft,
@@ -56,7 +57,20 @@ export const HomeFeed: React.FC = () => {
     todaySeconds,
   } = useSettings();
 
-  const [feedTab, setFeedTab] = useState<string>(() => settings.defaultFeed || 'for_you');
+  const urlTab = parsed.page === 'home' ? parsed.tab : settings.defaultFeed || 'for_you';
+  const [feedTab, setFeedTabState] = useState<string>(() => urlTab);
+  const setFeedTab = (tab: string) => {
+    setFeedTabState(tab);
+    if (tab === 'for_you') navigate('/');
+    else if (tab === 'following') navigate('/following');
+    else if (tab === 'ghost') navigate('/ghost');
+    else navigate(`/feed/${tab}`);
+  };
+  useEffect(() => {
+    if (parsed.page === 'home' && parsed.tab !== feedTab) {
+      setFeedTabState(parsed.tab);
+    }
+  }, [parsed, feedTab]);
 
   // Expandable Threads / X inline "What's new?" composer
   const [composerExpanded, setComposerExpanded] = useState(false);
@@ -863,24 +877,21 @@ export const HomeFeed: React.FC = () => {
             <button
               type="button"
               className="tr-rail-pill-btn"
-              onClick={() => setThreadsModal({ type: 'drafts' })}
+              onClick={() => navigate('/drafts')}
             >
               <DraftsIcon size={13} /> Drafts{settings.drafts.length > 0 ? ` (${settings.drafts.length})` : ''}
             </button>
             <button
               type="button"
               className="tr-rail-pill-btn"
-              onClick={() => setThreadsModal({ type: 'insights' })}
+              onClick={() => navigate('/insights')}
             >
               <ChartIcon size={13} /> Insights
             </button>
             <button
               type="button"
               className="tr-rail-pill-btn"
-              onClick={() => {
-                setSettingsSection('appearance');
-                setRoute('settings');
-              }}
+              onClick={() => navigate('/settings')}
             >
               <SettingsGearIcon size={13} /> Settings
             </button>
