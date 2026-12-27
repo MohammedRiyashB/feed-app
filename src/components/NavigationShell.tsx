@@ -27,6 +27,7 @@ import {
   SunMoonIcon,
   VerifiedBadge,
 } from './Icons';
+import { AccountSwitcherSheet } from './AccountSwitcherSheet';
 
 export const NavigationShell: React.FC = () => {
   const {
@@ -42,7 +43,32 @@ export const NavigationShell: React.FC = () => {
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const profHoldRef = useRef<number | null>(null);
+  const profLongFiredRef = useRef(false);
+
+  const startProfHold = () => {
+    profLongFiredRef.current = false;
+    if (profHoldRef.current) window.clearTimeout(profHoldRef.current);
+    profHoldRef.current = window.setTimeout(() => {
+      profLongFiredRef.current = true;
+      setSwitcherOpen(true);
+    }, 420);
+  };
+  const cancelProfHold = () => {
+    if (profHoldRef.current) {
+      window.clearTimeout(profHoldRef.current);
+      profHoldRef.current = null;
+    }
+  };
+  const handleProfClick = () => {
+    if (profLongFiredRef.current) {
+      profLongFiredRef.current = false;
+      return;
+    }
+    go(`/@${currentUser.username}`);
+  };
 
   const quietNow =
     settings.notificationPrefs.pauseAll ||
@@ -322,8 +348,16 @@ export const NavigationShell: React.FC = () => {
             id="nav-profile"
             type="button"
             className={`rb-rail-btn ${isProfile ? 'is-active' : ''}`}
-            onClick={() => go(`/@${currentUser.username}`)}
-            title={`Profile (/@${currentUser.username})`}
+            onPointerDown={startProfHold}
+            onPointerUp={cancelProfHold}
+            onPointerLeave={cancelProfHold}
+            onPointerCancel={cancelProfHold}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setSwitcherOpen(true);
+            }}
+            onClick={handleProfClick}
+            title={`Profile (/@${currentUser.username}) · Hold to switch accounts`}
             aria-label="Profile"
           >
             <img src={currentUser.avatar} alt={currentUser.username} className="rb-rail-avatar" />
@@ -447,6 +481,19 @@ export const NavigationShell: React.FC = () => {
                 </span>
               </span>
             </button>
+            <button
+              type="button"
+              className="rb-menu-item"
+              onClick={() => {
+                setSheetOpen(false);
+                setSwitcherOpen(true);
+              }}
+            >
+              <span className="rb-menu-item-left">
+                <PlusIcon size={17} />
+                <span>Switch accounts</span>
+              </span>
+            </button>
             <div className="rb-menu-sep" />
             {menuContent}
           </div>
@@ -514,15 +561,26 @@ export const NavigationShell: React.FC = () => {
         </button>
 
         <button
+          id="mobile-profile-btn"
           type="button"
           className={`rb-dock-btn ${isProfile ? 'is-active' : ''}`}
-          aria-label="Profile"
-          onClick={() => go(`/@${currentUser.username}`)}
+          aria-label="Profile (hold to switch accounts)"
+          onPointerDown={startProfHold}
+          onPointerUp={cancelProfHold}
+          onPointerLeave={cancelProfHold}
+          onPointerCancel={cancelProfHold}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setSwitcherOpen(true);
+          }}
+          onClick={handleProfClick}
         >
           <img src={currentUser.avatar} alt={currentUser.username} className="rb-dock-avatar" />
         </button>
       </nav>
       )}
+
+      <AccountSwitcherSheet open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </>
   );
 };

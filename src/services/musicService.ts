@@ -1,6 +1,6 @@
 // Instagram-style Songs / Music search, compact Firestore-safe encoding,
-// global mute-respecting audio controller with feed auto-switching,
-// saved-audio bookmarks, and /audio/:slug routing helpers.
+// intelligent single-owner audio arbiter (story > audio-page > lightbox > feed),
+// global mute-respecting controller, saved-audio bookmarks, and /audio/:slug helpers.
 
 export interface SongTrack {
   id: string;
@@ -9,6 +9,8 @@ export interface SongTrack {
   previewUrl: string;
   artworkUrl?: string;
 }
+
+export type AudioContextMode = 'none' | 'feed' | 'story' | 'audio-page' | 'lightbox';
 
 const SONG_TAG_RE = /\n?\[\[song:([^\]]+)\]\]\s*$/;
 const SAVED_SONGS_KEY = 'feed_saved_songs_v1';
@@ -192,25 +194,48 @@ export async function searchSongs(query: string): Promise<SongTrack[]> {
     });
 }
 
-// ---- Global Singleton Preview Audio Controller ----
+// ---- Intelligent Global Singleton Audio Arbiter ----
 export interface AudioSnapshot {
   url: string | null;
   sourceKey: string | null;
+  mode: AudioContextMode;
   playing: boolean;
   muted: boolean;
+}
+
+interface VisiblePostEntry {
+  song: SongTrack;
+  ratio: number;
+  distance: number; // px from viewport vertical center
 }
 
 let sharedAudio: HTMLAudioElement | null = null;
 let currentUrl: string | null = null;
 let currentSourceKey: string | null = null;
+let activeMode: AudioContextMode = 'none';
 let isPlaying = false;
-let globalMuted = true; // Respect browser autoplay & user intent: muted until tapped
+let globalMuted = true; // Respect browser autoplay & user intent
+let visibilityHooked = false;
+const feedVisiblePosts = new Map<string, VisiblePostEntry>();
 const listeners = new Set<(snap: AudioSnapshot) => void>();
+
+function ensureVisibilityListener() {
+  if (visibilityHooked || typeof document === 'undefined') return;
+  visibilityHooked = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && sharedAudio && !sharedAudio.paused) {
+      sharedAudio.pause();
+      isPlaying = false;
+      emit();
+    }
+  });
+}
 
 function emit() {
   const snap: AudioSnapshot = {
     url: currentUrl,
     sourceKey: currentSourceKey,
+    mode: activeMode,
     playing: isPlaying && !globalMuted,
     muted: globalMuted,
   };
@@ -218,6 +243,7 @@ function emit() {
 }
 
 function getAudio(): HTMLAudioElement {
+  ensureVisibilityListener();
   if (!sharedAudio) {
     sharedAudio = new Audio();
     sharedAudio.loop = true;
@@ -238,8 +264,161 @@ function getAudio(): HTMLAudioElement {
   return sharedAudio;
 }
 
+function hardPause() {
+  if (sharedAudio) {
+    sharedAudio.pause();
+  }
+  isPlaying = false;
+}
+
+function hardStop() {
+  if (sharedAudio) {
+    sharedAudio.pause();
+    sharedAudio.removeAttribute('src');
+    sharedAudio.load();
+  }
+  currentUrl = null;
+  currentSourceKey = null;
+  isPlaying = false;
+}
+
+function inferMode(sourceKey: string): AudioContextMode {
+  if (sourceKey.startsWith('story:')) return 'story';
+  if (sourceKey.startsWith('audio-page:')) return 'audio-page';
+  if (sourceKey.startsWith('lightbox:')) return 'lightbox';
+  if (sourceKey.startsWith('post:')) return 'feed';
+  return activeMode;
+}
+
+function modeAllowed(requested: AudioContextMode): boolean {
+  if (activeMode === 'story') return requested === 'story';
+  if (activeMode === 'lightbox') return requested === 'lightbox';
+  if (activeMode === 'audio-page') return requested === 'audio-page';
+  if (activeMode === 'feed') return requested === 'feed';
+  return false;
+}
+
+function evaluateBestFeedPost() {
+  if (activeMode !== 'feed' || globalMuted) return;
+  let bestId: string | null = null;
+  let bestEntry: VisiblePostEntry | null = null;
+  let bestScore = -Infinity;
+
+  feedVisiblePosts.forEach((entry, postId) => {
+    if (entry.ratio < 0.42) return;
+    // Favor highest visible fraction and closest to viewport center
+    const score = entry.ratio * 100 - Math.min(entry.distance / 12, 45);
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = postId;
+      bestEntry = entry;
+    }
+  });
+
+  if (!bestId || !bestEntry) {
+    if (currentSourceKey?.startsWith('post:')) {
+      hardPause();
+      emit();
+    }
+    return;
+  }
+
+  const chosen: VisiblePostEntry = bestEntry;
+  const targetKey = `post:${bestId}`;
+  if (currentSourceKey === targetKey && currentUrl === chosen.song.previewUrl && isPlaying) {
+    return;
+  }
+  const audio = getAudio();
+  currentSourceKey = targetKey;
+  if (currentUrl !== chosen.song.previewUrl) {
+    currentUrl = chosen.song.previewUrl;
+    audio.src = chosen.song.previewUrl;
+    audio.currentTime = 0;
+  }
+  void audio.play().catch(() => {
+    isPlaying = false;
+    emit();
+  });
+  emit();
+}
+
 export function isMusicMuted(): boolean {
   return globalMuted;
+}
+
+export function getAudioContextMode(): AudioContextMode {
+  return activeMode;
+}
+
+/**
+ * Transitions the global audio owner. Leaving the feed or opening a story
+ * immediately halts previous playback so audio never leaks between views.
+ */
+export function setAudioContext(next: AudioContextMode): void {
+  if (activeMode === next) return;
+  activeMode = next;
+  if (next === 'none') {
+    feedVisiblePosts.clear();
+    hardStop();
+    emit();
+    return;
+  }
+  if (next === 'story') {
+    // Pause feed track immediately; StoryViewer will play its own song (or stay silent)
+    hardStop();
+    emit();
+    return;
+  }
+  if (next === 'audio-page') {
+    hardStop();
+    emit();
+    return;
+  }
+  if (next === 'feed') {
+    if (currentSourceKey && !currentSourceKey.startsWith('post:')) {
+      hardStop();
+    }
+    emit();
+    evaluateBestFeedPost();
+  }
+}
+
+/**
+ * Clears tracked feed posts and stops any stale feed audio when switching tabs/routes.
+ */
+export function resetFeedAudio(): void {
+  feedVisiblePosts.clear();
+  if (activeMode === 'feed' || currentSourceKey?.startsWith('post:')) {
+    hardStop();
+    emit();
+  }
+}
+
+export function updateFeedPostVisibility(
+  postId: string,
+  song: SongTrack,
+  ratio: number,
+  distanceFromCenter: number
+): void {
+  if (ratio <= 0.1) {
+    feedVisiblePosts.delete(postId);
+  } else {
+    feedVisiblePosts.set(postId, { song, ratio, distance: distanceFromCenter });
+  }
+  if (activeMode === 'feed' && !globalMuted) {
+    evaluateBestFeedPost();
+  }
+}
+
+export function unregisterFeedPost(postId: string): void {
+  const deleted = feedVisiblePosts.delete(postId);
+  if (currentSourceKey === `post:${postId}`) {
+    hardPause();
+    emit();
+  }
+  if (deleted && activeMode === 'feed' && !globalMuted) {
+    evaluateBestFeedPost();
+  }
 }
 
 /**
@@ -248,24 +427,29 @@ export function isMusicMuted(): boolean {
 export function setMusicMuted(muted: boolean, resumeSong?: SongTrack | null, sourceKey?: string): void {
   globalMuted = muted;
   if (muted) {
-    if (sharedAudio) {
-      sharedAudio.pause();
-    }
-    isPlaying = false;
+    hardPause();
     emit();
     return;
   }
-  if (resumeSong && resumeSong.previewUrl) {
-    playSongForSource(resumeSong, sourceKey ?? `song:${getSongSlug(resumeSong)}`, true);
-  } else if (currentUrl && sharedAudio) {
+  if (resumeSong && resumeSong.previewUrl && sourceKey) {
+    const inferred = inferMode(sourceKey);
+    if (inferred === 'story' || inferred === 'lightbox' || inferred === 'audio-page' || inferred === 'feed') {
+      activeMode = inferred;
+    }
+    playSongForSource(resumeSong, sourceKey, true);
+    return;
+  }
+  if (activeMode === 'feed') {
+    evaluateBestFeedPost();
+    return;
+  }
+  if (currentUrl && sharedAudio) {
     void sharedAudio.play().catch(() => {
       isPlaying = false;
       emit();
     });
-    emit();
-  } else {
-    emit();
   }
+  emit();
 }
 
 export function playSongForSource(
@@ -273,24 +457,30 @@ export function playSongForSource(
   sourceKey: string,
   forceUnmute = false
 ): void {
+  const reqMode = inferMode(sourceKey);
   if (forceUnmute) {
     globalMuted = false;
   }
-  currentSourceKey = sourceKey;
+  // Never allow feed posts to steal playback from story, audio-page, lightbox, or non-feed tabs
+  if (!modeAllowed(reqMode)) {
+    return;
+  }
   if (globalMuted) {
+    currentSourceKey = sourceKey;
     currentUrl = song.previewUrl;
-    if (sharedAudio) sharedAudio.pause();
-    isPlaying = false;
+    hardPause();
     emit();
     return;
   }
   const audio = getAudio();
-  if (currentUrl !== song.previewUrl) {
+  const changingTrack = currentUrl !== song.previewUrl;
+  currentSourceKey = sourceKey;
+  if (changingTrack) {
     currentUrl = song.previewUrl;
     audio.src = song.previewUrl;
     audio.currentTime = 0;
   }
-  if (audio.paused) {
+  if (audio.paused || changingTrack) {
     void audio.play().catch(() => {
       isPlaying = false;
       emit();
@@ -299,15 +489,19 @@ export function playSongForSource(
   emit();
 }
 
-export function pauseSongPlayback(): void {
-  if (!sharedAudio) return;
-  sharedAudio.pause();
-  isPlaying = false;
+export function pauseSongPlayback(expectedPrefix?: string): void {
+  if (expectedPrefix && currentSourceKey && !currentSourceKey.startsWith(expectedPrefix)) {
+    return;
+  }
+  hardPause();
   emit();
 }
 
-export function resumeSongPlayback(): void {
+export function resumeSongPlayback(expectedPrefix?: string): void {
   if (globalMuted || !sharedAudio || !currentUrl) return;
+  if (expectedPrefix && currentSourceKey && !currentSourceKey.startsWith(expectedPrefix)) {
+    return;
+  }
   void sharedAudio.play().catch(() => {
     isPlaying = false;
     emit();
@@ -325,6 +519,7 @@ export function toggleSongPreview(previewUrl: string, sourceKey?: string): void 
   if (currentUrl !== previewUrl) {
     currentUrl = previewUrl;
     audio.src = previewUrl;
+    audio.currentTime = 0;
   }
   void audio.play().catch(() => {
     isPlaying = false;
@@ -334,13 +529,7 @@ export function toggleSongPreview(previewUrl: string, sourceKey?: string): void 
 }
 
 export function stopSongPreview(): void {
-  if (sharedAudio) {
-    sharedAudio.pause();
-    sharedAudio.removeAttribute('src');
-  }
-  currentUrl = null;
-  currentSourceKey = null;
-  isPlaying = false;
+  hardStop();
   emit();
 }
 
@@ -349,6 +538,7 @@ export function subscribeSongPlayer(fn: (snap: AudioSnapshot) => void): () => vo
   fn({
     url: currentUrl,
     sourceKey: currentSourceKey,
+    mode: activeMode,
     playing: isPlaying && !globalMuted,
     muted: globalMuted,
   });

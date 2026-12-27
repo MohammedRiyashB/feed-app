@@ -50,6 +50,7 @@ import {
   UsersGroupIcon,
   VerifiedBadge,
 } from './Icons';
+import { AccountSwitcherSheet } from './AccountSwitcherSheet';
 
 const ACCENTS: { id: AccentTheme; label: string; color: string }[] = [
   { id: 'mono', label: 'Mono', color: '#181818' },
@@ -152,6 +153,7 @@ export const SettingsView: React.FC = () => {
   const [linkUrl, setLinkUrl] = useState('');
   const [archiveTab, setArchiveTab] = useState<'ghost' | 'drafts' | 'hidden'>('ghost');
   const [sendingReset, setSendingReset] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
 
   const activeSection: SettingsSectionId | null =
     parsed.page === 'settings' && parsed.section ? parsed.section : null;
@@ -309,6 +311,14 @@ export const SettingsView: React.FC = () => {
       keywords: 'help faq shortcuts diagnostics support report',
       icon: <InfoIcon size={21} />,
       onClick: () => openSection('help'),
+    },
+    {
+      key: 'switch-accounts',
+      label: 'Switch accounts',
+      subtitle: `@${currentUser.username}`,
+      keywords: 'switch account accounts multi add login logout',
+      icon: <UsersGroupIcon size={21} />,
+      onClick: () => setSwitcherOpen(true),
     },
     {
       key: 'about',
@@ -1475,6 +1485,7 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
       )}
+      <AccountSwitcherSheet open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </div>
   );
 };

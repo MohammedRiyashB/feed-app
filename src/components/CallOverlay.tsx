@@ -192,13 +192,13 @@ const CallOverlayInner: React.FC = () => {
   const hdBadgeText =
     callState === 'connected'
       ? isVideo
-        ? stats.resolution || 'HD Video'
+        ? stats.resolution || 'HD'
         : stats.codec
-        ? `HD · ${stats.codec}`
-        : 'HD Voice'
+        ? stats.codec.toUpperCase()
+        : 'Voice'
       : isVideo
-      ? 'HD Video'
-      : 'HD Voice';
+      ? 'Video'
+      : 'Voice';
 
   const speakingScale = 1 + Math.min(0.45, remoteSpeakingLevel * 0.6);
 
@@ -368,14 +368,11 @@ const CallOverlayInner: React.FC = () => {
               <button
                 id="call-e2ee-badge-btn"
                 type="button"
-                className="call-e2ee-pill"
+                className="call-e2ee-pill is-icon-only"
                 onClick={() => setSecuritySheetOpen(true)}
-                aria-label="View end-to-end encryption details"
+                aria-label="Encryption details"
               >
-                <LockShieldIcon size={11} />
-                <span>
-                  {frameE2eeActive ? 'E2EE · AES-256' : 'End-to-end encrypted'}
-                </span>
+                <LockShieldIcon size={12} />
               </button>
               <span
                 className={`call-hd-pill ${

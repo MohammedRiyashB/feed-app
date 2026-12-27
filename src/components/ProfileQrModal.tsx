@@ -262,7 +262,7 @@ export const ProfileQrModal: React.FC<{ userId: string }> = ({ userId }) => {
 
   const profileUrl = useMemo(() => {
     if (!user) return 'https://feedmedia.web.app/';
-    return `${window.location.origin}/?user=${encodeURIComponent(user.username)}`;
+    return `${window.location.origin}/@${encodeURIComponent(user.username)}`;
   }, [user]);
 
   useEffect(() => {

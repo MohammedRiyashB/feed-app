@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { formatCompactNumber } from '../services/instagramApi';
@@ -33,9 +34,10 @@ import {
   extractSongFromCaption,
   getSongSlug,
   isMusicMuted,
-  playSongForSource,
   setMusicMuted,
   subscribeSongPlayer,
+  unregisterFeedPost,
+  updateFeedPostVisibility,
 } from '../services/musicService';
 import {
   formatGhostRemaining,
@@ -100,6 +102,7 @@ export const PostCard: React.FC<{
   const cardRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const repostRef = useRef<HTMLDivElement>(null);
+  const lbTouchYRef = useRef<number | null>(null);
 
   const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
   const hasLocation = Boolean(post.location && post.location.trim());
@@ -118,7 +121,7 @@ export const PostCard: React.FC<{
     return () => window.clearInterval(id);
   }, [hasBothSublines]);
 
-  // Automatically switch active song as user scrolls posts (ONLY when unmuted!)
+  // Register visibility ratio & viewport distance with the intelligent audio arbiter
   useEffect(() => {
     if (!attachedSong || !cardRef.current || typeof IntersectionObserver === 'undefined') return;
     const el = cardRef.current;
@@ -126,26 +129,21 @@ export const PostCard: React.FC<{
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.65 && !isMusicMuted()) {
-          playSongForSource(attachedSong, `post:${post.id}`);
-        }
+        const rect = entry.boundingClientRect;
+        const centerDist = Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2);
+        updateFeedPostVisibility(post.id, attachedSong, entry.intersectionRatio, centerDist);
       },
-      { threshold: [0, 0.65, 0.9] }
+      { threshold: [0, 0.25, 0.45, 0.65, 0.85, 1] }
     );
     obs.observe(el);
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      unregisterFeedPost(post.id);
+    };
   }, [attachedSong, post.id]);
 
   useEffect(() => {
     if (!menuOpen && !repostMenuOpen && !lightboxOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-      if (repostMenuOpen && repostRef.current && !repostRef.current.contains(e.target as Node)) {
-        setRepostMenuOpen(false);
-      }
-    };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
@@ -153,10 +151,8 @@ export const PostCard: React.FC<{
         setLightboxOpen(false);
       }
     };
-    document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onEsc);
     return () => {
-      document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onEsc);
     };
   }, [menuOpen, repostMenuOpen, lightboxOpen]);
@@ -258,7 +254,7 @@ export const PostCard: React.FC<{
           <div className="hy-avatar-wrap">
             <button
               type="button"
-              className={`hy-avatar-ring ${hasStory ? 'has-story' : ''}`}
+              className={`hy-avatar-ring ${hasStory ? 'has-story nool-avatar-ring' : ''}`}
               aria-label={hasStory ? `View ${author.username}'s story` : `View ${author.username}'s profile`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -266,6 +262,7 @@ export const PostCard: React.FC<{
                 else openProfile(author.id);
               }}
             >
+              {hasStory && <span className="nool-thread-orbit" aria-hidden="true" />}
               <img src={author.avatar} alt={author.username} />
             </button>
 
@@ -370,13 +367,16 @@ export const PostCard: React.FC<{
                 <MoreDotsIcon size={17} />
               </button>
 
-              {menuOpen && (
+              {menuOpen && createPortal(
                 <div
                   className="rb-sheet-backdrop"
                   role="dialog"
                   aria-modal="true"
                   aria-label="Post options"
-                  onClick={() => setMenuOpen(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMenuOpen(false);
+                  }}
                 >
                   <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
                     <div className="rb-sheet-handle" />
@@ -526,7 +526,8 @@ export const PostCard: React.FC<{
                       )}
                     </div>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
             </div>
           </div>
@@ -783,13 +784,16 @@ export const PostCard: React.FC<{
                 )}
               </button>
 
-              {repostMenuOpen && (
+              {repostMenuOpen && createPortal(
                 <div
                   className="rb-sheet-backdrop"
                   role="dialog"
                   aria-modal="true"
                   aria-label="Repost options"
-                  onClick={() => setRepostMenuOpen(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRepostMenuOpen(false);
+                  }}
                 >
                   <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
                     <div className="rb-sheet-handle" />
@@ -799,7 +803,8 @@ export const PostCard: React.FC<{
                         <button
                           type="button"
                           className="tr-action-row"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setRepostMenuOpen(false);
                             navigate(`/create?quote=${post.id}`);
                           }}
@@ -810,7 +815,8 @@ export const PostCard: React.FC<{
                         <button
                           type="button"
                           className="tr-action-row"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setRepostMenuOpen(false);
                             triggerRepost();
                           }}
@@ -821,7 +827,8 @@ export const PostCard: React.FC<{
                       </div>
                     </div>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
             </div>
 
@@ -884,12 +891,23 @@ export const PostCard: React.FC<{
           </span>
         </button>
       )}
-      {lightboxOpen && activeMedia?.type === 'image' && (
+      {lightboxOpen && activeMedia?.type === 'image' && createPortal(
         <div
           className="tr-lightbox"
           role="dialog"
           aria-modal="true"
           aria-label="Photo viewer"
+          onTouchStart={(e) => {
+            lbTouchYRef.current = e.touches[0]?.clientY ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const start = lbTouchYRef.current;
+            const end = e.changedTouches[0]?.clientY ?? null;
+            lbTouchYRef.current = null;
+            if (start !== null && end !== null && end - start > 80) {
+              setLightboxOpen(false);
+            }
+          }}
           onClick={(e) => {
             e.stopPropagation();
             setLightboxOpen(false);
@@ -1009,7 +1027,8 @@ export const PostCard: React.FC<{
               <ShareArrowIcon size={19} />
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </article>
   );

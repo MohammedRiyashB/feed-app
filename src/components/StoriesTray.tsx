@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
 import { ChevronIcon } from './Icons';
 
 export const StoriesTray: React.FC = () => {
   const { db, currentUser, setModal } = useInstagram();
+  const { navigate } = useRouter();
   const trayRef = useRef<HTMLDivElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -17,8 +19,17 @@ export const StoriesTray: React.FC = () => {
     }
 
     const myStories = map.get(currentUser.id) ?? [];
-    const others = db.users
-      .filter((u) => u.id !== currentUser.id && map.has(u.id))
+    const myFollowing = new Set(currentUser.followingIds ?? []);
+
+    // Mutual-follow friends only (real-time via Firestore snapshots in InstagramContext)
+    const mutualFriends = db.users
+      .filter((u) => {
+        if (u.id === currentUser.id) return false;
+        if (!map.has(u.id)) return false;
+        const iFollowThem = myFollowing.has(u.id);
+        const theyFollowMe = Array.isArray(u.followingIds) && u.followingIds.includes(currentUser.id);
+        return iFollowThem && theyFollowMe;
+      })
       .map((u) => {
         const items = map.get(u.id)!;
         const allSeen = items.every((s) => s.viewedByIds.includes(currentUser.id));
@@ -27,8 +38,8 @@ export const StoriesTray: React.FC = () => {
       })
       .sort((a, b) => Number(a.allSeen) - Number(b.allSeen));
 
-    return { myStories, others };
-  }, [db.stories, db.users, currentUser.id]);
+    return { myStories, others: mutualFriends };
+  }, [db.stories, db.users, currentUser.id, currentUser.followingIds]);
 
   const syncScrollArrows = useCallback(() => {
     const el = trayRef.current;
@@ -46,6 +57,8 @@ export const StoriesTray: React.FC = () => {
   const scrollTray = (dir: -1 | 1) => {
     trayRef.current?.scrollBy({ left: dir * 280, behavior: 'smooth' });
   };
+
+  const hasMyStory = storyGroups.myStories.length > 0;
 
   return (
     <div className="ig-stories-wrap">
@@ -65,24 +78,25 @@ export const StoriesTray: React.FC = () => {
         className="ig-stories-tray no-scrollbar"
         onScroll={syncScrollArrows}
       >
-        {/* Your Story */}
+        {/* Your Story (always shown; no thread ring if empty; tap goes straight to Story Editor) */}
         <div className="ig-story-chip">
-          <div style={{ position: 'relative' }}>
+          <div className="nool-chip-box">
             <button
               id="your-story-btn"
               type="button"
               className={`ig-story-ring ${
-                storyGroups.myStories.length > 0 ? '' : 'ig-story-ring--none'
+                hasMyStory ? 'ig-story-ring--nool' : 'ig-story-ring--none'
               }`}
               onClick={() => {
-                if (storyGroups.myStories.length > 0) {
+                if (hasMyStory) {
                   setModal({ type: 'story', userId: currentUser.id });
                 } else {
-                  setModal({ type: 'create', initialMode: 'story' });
+                  navigate('/compose/story');
                 }
               }}
-              aria-label="Your story"
+              aria-label={hasMyStory ? 'View your story' : 'Add to your story'}
             >
+              {hasMyStory && <span className="nool-thread-orbit" aria-hidden="true" />}
               <div className="ig-story-ring-inner">
                 <img
                   className="ig-story-avatar"
@@ -98,7 +112,7 @@ export const StoriesTray: React.FC = () => {
               aria-label="Add to your story"
               onClick={(e) => {
                 e.stopPropagation();
-                setModal({ type: 'create', initialMode: 'story' });
+                navigate('/compose/story');
               }}
             >
               +
@@ -107,9 +121,14 @@ export const StoriesTray: React.FC = () => {
           <span className="ig-story-name">Your story</span>
         </div>
 
-        {/* Following & Creator Stories */}
+        {/* Mutual Friends' Active Stories Only */}
         {storyGroups.others.map(({ user, allSeen, hasClose }) => {
           const safeHandle = user.username.replace(/[^a-zA-Z0-9_-]/g, '-');
+          const ringClass = allSeen
+            ? 'ig-story-ring--seen'
+            : hasClose
+            ? 'ig-story-ring--nool ig-story-ring--close'
+            : 'ig-story-ring--nool';
           return (
             <button
               key={user.id}
@@ -118,15 +137,8 @@ export const StoriesTray: React.FC = () => {
               className="ig-story-chip"
               onClick={() => setModal({ type: 'story', userId: user.id })}
             >
-              <div
-                className={`ig-story-ring ${
-                  allSeen
-                    ? 'ig-story-ring--seen'
-                    : hasClose
-                    ? 'ig-story-ring--close'
-                    : ''
-                }`}
-              >
+              <div className={`ig-story-ring ${ringClass}`}>
+                {!allSeen && <span className="nool-thread-orbit" aria-hidden="true" />}
                 <div className="ig-story-ring-inner">
                   <img className="ig-story-avatar" src={user.avatar} alt={user.username} />
                 </div>

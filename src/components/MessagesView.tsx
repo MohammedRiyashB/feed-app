@@ -52,6 +52,7 @@ import {
   PlusIcon,
   ReplyIcon,
   SearchIcon,
+  ShareArrowIcon,
   TimerIcon,
   TrashIcon,
   UserPlusIcon,
@@ -138,6 +139,7 @@ export const MessagesView: React.FC = () => {
   // Active chat composer & full-screen state
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendFlying, setSendFlying] = useState(false);
   const [replyingTo, setReplyingTo] = useState<ReplyMeta | null>(null);
   const [flashMsgId, setFlashMsgId] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -651,6 +653,14 @@ export const MessagesView: React.FC = () => {
     const rawText = draft.trim();
     let payloadText = rawText;
 
+    // Trigger animated send pulse & clear optimistically while keeping keyboard up
+    setSendFlying(true);
+    window.setTimeout(() => setSendFlying(false), 420);
+    setDraft('');
+    setReplyingTo(null);
+    setShowEmojiPicker(false);
+    inputRef.current?.focus({ preventScroll: true });
+
     if (!activeThread.isGroup && dmE2eeEnabled && dmAesKey && dmMyPubB64) {
       try {
         payloadText = await encryptDmText(dmAesKey, dmMyPubB64, rawText);
@@ -673,13 +683,14 @@ export const MessagesView: React.FC = () => {
     });
     setSending(false);
     if (ok) {
-      setDraft('');
-      setReplyingTo(null);
-      setShowEmojiPicker(false);
       if (!activeThread.isGroup && peer) {
         sendTypingPulse(peer.id, activeThread.id, false);
       }
-      inputRef.current?.focus();
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+      });
+    } else {
+      setDraft(rawText);
     }
   };
 
@@ -1709,6 +1720,11 @@ export const MessagesView: React.FC = () => {
               ref={chatScrollRef}
               className="msg-thread-scroll"
               onScroll={handleChatScroll}
+              onClick={(e) => {
+                if (!(e.target as HTMLElement).closest('button, a, input, textarea, .msg-bubble, .msg-bubble-wrap, .msg-quote-ref, .msg-shared-card')) {
+                  inputRef.current?.blur();
+                }
+              }}
             >
               <div className="msg-thread-intro">
                 {activeThread.isGroup ? (
@@ -1777,9 +1793,8 @@ export const MessagesView: React.FC = () => {
                     <img src={peer!.avatar} alt={peer!.username} className="msg-intro-avatar" />
                     <h3>{peer!.fullName}</h3>
                     <p>@{peer!.username} · Feed</p>
-                    <p style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#00a884', marginTop: -2 }}>
-                      <LockShieldIcon size={12} />
-                      <span>HD voice &amp; video calls are end-to-end encrypted</span>
+                    <p style={{ display: 'inline-flex', alignItems: 'center', color: '#00a884', marginTop: -2 }} aria-hidden="true">
+                      <LockShieldIcon size={13} />
                     </p>
                     <button
                       type="button"
@@ -2134,6 +2149,33 @@ export const MessagesView: React.FC = () => {
                         <span>Camera</span>
                         <CameraIcon size={20} />
                       </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="msg-attach-item"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          setShowEmojiPicker((v) => !v);
+                        }}
+                      >
+                        <span>Stickers</span>
+                        <EmojiSmileIcon size={20} />
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="msg-attach-item"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          setViewOnceMode((v) => !v);
+                          showToast(!viewOnceMode ? 'Next photo will be View-Once' : 'View-once turned off');
+                        }}
+                      >
+                        <span>{viewOnceMode ? 'View-once: ON' : 'View-once photo'}</span>
+                        <span className={`up-viewonce-toggle ${viewOnceMode ? 'is-on' : ''}`}>1</span>
+                      </button>
                     </div>
                   )}
 
@@ -2201,42 +2243,40 @@ export const MessagesView: React.FC = () => {
                     onChange={(e) => void handlePhotoPick(e)}
                   />
                   {draft.trim() ? (
-                    <button id="dm-send-btn" type="submit" className="msg-send-pill" disabled={sending}>
-                      {sending ? '…' : 'Send'}
+                    <button
+                      id="dm-send-btn"
+                      type="submit"
+                      className={`msg-send-pill is-plane ${sendFlying ? 'is-flying' : ''}`}
+                      aria-label="Send message"
+                      disabled={sending}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                    >
+                      <ShareArrowIcon size={17} />
                     </button>
                   ) : (
                     <div className="msg-composer-icons">
                       <button
                         type="button"
-                        className={`up-viewonce-toggle ${viewOnceMode ? 'is-on' : ''}`}
-                        aria-label={viewOnceMode ? 'Disable view-once photo' : 'Send next photo as view-once'}
-                        title={viewOnceMode ? 'View-once ON (tap to turn off)' : 'View-once photo'}
-                        onClick={() => {
-                          setViewOnceMode((v) => !v);
-                          showToast(!viewOnceMode ? 'Next photo will be View-Once' : 'View-once turned off');
-                        }}
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
                         className="msg-icon-btn"
                         aria-label="Send media"
                         disabled={uploadingPhoto}
+                        onPointerDown={(e) => e.preventDefault()}
                         onClick={() => fileInputRef.current?.click()}
                       >
-                        <GalleryIcon size={19} />
+                        <GalleryIcon size={20} />
                       </button>
                       <button
                         type="button"
                         className={`msg-icon-btn ${showEmojiPicker ? 'is-active' : ''}`}
-                        aria-label="Stickers and emoji"
+                        aria-label="Stickers and GIFs"
+                        onPointerDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          setShowEmojiPicker((v) => !v);
+                          setGifOpen(true);
                           setAttachMenuOpen(false);
                         }}
                       >
-                        <EmojiSmileIcon size={20} />
+                        <GifBadgeIcon size={21} />
                       </button>
                     </div>
                   )}

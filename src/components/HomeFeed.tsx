@@ -319,8 +319,8 @@ export const HomeFeed: React.FC = () => {
           </div>
         </div>
 
-        {/* Live 24h Stories Strip — respects Show Stories on Home setting */}
-        {hasLiveStories && settings.showStoriesOnHome && (
+        {/* Permanent Real-Time Story Section — always visible when Show Stories is enabled */}
+        {settings.showStoriesOnHome && (
           <div className="hy-stories-strip">
             <StoriesTray />
           </div>
@@ -346,8 +346,11 @@ export const HomeFeed: React.FC = () => {
             aria-label={hasLiveStories ? 'Open your profile' : 'Add story'}
             onClick={(e) => {
               e.stopPropagation();
-              if (hasLiveStories) openProfile(currentUser.id);
-              else navigate('/compose/story');
+              if (db.stories.some((s) => s.userId === currentUser.id)) {
+                setModal({ type: 'story', userId: currentUser.id });
+              } else {
+                navigate('/compose/story');
+              }
             }}
           >
             <img src={currentUser.avatar} alt={currentUser.username} />

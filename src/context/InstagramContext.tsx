@@ -2631,7 +2631,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const now = Date.now();
       const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
       const safeAlt = (payload.caption || 'Shared photo').slice(0, 300);
-      const cleanImages = payload.images.slice(0, 5);
+      const cleanImages = payload.images.slice(0, 7);
       const media: PostMedia[] = cleanImages.map((src, idx) => ({
         id: `m-${now}-${idx}`,
         type: payload.mediaType === 'video' ? 'video' : 'image',

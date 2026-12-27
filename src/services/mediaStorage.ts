@@ -245,8 +245,8 @@ export async function uploadMediaFile(
   }
 
   const maxChars =
-    purpose === 'avatar' ? 150000 : purpose === 'carousel' ? 160000 : 340000;
-  const maxDim = purpose === 'avatar' ? 420 : purpose === 'carousel' ? 880 : 1080;
+    purpose === 'avatar' ? 150000 : purpose === 'carousel' ? 115000 : 340000;
+  const maxDim = purpose === 'avatar' ? 420 : purpose === 'carousel' ? 820 : 1080;
   const dataUrl = await compressImageToBudget(file, maxDim, maxChars, purpose === 'avatar');
   return { url: dataUrl, provider: 'firestore-inline', isVideo: false };
 }

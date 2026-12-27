@@ -926,7 +926,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             new Notification(
               type === 'video' ? `Incoming video call` : `Incoming voice call`,
               {
-                body: `${callerUser.fullName} (@${callerUser.username}) · End-to-end encrypted`,
+                body: `${callerUser.fullName} (@${callerUser.username})`,
                 icon: '/favicon-192.png',
               }
             );

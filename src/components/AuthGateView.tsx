@@ -9,6 +9,7 @@ import {
   SunMoonIcon,
   ThreadIcon,
 } from './Icons';
+import { consumeSwitchEmail } from '../services/accountRegistry';
 
 const MONTHS = [
   'January',
@@ -109,7 +110,7 @@ export const AuthGateView: React.FC = () => {
     toggleTheme,
   } = useInstagram();
 
-  const [loginId, setLoginId] = useState('');
+  const [loginId, setLoginId] = useState(() => consumeSwitchEmail());
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPw, setShowLoginPw] = useState(false);
 
