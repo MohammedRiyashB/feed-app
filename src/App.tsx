@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityView } from './components/ActivityView';
 import { AuthGateView } from './components/AuthGateView';
+import { CallOverlay } from './components/CallOverlay';
 import { ExploreView } from './components/ExploreView';
 import { FeedAnimatedMark } from './components/FeedBrandMotion';
 import { HomeFeed } from './components/HomeFeed';
@@ -8,6 +9,7 @@ import { MessagesView } from './components/MessagesView';
 import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
 import { ProfileView } from './components/ProfileView';
+import { CallProvider } from './context/CallContext';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
 
 const AppWorkspace: React.FC = () => {
@@ -101,6 +103,7 @@ const AppWorkspace: React.FC = () => {
       </main>
 
       <ModalsRoot />
+      <CallOverlay />
 
       {toast && (
         <div className="ig-toast" role="status" aria-live="polite">
@@ -114,7 +117,9 @@ const AppWorkspace: React.FC = () => {
 export function App() {
   return (
     <InstagramProvider>
-      <AppWorkspace />
+      <CallProvider>
+        <AppWorkspace />
+      </CallProvider>
     </InstagramProvider>
   );
 }

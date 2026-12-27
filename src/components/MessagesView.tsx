@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useCall } from '../context/CallContext';
 import { useInstagram } from '../context/InstagramContext';
+import { formatCallDuration } from '../services/callAudio';
+import { getCallLogPreview, parseCallLog } from '../services/callSignaling';
 import { uploadMediaFile } from '../services/mediaStorage';
 import type { MessageThread, User } from '../types/instagram';
 import {
@@ -17,8 +20,10 @@ import {
   GalleryIcon,
   GifBadgeIcon,
   LinkChainIcon,
+  LockShieldIcon,
   MoreDotsIcon,
   PencilSquareIcon,
+  PhoneCallIcon,
   PlusIcon,
   ReplyIcon,
   SearchIcon,
@@ -26,6 +31,7 @@ import {
   UserPlusIcon,
   UsersGroupIcon,
   VerifiedBadge,
+  VideoCallIcon,
 } from './Icons';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
@@ -75,6 +81,7 @@ export const MessagesView: React.FC = () => {
     setRoute,
     showToast,
   } = useInstagram();
+  const { startCall } = useCall();
 
   // Sidebar navigation & filters (NO Live Chat, NO Settings at top)
   const [section, setSection] = useState<InboxSection>('inbox');
@@ -813,12 +820,15 @@ export const MessagesView: React.FC = () => {
                   if (!isGroup && !other) return null;
 
                   const title = isGroup ? t.groupName || 'Group Chat' : other!.fullName || other!.username;
+                  const callPreview = getCallLogPreview(lastMsg?.text);
                   const preview = lastMsg?.sharedPostId
                     ? lastMsg.text
                       ? `Shared · ${lastMsg.text}`
                       : 'Shared a post'
                     : lastMsg?.imageSrc
                     ? 'Sent a photo'
+                    : callPreview
+                    ? callPreview
                     : lastMsg?.text
                     ? lastMsg.text
                     : isGroup
@@ -1363,6 +1373,30 @@ export const MessagesView: React.FC = () => {
               </div>
 
               <div className="msg-stage-actions">
+                {!activeThread.isGroup && peer && (
+                  <>
+                    <button
+                      id="dm-video-call-btn"
+                      type="button"
+                      className="msg-call-btn"
+                      aria-label={`Start encrypted HD video call with ${peer.fullName}`}
+                      title="HD Video Call (End-to-end encrypted)"
+                      onClick={() => void startCall(peer, 'video')}
+                    >
+                      <VideoCallIcon size={18} />
+                    </button>
+                    <button
+                      id="dm-audio-call-btn"
+                      type="button"
+                      className="msg-call-btn"
+                      aria-label={`Start encrypted HD voice call with ${peer.fullName}`}
+                      title="HD Voice Call (End-to-end encrypted)"
+                      onClick={() => void startCall(peer, 'audio')}
+                    >
+                      <PhoneCallIcon size={17} />
+                    </button>
+                  </>
+                )}
                 {activeThread.isGroup && activeThread.createdByLink && (
                   <button
                     type="button"
@@ -1538,6 +1572,10 @@ export const MessagesView: React.FC = () => {
                     <img src={peer!.avatar} alt={peer!.username} className="msg-intro-avatar" />
                     <h3>{peer!.fullName}</h3>
                     <p>@{peer!.username} · Feed</p>
+                    <p style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#00a884', marginTop: -2 }}>
+                      <LockShieldIcon size={12} />
+                      <span>HD voice &amp; video calls are end-to-end encrypted</span>
+                    </p>
                     <button
                       type="button"
                       className="msg-ghost-btn"
@@ -1558,6 +1596,7 @@ export const MessagesView: React.FC = () => {
                 const sharedAuthor = sharedPost ? getUser(sharedPost.userId) : undefined;
                 const showReceipt = isMe && m.id === lastMyMessageId;
                 const toolsOpen = activeActionMsgId === m.id;
+                const callLog = parseCallLog(m.text);
 
                 return (
                   <div key={m.id} className="msg-bubble-group">
@@ -1570,7 +1609,48 @@ export const MessagesView: React.FC = () => {
                       )}
 
                       <div className={`msg-bubble-stack ${isMe ? 'is-me' : ''}`}>
-                        {sharedPost && sharedAuthor ? (
+                        {callLog ? (
+                          <button
+                            type="button"
+                            className={`msg-call-log-card ${
+                              callLog.status === 'missed' || callLog.status === 'declined' || callLog.status === 'busy'
+                                ? 'is-missed'
+                                : ''
+                            }`}
+                            onClick={() => {
+                              if (peer) void startCall(peer, callLog.callType);
+                            }}
+                          >
+                            <span className="msg-call-log-icon">
+                              {callLog.callType === 'video' ? (
+                                <VideoCallIcon size={18} filled />
+                              ) : (
+                                <PhoneCallIcon size={17} filled />
+                              )}
+                            </span>
+                            <span className="msg-call-log-body">
+                              <strong>
+                                {callLog.callType === 'video' ? 'Video call' : 'Voice call'}
+                              </strong>
+                              <small>
+                                {callLog.e2ee && <LockShieldIcon size={10} />}
+                                <span>
+                                  {callLog.status === 'missed'
+                                    ? isMe
+                                      ? 'No answer · Tap to call back'
+                                      : 'Missed · Tap to call back'
+                                    : callLog.status === 'declined'
+                                    ? 'Declined · Tap to call back'
+                                    : callLog.status === 'busy'
+                                    ? 'Busy · Tap to try again'
+                                    : callLog.durationSec > 0
+                                    ? `${formatCallDuration(callLog.durationSec)} · HD`
+                                    : 'Completed'}
+                                </span>
+                              </small>
+                            </span>
+                          </button>
+                        ) : sharedPost && sharedAuthor ? (
                           <div className="msg-shared-wrap">
                             <button
                               type="button"
@@ -1602,7 +1682,7 @@ export const MessagesView: React.FC = () => {
                           </div>
                         )}
 
-                        {m.reaction && (
+                        {m.reaction && !callLog && (
                           <button
                             type="button"
                             className="msg-reaction-pill"
@@ -1613,61 +1693,63 @@ export const MessagesView: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="msg-tools">
-                        {DM_REACTIONS.slice(0, 3).map((em) => (
-                          <button
-                            key={em}
-                            type="button"
-                            onClick={() => {
-                              void toggleMessageReaction(activeThread.id, m.id, em);
-                              setActiveActionMsgId(null);
-                            }}
-                          >
-                            {em}
-                          </button>
-                        ))}
-                        {m.text && (
-                          <button
-                            type="button"
-                            aria-label="Reply"
-                            onClick={() => {
-                              setReplyingTo({
-                                text: m.text!,
-                                sender: isMe ? 'yourself' : sender?.username || 'member',
-                              });
-                              setActiveActionMsgId(null);
-                              inputRef.current?.focus();
-                            }}
-                          >
-                            <ReplyIcon size={13} />
-                          </button>
-                        )}
-                        {m.text && (
-                          <button
-                            type="button"
-                            aria-label="Copy"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(m.text!).catch(() => {});
-                              showToast('Copied');
-                              setActiveActionMsgId(null);
-                            }}
-                          >
-                            <CopyIcon size={13} />
-                          </button>
-                        )}
-                        {(isMe || activeThread.groupAdminId === currentUser.id) && (
-                          <button
-                            type="button"
-                            aria-label="Unsend"
-                            onClick={() => {
-                              void deleteMessage(m.id);
-                              setActiveActionMsgId(null);
-                            }}
-                          >
-                            <TrashIcon size={13} />
-                          </button>
-                        )}
-                      </div>
+                      {!callLog && (
+                        <div className="msg-tools">
+                          {DM_REACTIONS.slice(0, 3).map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              onClick={() => {
+                                void toggleMessageReaction(activeThread.id, m.id, em);
+                                setActiveActionMsgId(null);
+                              }}
+                            >
+                              {em}
+                            </button>
+                          ))}
+                          {m.text && (
+                            <button
+                              type="button"
+                              aria-label="Reply"
+                              onClick={() => {
+                                setReplyingTo({
+                                  text: m.text!,
+                                  sender: isMe ? 'yourself' : sender?.username || 'member',
+                                });
+                                setActiveActionMsgId(null);
+                                inputRef.current?.focus();
+                              }}
+                            >
+                              <ReplyIcon size={13} />
+                            </button>
+                          )}
+                          {m.text && (
+                            <button
+                              type="button"
+                              aria-label="Copy"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(m.text!).catch(() => {});
+                                showToast('Copied');
+                                setActiveActionMsgId(null);
+                              }}
+                            >
+                              <CopyIcon size={13} />
+                            </button>
+                          )}
+                          {(isMe || activeThread.groupAdminId === currentUser.id) && (
+                            <button
+                              type="button"
+                              aria-label="Unsend"
+                              onClick={() => {
+                                void deleteMessage(m.id);
+                                setActiveActionMsgId(null);
+                              }}
+                            >
+                              <TrashIcon size={13} />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className={`msg-meta ${isMe ? 'is-me' : ''}`}>
