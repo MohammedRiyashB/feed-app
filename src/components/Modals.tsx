@@ -736,7 +736,7 @@ const FollowersModal: React.FC<{ userId: string; initialTab: 'followers' | 'foll
 };
 
 const EditProfileModal: React.FC = () => {
-  const { currentUser, authUser, updateProfile, setModal, showToast } = useInstagram();
+  const { currentUser, authUser, updateProfile, checkUsernameAvailability, setModal, showToast } = useInstagram();
   const [fullName, setFullName] = useState(currentUser.fullName);
   const [username, setUsername] = useState(currentUser.username);
   const [bio, setBio] = useState(currentUser.bio);
@@ -747,6 +747,8 @@ const EditProfileModal: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [handleStatus, setHandleStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [handleStatusMsg, setHandleStatusMsg] = useState<string>('');
   const hydratedUidRef = React.useRef<string>(currentUser.id);
 
   // Sync form if Firestore user profile finishes hydrating right after modal opens
@@ -770,7 +772,36 @@ const EditProfileModal: React.FC = () => {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9._]/g, '')
-    .slice(0, 40);
+    .slice(0, 30);
+
+  // Live debounced availability check whenever username is edited
+  useEffect(() => {
+    const rawTrimmed = username.trim().toLowerCase().replace(/^@/, '');
+    if (!rawTrimmed || rawTrimmed === currentUser.username.toLowerCase()) {
+      setHandleStatus('idle');
+      setHandleStatusMsg('');
+      return;
+    }
+    let cancelled = false;
+    setHandleStatus('checking');
+    setHandleStatusMsg('Checking availability…');
+    const timer = window.setTimeout(() => {
+      void checkUsernameAvailability(username).then((res) => {
+        if (cancelled) return;
+        if (res.available) {
+          setHandleStatus('available');
+          setHandleStatusMsg(`@${res.normalized} is available`);
+        } else {
+          setHandleStatus('taken');
+          setHandleStatusMsg(res.error || `@${res.normalized} is already taken`);
+        }
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, currentUser.username, checkUsernameAvailability]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -934,18 +965,32 @@ const EditProfileModal: React.FC = () => {
             <input
               id="edit-profile-username-input"
               type="text"
-              maxLength={40}
+              maxLength={30}
               required
               className="ig-input-field"
               value={username}
               onChange={(e) => {
-                setUsername(e.target.value);
+                setUsername(
+                  e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 30)
+                );
                 setDirty(true);
               }}
             />
-            {username.trim() && username.trim().toLowerCase() !== normalizedHandle && (
-              <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--ig-text-secondary)' }}>
-                Saved as @{normalizedHandle || 'invalid'}
+            {handleStatus !== 'idle' && (
+              <span
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color:
+                    handleStatus === 'available'
+                      ? '#10b981'
+                      : handleStatus === 'taken'
+                      ? '#ef4444'
+                      : 'var(--ig-text-secondary)',
+                }}
+              >
+                {handleStatus === 'available' ? '✓ ' : handleStatus === 'taken' ? '✕ ' : ''}
+                {handleStatusMsg}
               </span>
             )}
           </label>
@@ -999,9 +1044,15 @@ const EditProfileModal: React.FC = () => {
           <button
             id="edit-profile-save-btn"
             type="submit"
-            disabled={uploadingAvatar || saving}
+            disabled={uploadingAvatar || saving || handleStatus === 'taken' || handleStatus === 'checking'}
             className="ig-btn ig-btn--primary"
-            style={{ height: 40, opacity: uploadingAvatar || saving ? 0.6 : 1 }}
+            style={{
+              height: 40,
+              opacity:
+                uploadingAvatar || saving || handleStatus === 'taken' || handleStatus === 'checking'
+                  ? 0.6
+                  : 1,
+            }}
           >
             {saving ? 'Saving…' : uploadingAvatar ? 'Processing photo…' : 'Save changes'}
           </button>

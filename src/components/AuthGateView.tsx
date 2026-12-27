@@ -191,8 +191,15 @@ export const AuthGateView: React.FC = () => {
     if (!birthMonth || !birthDay || !birthYear) {
       errs.birthday = 'Select your birthday. You can change who can see this later.';
     }
-    if (!username.trim()) {
+    const cleanUser = username.trim().toLowerCase().replace(/^@/, '');
+    if (!cleanUser) {
       errs.username = 'Please select a username for your account.';
+    } else if (/[^a-z0-9._]/.test(cleanUser)) {
+      errs.username = 'Usernames can only use letters, numbers, periods, and underscores.';
+    } else if (cleanUser.length < 3 || cleanUser.length > 30) {
+      errs.username = 'Username must be between 3 and 30 characters.';
+    } else if (cleanUser.startsWith('.') || cleanUser.endsWith('.') || cleanUser.includes('..')) {
+      errs.username = "Usernames can't start/end with a period or contain consecutive periods.";
     }
 
     if (Object.keys(errs).length > 0) {
@@ -207,12 +214,16 @@ export const AuthGateView: React.FC = () => {
     const res = await signUpWithEmail({
       email: trimmedEmail,
       password: signupPassword,
-      fullName: fullName.trim() || username.trim(),
-      username: username.trim(),
+      fullName: fullName.trim() || cleanUser,
+      username: cleanUser,
     });
     setSubmitting(false);
     if (!res.ok) {
-      setErrorMsg(res.error ?? 'Could not create account.');
+      if (res.field) {
+        setFieldErrors({ [res.field]: res.error ?? 'Invalid value.' });
+      } else {
+        setErrorMsg(res.error ?? 'Could not create account.');
+      }
     }
   };
 
@@ -523,18 +534,26 @@ export const AuthGateView: React.FC = () => {
                 <input
                   id="signup-username"
                   type="text"
+                  maxLength={30}
                   autoComplete="username"
                   aria-invalid={Boolean(fieldErrors.username)}
                   className="ig-auth-plain-input"
                   placeholder="Username"
                   value={username}
                   onChange={(e) => {
-                    setUsername(e.target.value.replace(/\s+/g, '').toLowerCase());
+                    setUsername(
+                      e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 30)
+                    );
                     if (fieldErrors.username) {
                       setFieldErrors((prev) => ({ ...prev, username: undefined }));
                     }
                   }}
                 />
+                {!fieldErrors.username && (
+                  <p style={{ fontSize: 11.5, color: 'var(--ig-text-secondary)', margin: '4px 2px 0' }}>
+                    Unique handle · 3–30 chars (letters, numbers, . and _)
+                  </p>
+                )}
                 {fieldErrors.username && (
                   <p className="ig-auth-inline-error" role="alert">
                     <AlertCircleIcon size={14} />

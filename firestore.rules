@@ -284,6 +284,19 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && username.matches('^[a-z0-9._]{3,30}$')
+        && request.resource.data.keys().hasAll(['uid', 'createdAtMs'])
+        && request.resource.data.keys().hasOnly(['uid', 'createdAtMs'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAtMs is int;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
     match /follows/{edgeId} {
       allow get, list: if isAuthenticated();
       allow create: if isAuthenticated() && isValidFollowEdge(request.resource.data, edgeId);

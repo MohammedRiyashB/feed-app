@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -17,6 +18,7 @@ import {
   deleteDoc,
   doc,
   getDocFromServer,
+  getDocsFromServer,
   onSnapshot,
   query,
   setDoc,
@@ -101,6 +103,7 @@ export type AuthScreenMode = 'login' | 'signup' | 'forgot';
 interface AuthActionResult {
   ok: boolean;
   error?: string;
+  field?: 'email' | 'password' | 'username';
 }
 
 interface SignUpPayload {
@@ -184,6 +187,9 @@ interface InstagramContextValue {
   updateProfile: (
     updates: Partial<Pick<User, 'fullName' | 'username' | 'bio' | 'website' | 'category' | 'avatar'>>
   ) => Promise<void>;
+  checkUsernameAvailability: (
+    rawUsername: string
+  ) => Promise<{ available: boolean; normalized: string; error?: string }>;
   updateNote: (noteText: string) => Promise<void>;
   addRecentSearch: (term: string) => void;
   removeRecentSearch: (term: string) => void;
@@ -255,7 +261,68 @@ function normalizeUsername(
   const base = (name || email?.split('@')[0] || `user_${uid.slice(0, 6)}`)
     .toLowerCase()
     .replace(/[^a-z0-9._]/g, '');
-  return base.slice(0, 32) || `feed_${uid.slice(0, 6)}`;
+  return base.slice(0, 30) || `feed_${uid.slice(0, 6)}`;
+}
+
+function validateUsernameInput(raw: string): { normalized: string; error?: string } {
+  const trimmed = raw.trim().toLowerCase().replace(/^@/, '');
+  if (!trimmed) {
+    return { normalized: '', error: 'Please choose a username.' };
+  }
+  if (/[^a-z0-9._]/.test(trimmed)) {
+    return {
+      normalized: trimmed.replace(/[^a-z0-9._]/g, '').slice(0, 30),
+      error: 'Usernames can only use letters, numbers, periods, and underscores.',
+    };
+  }
+  if (trimmed.length < 3) {
+    return { normalized: trimmed, error: 'Username must be at least 3 characters.' };
+  }
+  if (trimmed.length > 30) {
+    return { normalized: trimmed.slice(0, 30), error: 'Username must be 30 characters or fewer.' };
+  }
+  if (trimmed.startsWith('.') || trimmed.endsWith('.')) {
+    return { normalized: trimmed, error: "Usernames can't start or end with a period." };
+  }
+  if (trimmed.includes('..')) {
+    return { normalized: trimmed, error: "Usernames can't contain consecutive periods." };
+  }
+  return { normalized: trimmed };
+}
+
+async function isUsernameTakenOnServer(handle: string, excludeUid?: string): Promise<boolean> {
+  const snap = await getDocsFromServer(
+    query(collection(firestoreDb, 'users'), where('username', '==', handle))
+  );
+  return snap.docs.some((d) => d.id !== excludeUid);
+}
+
+async function pickUniqueUsernameOnServer(baseHandle: string, uid: string): Promise<string> {
+  const cleanBase = baseHandle
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, '')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 26) || `feed_${uid.slice(0, 6)}`;
+
+  const seed = cleanBase.length >= 3 ? cleanBase : `${cleanBase}_${uid.slice(0, 3).toLowerCase()}`;
+  if (!(await isUsernameTakenOnServer(seed, uid))) {
+    return seed;
+  }
+  for (let i = 2; i <= 9; i++) {
+    const candidate = `${seed.slice(0, 27)}_${i}`;
+    if (!(await isUsernameTakenOnServer(candidate, uid))) {
+      return candidate;
+    }
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    const candidate = `${seed.slice(0, 25)}_${rand}`;
+    if (!(await isUsernameTakenOnServer(candidate, uid))) {
+      return candidate;
+    }
+  }
+  return `u_${uid.slice(0, 10).toLowerCase()}`;
 }
 
 function canonicalThreadId(uidA: string, uidB: string): string {
@@ -377,6 +444,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
   const msgListenerPrimedRef = useRef(false);
   const processedSigIdsRef = useRef<Set<string>>(new Set());
+  const signupGuardRef = useRef(false);
   const signalHandlerRef = useRef<
     ((msg: { id: string; senderId: string; recipientId: string; text: string; createdAtMs: number }) => void) | null
   >(null);
@@ -480,34 +548,42 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setAuthBannerUrl(null);
       setProfileUserId(user.uid);
 
-      const userRef = doc(firestoreDb, 'users', user.uid);
-      try {
-        const snap = await getDocFromServer(userRef);
-        if (!snap.exists()) {
-          const defaultHandle = normalizeUsername(user.displayName, user.email, user.uid);
-          const displayName = (user.displayName || defaultHandle).slice(0, 80);
-          const avatar = user.photoURL
-            ? user.photoURL.slice(0, 200000)
-            : getInitialsAvatarDataUrl(displayName);
-          await setDoc(userRef, {
-            uid: user.uid,
-            username: defaultHandle,
-            fullName: displayName,
-            avatar,
-            bio: '',
-            category: '',
-            website: '',
-            verified: false,
-            followersCount: 0,
-            note: '',
-            isOnline: true,
-            updatedAtMs: Date.now(),
-          });
-        } else {
-          void updateDoc(userRef, { isOnline: true, updatedAtMs: Date.now() }).catch(() => {});
+      if (!signupGuardRef.current) {
+        const userRef = doc(firestoreDb, 'users', user.uid);
+        try {
+          const snap = await getDocFromServer(userRef);
+          if (!snap.exists()) {
+            const rawDefault = normalizeUsername(user.displayName, user.email, user.uid);
+            let defaultHandle = rawDefault;
+            try {
+              defaultHandle = await pickUniqueUsernameOnServer(rawDefault, user.uid);
+            } catch {
+              // Keep normalized handle if server check temporarily fails
+            }
+            const displayName = (user.displayName || defaultHandle).slice(0, 80);
+            const avatar = user.photoURL
+              ? user.photoURL.slice(0, 200000)
+              : getInitialsAvatarDataUrl(displayName);
+            await setDoc(userRef, {
+              uid: user.uid,
+              username: defaultHandle,
+              fullName: displayName,
+              avatar,
+              bio: '',
+              category: '',
+              website: '',
+              verified: false,
+              followersCount: 0,
+              note: '',
+              isOnline: true,
+              updatedAtMs: Date.now(),
+            });
+          } else {
+            void updateDoc(userRef, { isOnline: true, updatedAtMs: Date.now() }).catch(() => {});
+          }
+        } catch (err) {
+          console.warn('Initial user profile check warning:', err);
         }
-      } catch (err) {
-        console.warn('Initial user profile check warning:', err);
       }
 
       const logErr = (label: string) => (err: unknown) => {
@@ -1098,18 +1174,48 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const fullName = payload.fullName.trim();
       const rawUsername = payload.username.trim();
       if (!email || !email.includes('@')) {
-        return { ok: false, error: 'Please enter a valid email address.' };
+        return { ok: false, field: 'email', error: 'Please enter a valid email address.' };
       }
       if (payload.password.length < 6) {
-        return { ok: false, error: 'Password must be at least 6 characters.' };
-      }
-      if (!rawUsername && !fullName) {
-        return { ok: false, error: 'Please enter your username or full name.' };
+        return { ok: false, field: 'password', error: 'Password must be at least 6 characters.' };
       }
 
+      const usernameCheck = validateUsernameInput(rawUsername || fullName);
+      if (usernameCheck.error || !usernameCheck.normalized) {
+        return {
+          ok: false,
+          field: 'username',
+          error: usernameCheck.error || 'Please choose a valid username.',
+        };
+      }
+      const cleanHandle = usernameCheck.normalized;
+
+      signupGuardRef.current = true;
       try {
         const cred = await createUserWithEmailAndPassword(auth, email, payload.password);
-        const cleanHandle = normalizeUsername(rawUsername || fullName, email, cred.user.uid);
+
+        // Verify uniqueness live on Firestore server right after auth session is established
+        let taken = false;
+        try {
+          taken = await isUsernameTakenOnServer(cleanHandle, cred.user.uid);
+        } catch (checkErr) {
+          console.warn('Username availability check error:', checkErr);
+        }
+
+        if (taken) {
+          // Roll back the brand-new Auth user immediately so zero orphan/duplicate accounts remain
+          try {
+            await deleteUser(cred.user);
+          } catch {
+            await signOut(auth).catch(() => {});
+          }
+          return {
+            ok: false,
+            field: 'username',
+            error: `This username "@${cleanHandle}" isn't available. Please try another.`,
+          };
+        }
+
         const resolvedName = (fullName || cleanHandle).slice(0, 80);
         try {
           await updateFirebaseProfile(cred.user, { displayName: resolvedName });
@@ -1136,6 +1242,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { ok: true };
       } catch (err: unknown) {
         return { ok: false, error: mapAuthErrorMessage(err) };
+      } finally {
+        signupGuardRef.current = false;
       }
     },
     [showToast]
@@ -2244,6 +2352,35 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [currentUser, showToast]
   );
 
+  const checkUsernameAvailability = useCallback(
+    async (rawUsername: string): Promise<{ available: boolean; normalized: string; error?: string }> => {
+      const check = validateUsernameInput(rawUsername);
+      if (check.error) {
+        return { available: false, normalized: check.normalized, error: check.error };
+      }
+      const handle = check.normalized;
+      const myUid = auth.currentUser?.uid;
+      if (myUid && handle === currentUser.username.toLowerCase()) {
+        return { available: true, normalized: handle };
+      }
+      if (fsUsers.some((u) => u.id !== myUid && u.username.toLowerCase() === handle)) {
+        return { available: false, normalized: handle, error: `Username "@${handle}" is already taken.` };
+      }
+      if (myUid) {
+        try {
+          const taken = await isUsernameTakenOnServer(handle, myUid);
+          if (taken) {
+            return { available: false, normalized: handle, error: `Username "@${handle}" is already taken.` };
+          }
+        } catch {
+          // If offline, rely on local cache check above
+        }
+      }
+      return { available: true, normalized: handle };
+    },
+    [currentUser.username, fsUsers]
+  );
+
   const updateProfile = useCallback(
     async (
       updates: Partial<Pick<User, 'fullName' | 'username' | 'bio' | 'website' | 'category' | 'avatar'>>
@@ -2254,11 +2391,38 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       const fallbackHandle = normalizeUsername(currentUser.username, user.email, user.uid);
-      const cleanUsername = (updates.username ?? currentUser.username)
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9._]/g, '')
-        .slice(0, 40) || fallbackHandle;
+      const rawNextUsername = updates.username !== undefined ? updates.username : currentUser.username;
+      let cleanUsername = fallbackHandle;
+
+      if (updates.username !== undefined) {
+        const check = validateUsernameInput(rawNextUsername);
+        if (check.error || !check.normalized) {
+          const msg = check.error || 'Please enter a valid username.';
+          showToast(msg);
+          throw new Error(msg);
+        }
+        cleanUsername = check.normalized;
+      }
+
+      // Prevent changing to a username already owned by another account
+      if (cleanUsername !== currentUser.username.toLowerCase()) {
+        const localTaken = fsUsers.some(
+          (u) => u.id !== user.uid && u.username.toLowerCase() === cleanUsername
+        );
+        let serverTaken = localTaken;
+        if (!serverTaken) {
+          try {
+            serverTaken = await isUsernameTakenOnServer(cleanUsername, user.uid);
+          } catch {
+            // Fall back to local state if temporarily offline
+          }
+        }
+        if (serverTaken) {
+          const msg = `This username "@${cleanUsername}" isn't available. Please try another.`;
+          showToast(msg);
+          throw new Error(msg);
+        }
+      }
 
       const rawFullName = (updates.fullName ?? currentUser.fullName).trim().slice(0, 80);
       const nextFullName = rawFullName || cleanUsername;
@@ -2391,7 +2555,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         throw new Error(msg);
       }
     },
-    [currentUser, showToast]
+    [currentUser, fsUsers, showToast]
   );
 
   const updateNote = useCallback(
@@ -2559,6 +2723,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     toggleDmMuted,
     markNotificationsRead,
     updateProfile,
+    checkUsernameAvailability,
     updateNote,
     addRecentSearch,
     removeRecentSearch,
