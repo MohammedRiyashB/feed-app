@@ -135,6 +135,58 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="hy-column-page hy-view-enter">
+      {/* Compact Threads-style Top Bar: Insights | Search, QR, Settings */}
+      <div className="tr-prof-topbar">
+        {isMe ? (
+          <button
+            type="button"
+            className="rb-icon-btn"
+            aria-label="Account insights"
+            title="Insights"
+            onClick={() => navigate('/insights')}
+          >
+            <ChartIcon size={20} />
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className="tr-prof-topbar-right">
+          <button
+            type="button"
+            className="rb-icon-btn"
+            aria-label="Search"
+            title="Search"
+            onClick={() => navigate('/search')}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="rb-icon-btn"
+            aria-label="Dark or light theme"
+            title="Switch theme"
+            onClick={toggleTheme}
+          >
+            <SunMoonIcon isDark={db.theme === 'dark'} size={19} />
+          </button>
+          {isMe && (
+            <button
+              id="profile-settings-btn"
+              type="button"
+              className="rb-icon-btn"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => navigate('/settings')}
+            >
+              <SettingsGearIcon size={20} />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Threads + X Hybrid Identity Header */}
       <header className="hy-prof-head">
         <div className="hy-prof-top">
@@ -152,7 +204,7 @@ export const ProfileView: React.FC = () => {
             className={`hy-prof-avatar ${userStories.length > 0 ? 'has-story' : ''}`}
             onClick={() => {
               if (userStories.length > 0) setModal({ type: 'story', userId: user.id });
-              else if (isMe) setModal({ type: 'create', initialMode: 'story' });
+              else if (isMe) navigate('/compose/story');
             }}
             aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar`}
           >
@@ -235,36 +287,7 @@ export const ProfileView: React.FC = () => {
                 className="hy-prof-btn"
                 onClick={handleShareProfile}
               >
-                <ShareArrowIcon size={15} />
                 <span>Share profile</span>
-              </button>
-              <button
-                type="button"
-                className="hy-prof-icon-btn"
-                aria-label="Account insights"
-                title="Account insights"
-                onClick={() => navigate('/insights')}
-              >
-                <ChartIcon size={17} />
-              </button>
-              <button
-                id="profile-settings-btn"
-                type="button"
-                className="hy-prof-icon-btn"
-                aria-label="Settings"
-                title="Settings"
-                onClick={() => navigate('/settings')}
-              >
-                <SettingsGearIcon size={17} />
-              </button>
-              <button
-                type="button"
-                className="hy-prof-icon-btn"
-                aria-label={`Switch to ${db.theme === 'dark' ? 'light' : 'dark'} mode`}
-                title={`Switch to ${db.theme === 'dark' ? 'light' : 'dark'} mode`}
-                onClick={toggleTheme}
-              >
-                <SunMoonIcon isDark={db.theme === 'dark'} size={17} />
               </button>
             </>
           ) : (

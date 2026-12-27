@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { extractSongFromCaption } from '../services/musicService';
 import type { StoryHighlight } from '../types/instagram';
+import { SongPill } from './SongPill';
 import {
   ChevronIcon,
   CloseIcon,
@@ -339,9 +341,21 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
             <div className="ig-story-sticker">{activeStory.stickerText}</div>
           )}
 
-          {activeStory.caption && (
-            <div className="ig-story-caption">{activeStory.caption}</div>
-          )}
+          {activeStory.caption && (() => {
+            const parsedStory = extractSongFromCaption(activeStory.caption);
+            return (
+              <>
+                {parsedStory.song && (
+                  <div style={{ position: 'absolute', top: 68, left: 14, zIndex: 8 }}>
+                    <SongPill song={parsedStory.song} compact />
+                  </div>
+                )}
+                {parsedStory.text && (
+                  <div className="ig-story-caption">{parsedStory.text}</div>
+                )}
+              </>
+            );
+          })()}
 
           {/* Tap Zones */}
           <div className="ig-story-tap-left" onClick={goPrev} />

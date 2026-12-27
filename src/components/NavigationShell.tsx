@@ -38,7 +38,7 @@ export const NavigationShell: React.FC = () => {
   } = useInstagram();
   const { parsed, navigate } = useRouter();
   const { settings } = useSettings();
-  const { isRefreshing, isRefreshed, showRefreshedPill } = useFeedMotionState();
+  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill } = useFeedMotionState();
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -340,7 +340,7 @@ export const NavigationShell: React.FC = () => {
 
       {/* Mobile Frosted Top Bar (Home only — sub-pages show their own Back header) */}
       {isHome && (
-        <header className="rb-mob-top">
+        <header className={`rb-mob-top ${isScrolled ? 'is-scrolled' : ''}`}>
           <button
             id="mobile-menu-btn"
             type="button"
@@ -361,7 +361,7 @@ export const NavigationShell: React.FC = () => {
             <FeedBrandLockup
               iconSize={23}
               wordHeight={19}
-              collapsed={false}
+              collapsed={scrollCollapsed}
               isRefreshing={isRefreshing}
               isRefreshed={isRefreshed}
             />
@@ -419,8 +419,21 @@ export const NavigationShell: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile 5-Slot Frosted Bottom Tab Dock */}
-      <nav className="rb-mob-dock" aria-label="Mobile navigation">
+      {/* Mobile Floating + Compose Button (appears when footer slides down on scroll) */}
+      <button
+        type="button"
+        className={`rb-mob-fab ${scrollCollapsed && isHome ? 'is-visible' : ''}`}
+        aria-label="New post"
+        onClick={() => go('/create')}
+      >
+        <PlusIcon size={22} />
+      </button>
+
+      {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock */}
+      <nav
+        className={`rb-mob-dock ${scrollCollapsed && !isChat && !isCreate ? 'is-hidden' : ''}`}
+        aria-label="Mobile navigation"
+      >
         <button
           type="button"
           className={`rb-dock-btn ${isHome ? 'is-active' : ''}`}

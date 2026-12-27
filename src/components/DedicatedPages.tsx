@@ -19,15 +19,23 @@ import {
   HeartIcon,
   LinkChainIcon,
   LockShieldIcon,
+  MusicNoteIcon,
   PollIcon,
   StarIcon,
   TrashIcon,
   VerifiedBadge,
 } from './Icons';
+import { MusicPickerModal } from './MusicPickerModal';
 import { PageHeader } from './NavigationShell';
 import { PostCard } from './PostCard';
 import { RichText } from './RichText';
 import { SmartAutocomplete } from './SmartAutocomplete';
+import { SongPill } from './SongPill';
+import {
+  attachSongToCaption,
+  extractSongFromCaption,
+  type SongTrack,
+} from '../services/musicService';
 
 /* ======================== /post/:postId ======================== */
 export const PostPermalinkPage: React.FC<{ postId: string }> = ({ postId }) => {
@@ -556,6 +564,8 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
     pendingDraftToLoad && pendingDraftToLoad.pollOptions.length >= 2 ? pendingDraftToLoad.pollOptions : ['', '']
   );
   const [draftId, setDraftId] = useState<string | undefined>(() => pendingDraftToLoad?.id);
+  const [selectedSong, setSelectedSong] = useState<SongTrack | null>(null);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -589,6 +599,7 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
       ? photos.length > 0
       : caption.trim().length > 0 ||
         photos.length > 0 ||
+        Boolean(selectedSong) ||
         Boolean(quotedPost) ||
         (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
 
@@ -599,7 +610,7 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
       if (mode === 'story') {
         await createStory({
           mediaSrc: photos[0],
-          caption: caption.trim(),
+          caption: attachSongToCaption(caption.trim(), selectedSong, 300),
           stickerText: stickerText.trim(),
           filter: 'normal',
           isCloseFriends,
@@ -615,7 +626,7 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
           brightness: 1,
           contrast: 1,
           saturate: 1,
-          caption,
+          caption: attachSongToCaption(caption, selectedSong, 2200),
           topic: finalTopic,
           location: location.trim(),
           category: finalTopic || 'General',
@@ -688,6 +699,10 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
             autoFocus
           />
 
+          {selectedSong && (
+            <SongPill song={selectedSong} onRemove={() => setSelectedSong(null)} />
+          )}
+
           {photos.length > 0 && (
             <div className="hy-composer-media">
               {photos.map((src, idx) => (
@@ -756,7 +771,7 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
           {quotedPost && (
             <div className="hy-quote-card">
               <small style={{ color: 'var(--rb-ink-2)' }}>Quoting {isGhostPost(quotedPost) ? `Ghost (${formatGhostRemaining(quotedPost.timestampMs)})` : 'post'}</small>
-              <p className="hy-quote-text">{quotedPost.caption.slice(0, 180)}</p>
+              <p className="hy-quote-text">{extractSongFromCaption(quotedPost.caption).text.slice(0, 180)}</p>
             </div>
           )}
 
@@ -769,17 +784,53 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
             onChange={(e) => void pickFiles(e)}
           />
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className="tr-composer-chip" onClick={() => fileRef.current?.click()}>
-              <GalleryIcon size={14} /> {uploading ? 'Uploading…' : 'Photo'}
+          <div className="tr-compose-icon-row">
+            <button
+              type="button"
+              className="tr-compose-icon-btn"
+              aria-label={uploading ? 'Uploading photo' : 'Attach photo'}
+              title="Photo"
+              onClick={() => fileRef.current?.click()}
+            >
+              <GalleryIcon size={19} />
+            </button>
+            <button
+              type="button"
+              className="tr-compose-icon-btn"
+              aria-label="Open camera"
+              title="Camera"
+              onClick={() => setModal({ type: 'create', initialMode: mode, quotedPostId })}
+            >
+              <CameraIcon size={19} />
+            </button>
+            <button
+              type="button"
+              className={`tr-compose-icon-btn ${selectedSong ? 'is-active' : ''}`}
+              aria-label="Add song"
+              title="Add song"
+              onClick={() => setMusicOpen(true)}
+            >
+              <MusicNoteIcon size={19} />
             </button>
             {mode === 'post' && (
               <>
-                <button type="button" className={`tr-composer-chip ${showPoll ? 'is-active' : ''}`} onClick={() => setShowPoll((v) => !v)}>
-                  <PollIcon size={14} /> Poll
+                <button
+                  type="button"
+                  className={`tr-compose-icon-btn ${showPoll ? 'is-active' : ''}`}
+                  aria-label="Create poll"
+                  title="Poll"
+                  onClick={() => setShowPoll((v) => !v)}
+                >
+                  <PollIcon size={19} />
                 </button>
-                <button type="button" className={`tr-composer-chip ${isGhost ? 'is-active' : ''}`} onClick={() => setIsGhost((v) => !v)}>
-                  <GhostIcon size={14} /> Ghost 24h
+                <button
+                  type="button"
+                  className={`tr-compose-icon-btn ${isGhost ? 'is-active' : ''}`}
+                  aria-label="Toggle 24h Ghost post"
+                  title="Ghost 24h"
+                  onClick={() => setIsGhost((v) => !v)}
+                >
+                  <GhostIcon size={18} />
                 </button>
                 <button
                   type="button"
@@ -791,6 +842,13 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
               </>
             )}
           </div>
+
+          {mode === 'post' && (
+            <div className="tr-compose-thread-add" aria-hidden="true">
+              <img src={currentUser.avatar} alt="" />
+              <span>Add to thread</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -817,6 +875,12 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
           {posting ? 'Publishing…' : mode === 'story' ? 'Share story' : isGhost ? 'Post Ghost' : 'Post'}
         </button>
       </div>
+
+      <MusicPickerModal
+        open={musicOpen}
+        onClose={() => setMusicOpen(false)}
+        onSelect={setSelectedSong}
+      />
     </div>
   );
 };
