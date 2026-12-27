@@ -5,6 +5,7 @@ import './styles/global.css';
 import './styles/hybrid.css';
 import './styles/feed-motion.css';
 import './styles/messages.css';
+import './styles/qr.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

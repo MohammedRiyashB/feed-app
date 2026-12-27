@@ -1963,6 +1963,7 @@ img {
   font-weight: 500;
   box-shadow: var(--ig-shadow-md);
   z-index: 200;
+  pointer-events: none;
   animation: igPopIn 160ms ease-out;
 }
 
@@ -2054,7 +2055,7 @@ img {
     height: var(--ig-mobile-header);
     padding: 0 16px;
     background-color: var(--ig-bg);
-    border-bottom: 1px solid var(--ig-border);
+    border-bottom: none;
     display: flex;
     align-items: center;
     justify-content: space-between;

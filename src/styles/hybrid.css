@@ -552,6 +552,46 @@ body,
   background: color-mix(in srgb, var(--ig-bg-hover) 24%, transparent);
 }
 
+.hy-composer--compact {
+  align-items: flex-start;
+  padding-block: 12px;
+  gap: 12px;
+  border-bottom: 1px solid var(--ig-border-subtle);
+}
+
+.hy-composer--compact .hy-composer-avatar {
+  width: 36px;
+  height: 36px;
+  margin-top: 2px;
+}
+
+.hy-composer--compact .hy-composer-body {
+  gap: 1px;
+}
+
+.hy-composer--compact .hy-composer-user {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ig-text);
+}
+
+.hy-composer--compact .hy-composer-textarea {
+  font-size: 15px;
+  line-height: 1.35;
+  padding: 1px 0 0;
+  min-height: 22px;
+}
+
+.hy-composer--compact.is-expanded .hy-composer-body {
+  gap: 8px;
+}
+
+.hy-composer--compact.is-expanded .hy-composer-textarea {
+  padding-top: 4px;
+  min-height: 44px;
+}
+
 .hy-composer-avatar {
   width: 38px;
   height: 38px;
@@ -2615,10 +2655,13 @@ body,
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: color-mix(in srgb, var(--hy-canvas) 86%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-bottom: 1px solid var(--ig-border-subtle);
+    background: var(--hy-canvas);
+    border-bottom: none;
+    box-shadow: none;
+  }
+
+  .ig-shell[data-route="home"] .hy-mob-header {
+    background: var(--hy-col-bg);
   }
 
   .hy-mob-menu-btn {

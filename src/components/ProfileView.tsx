@@ -27,7 +27,6 @@ export const ProfileView: React.FC = () => {
     setModal,
     createCollection,
     toggleTheme,
-    showToast,
   } = useInstagram();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
@@ -100,9 +99,7 @@ export const ProfileView: React.FC = () => {
   );
 
   const handleShareProfile = () => {
-    const text = `${window.location.origin}/?user=${user.username}`;
-    navigator.clipboard?.writeText(text).catch(() => {});
-    showToast(`Copied @${user.username}'s profile link`);
+    setModal({ type: 'profileQr', userId: user.id });
   };
 
   const activeTabIdx = Math.max(0, tabs.findIndex((t) => t.id === tab));
@@ -187,6 +184,7 @@ export const ProfileView: React.FC = () => {
                 Edit profile
               </button>
               <button
+                id="profile-share-qr-btn"
                 type="button"
                 className="hy-prof-btn"
                 onClick={handleShareProfile}
@@ -222,6 +220,16 @@ export const ProfileView: React.FC = () => {
                 }}
               >
                 Message
+              </button>
+              <button
+                id="profile-share-qr-btn"
+                type="button"
+                className="hy-prof-icon-btn"
+                aria-label={`Share @${user.username} QR code`}
+                title="Share profile QR"
+                onClick={handleShareProfile}
+              >
+                <ShareArrowIcon size={16} />
               </button>
             </>
           )}

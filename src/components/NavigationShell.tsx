@@ -18,6 +18,8 @@ import {
   MenuBarsIcon,
   MessagesIcon,
   PlusIcon,
+  QrCodeIcon,
+  SearchIcon,
   SunMoonIcon,
   VerifiedBadge,
 } from './Icons';
@@ -379,18 +381,13 @@ export const NavigationShell: React.FC = () => {
           </button>
 
           <button
-            id="mobile-messages-btn"
+            id="mobile-search-btn"
             type="button"
             className="hy-icon-halo hy-halo-muted"
-            aria-label="Messages"
-            onClick={() => setRoute('messages')}
+            aria-label="Search"
+            onClick={() => setRoute('explore')}
           >
-            <MessagesIcon active={false} size={22} />
-            {unreadMessages > 0 && (
-              <span className="hy-nav-badge hy-nav-badge--mob">
-                {unreadMessages > 99 ? '99+' : unreadMessages}
-              </span>
-            )}
+            <SearchIcon size={22} />
           </button>
         </header>
       )}
@@ -451,6 +448,19 @@ export const NavigationShell: React.FC = () => {
               >
                 <img src={currentUser.avatar} alt="" className="hy-drawer-mini-avatar" />
                 <span>Profile</span>
+              </button>
+
+              <button
+                id="drawer-qr-btn"
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setModal({ type: 'profileQr', userId: currentUser.id });
+                }}
+              >
+                <QrCodeIcon size={20} />
+                <span>My QR code</span>
               </button>
 
               <button
@@ -553,7 +563,7 @@ export const NavigationShell: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Translucent Threads Dock */}
+      {/* Mobile Translucent Dock: Home | Messages | + | Activity | Profile */}
       <nav className="ig-mobile-bottom hy-mob-dock" aria-label="Mobile navigation">
         <button
           type="button"
@@ -565,12 +575,18 @@ export const NavigationShell: React.FC = () => {
         </button>
 
         <button
+          id="mobile-messages-btn"
           type="button"
-          className={`hy-dock-btn ${route === 'explore' ? 'is-active' : ''}`}
-          aria-label="Explore"
-          onClick={() => setRoute('explore')}
+          className={`hy-dock-btn ${route === 'messages' ? 'is-active' : ''}`}
+          aria-label="Messages"
+          onClick={() => setRoute('messages')}
         >
-          <ExploreIcon active={route === 'explore'} size={24} />
+          <span className="hy-rail-icon-wrap">
+            <MessagesIcon active={route === 'messages'} size={24} />
+            {unreadMessages > 0 && (
+              <span className="hy-nav-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
+            )}
+          </span>
         </button>
 
         <button

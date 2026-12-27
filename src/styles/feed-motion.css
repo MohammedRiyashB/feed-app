@@ -303,7 +303,8 @@ body {
 }
 
 .hy-mob-header.is-scrolled {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+  border-bottom: none;
+  box-shadow: none;
 }
 
 /* Top Sweeping Refresh Line across Sticky Header / Tabs */

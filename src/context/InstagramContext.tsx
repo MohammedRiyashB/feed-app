@@ -87,7 +87,8 @@ export type ActiveModal =
   | { type: 'newMessage' }
   | { type: 'suggestions' }
   | { type: 'noteEditor' }
-  | { type: 'notifications' };
+  | { type: 'notifications' }
+  | { type: 'profileQr'; userId: string };
 
 export type AuthScreenMode = 'login' | 'signup' | 'forgot';
 
@@ -2039,6 +2040,54 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
     void joinGroupByLink(joinGid, code);
   }, [authUser, joinGroupByLink]);
+
+  // Capture scanned QR / profile link (?user=<username> or ?uid=<uid>) even before sign-in
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const targetUsername = url.searchParams.get('user')?.trim().replace(/^@/, '');
+    const targetUid = url.searchParams.get('uid')?.trim();
+    if (!targetUsername && !targetUid) return;
+    try {
+      sessionStorage.setItem(
+        'feed_pending_profile_v1',
+        JSON.stringify({ username: targetUsername || '', uid: targetUid || '' })
+      );
+    } catch {
+      // ignore storage errors
+    }
+    url.searchParams.delete('user');
+    url.searchParams.delete('uid');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  }, []);
+
+  // Automatically navigate to the scanned user's Profile once signed in & users loaded
+  useEffect(() => {
+    if (!authUser || fsUsers.length === 0) return;
+    let raw = '';
+    try {
+      raw = sessionStorage.getItem('feed_pending_profile_v1') || '';
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as { username?: string; uid?: string };
+      const match =
+        (parsed.uid ? fsUsers.find((u) => u.id === parsed.uid) : undefined) ||
+        (parsed.username
+          ? fsUsers.find((u) => u.username.toLowerCase() === parsed.username!.toLowerCase())
+          : undefined);
+      if (match) {
+        sessionStorage.removeItem('feed_pending_profile_v1');
+        setProfileUserId(match.id);
+        setProfileTab('posts');
+        setRouteState('profile');
+        showToast(`Opened @${match.username}'s profile`);
+      }
+    } catch {
+      sessionStorage.removeItem('feed_pending_profile_v1');
+    }
+  }, [authUser, fsUsers, showToast]);
 
   const markNotificationsRead = useCallback(() => {
     const unread = fsNotifications.filter((n) => !n.read);

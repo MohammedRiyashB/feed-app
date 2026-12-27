@@ -18,8 +18,6 @@ import {
 import { PostCard } from './PostCard';
 import { StoriesTray } from './StoriesTray';
 
-type FeedTab = 'for_you' | 'following';
-
 export const HomeFeed: React.FC = () => {
   const {
     db,
@@ -33,8 +31,6 @@ export const HomeFeed: React.FC = () => {
     setModal,
     showToast,
   } = useInstagram();
-
-  const [tab, setTab] = useState<FeedTab>('for_you');
 
   // Expandable Threads / X inline "What's new?" composer
   const [composerExpanded, setComposerExpanded] = useState(false);
@@ -166,35 +162,10 @@ export const HomeFeed: React.FC = () => {
   }, []);
 
   const feedItems = useMemo(() => {
-    const items: { key: string; post: (typeof db.posts)[number]; repostedByName?: string; sortMs: number }[] = [];
-    for (const p of db.posts) {
-      if (tab === 'following') {
-        const isAuthorFollowed = p.userId === currentUser.id || currentUser.followingIds.includes(p.userId);
-        const reposter = p.repostedByIds.find(
-          (id) => id === currentUser.id || currentUser.followingIds.includes(id)
-        );
-        if (!isAuthorFollowed && !reposter) continue;
-        const reposterUser =
-          reposter && reposter !== p.userId
-            ? db.users.find((u) => u.id === reposter)
-            : undefined;
-        items.push({
-          key: p.id,
-          post: p,
-          repostedByName:
-            reposterUser && !isAuthorFollowed
-              ? reposterUser.id === currentUser.id
-                ? 'You'
-                : reposterUser.fullName
-              : undefined,
-          sortMs: p.timestampMs,
-        });
-      } else {
-        items.push({ key: p.id, post: p, sortMs: p.timestampMs });
-      }
-    }
-    return items.sort((a, b) => b.sortMs - a.sortMs);
-  }, [db.posts, db.users, currentUser, tab]);
+    return db.posts
+      .map((post) => ({ key: post.id, post, sortMs: post.timestampMs }))
+      .sort((a, b) => b.sortMs - a.sortMs);
+  }, [db.posts]);
 
   const trendingTopics = useMemo(() => {
     const counts = new Map<string, { label: string; count: number; userIds: Set<string> }>();
@@ -288,48 +259,18 @@ export const HomeFeed: React.FC = () => {
   const showExpandedControls =
     composerExpanded || composerText.length > 0 || composerPhotos.length > 0 || showPoll || showTopicInput;
 
-  const activeTabIdx = tab === 'for_you' ? 0 : 1;
+  const hasLiveStories = db.stories.length > 0;
 
   return (
     <div className="hy-home-grid hy-view-enter">
-      <div ref={feedColRef} className="hy-feed-column">
+      <div ref={feedColRef} className="hy-feed-column hy-feed-column--home">
         <h1 className="sr-only">Feed Home</h1>
-
-        {/* Sticky Frosted X + Threads Tabs with sliding underline */}
-        <div
-          className="hy-tabs"
-          role="tablist"
-          aria-label="Home timeline"
-          style={{ '--tab-count': 2, '--tab-index': activeTabIdx } as React.CSSProperties}
-        >
-          <button
-            id="feed-tab-for-you"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'for_you'}
-            className={`hy-tab ${tab === 'for_you' ? 'is-active' : ''}`}
-            onClick={() => setTab('for_you')}
-          >
-            <span>For you</span>
-          </button>
-          <button
-            id="feed-tab-following"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'following'}
-            className={`hy-tab ${tab === 'following' ? 'is-active' : ''}`}
-            onClick={() => setTab('following')}
-          >
-            <span>Following</span>
-          </button>
-          <span className="hy-tab-indicator" aria-hidden="true" />
-        </div>
 
         {/* Pull-to-refresh Elastic Official Feed Icon Indicator */}
         <div
           className={`fm-ptr ${isDraggingPtr ? 'is-dragging' : ''}`}
           style={{
-            height: feedRefreshing ? 56 : pullDist,
+            height: feedRefreshing ? 52 : pullDist,
             opacity: feedRefreshing ? 1 : Math.min(1, pullDist / 28),
           }}
           aria-hidden={!feedRefreshing && pullDist < 10}
@@ -350,30 +291,36 @@ export const HomeFeed: React.FC = () => {
           </div>
         </div>
 
-        {/* Compact Instagram 24h Stories Ring Strip */}
-        <div className="hy-stories-strip">
-          <StoriesTray />
-        </div>
+        {/* Live 24h Stories Strip — only shown when active stories exist to keep Home compact */}
+        {hasLiveStories && (
+          <div className="hy-stories-strip">
+            <StoriesTray />
+          </div>
+        )}
 
-        {/* Threads / X Inline "What's new?" Quick Composer */}
+        {/* Compact Threads-exact Inline "What's new?" Prompt Row */}
         <form
-          className={`hy-composer ${showExpandedControls ? 'is-expanded' : ''}`}
+          className={`hy-composer hy-composer--compact ${showExpandedControls ? 'is-expanded' : ''}`}
           onSubmit={(e) => void handleQuickPost(e)}
         >
           <button
             type="button"
             className="hy-composer-avatar"
-            aria-label="Open your profile"
-            onClick={() => openProfile(currentUser.id)}
+            aria-label={hasLiveStories ? 'Open your profile' : 'Add story'}
+            onClick={() =>
+              hasLiveStories
+                ? openProfile(currentUser.id)
+                : setModal({ type: 'create', initialMode: 'story' })
+            }
           >
             <img src={currentUser.avatar} alt={currentUser.username} />
           </button>
 
           <div className="hy-composer-body">
-            {showExpandedControls && (
-              <div className="hy-composer-head hy-reveal">
-                <strong>{currentUser.username}</strong>
-                {showTopicInput ? (
+            <div className="hy-composer-head">
+              <strong className="hy-composer-user">{currentUser.username}</strong>
+              {showExpandedControls &&
+                (showTopicInput ? (
                   <div className="hy-topic-chip">
                     <span className="hy-muted">›</span>
                     <input
@@ -403,9 +350,8 @@ export const HomeFeed: React.FC = () => {
                   >
                     › Add topic
                   </button>
-                )}
-              </div>
-            )}
+                ))}
+            </div>
 
             <div className="hy-composer-input-row">
               <textarea
@@ -424,15 +370,6 @@ export const HomeFeed: React.FC = () => {
                   }
                 }}
               />
-              {!showExpandedControls && (
-                <button
-                  type="button"
-                  className="hy-post-pill is-ghost"
-                  onClick={() => setComposerExpanded(true)}
-                >
-                  Post
-                </button>
-              )}
             </div>
 
             {composerPhotos.length > 0 && (
@@ -562,31 +499,23 @@ export const HomeFeed: React.FC = () => {
           </div>
         </form>
 
-        {/* Hybrid Timeline Stream */}
-        <div className={`hy-stream ${feedJustRefreshed ? 'is-refreshed' : ''}`} key={`${tab}-${feedRefreshedKey}`}>
+        {/* Unified Live Feed Stream */}
+        <div className={`hy-stream ${feedJustRefreshed ? 'is-refreshed' : ''}`} key={feedRefreshedKey}>
           {feedItems.length === 0 ? (
             <div className="hy-empty">
-              <p className="hy-empty-title">
-                {tab === 'for_you' ? 'Start the conversation' : 'No posts from Following yet'}
-              </p>
+              <p className="hy-empty-title">Start the conversation</p>
               <p className="hy-empty-sub">
-                {tab === 'for_you'
-                  ? 'Share a thought, poll, photo, or story above — live posts from everyone on Feed appear here.'
-                  : 'Follow creators on Feed or switch back to For you to explore.'}
+                Share a thought, poll, photo, or story above — live posts from everyone on Feed appear here.
               </p>
               <button
                 type="button"
                 className="hy-pill-solid"
                 onClick={() => {
-                  if (tab === 'for_you') {
-                    setComposerExpanded(true);
-                    setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
-                  } else {
-                    setTab('for_you');
-                  }
+                  setComposerExpanded(true);
+                  setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
                 }}
               >
-                {tab === 'for_you' ? 'Write first post' : 'View For you'}
+                Write first post
               </button>
             </div>
           ) : (
@@ -594,7 +523,6 @@ export const HomeFeed: React.FC = () => {
               <PostCard
                 key={item.key}
                 post={item.post}
-                repostedByName={item.repostedByName}
                 index={idx}
               />
             ))

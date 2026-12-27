@@ -14,6 +14,7 @@ import {
   RepostIcon,
   VerifiedBadge,
 } from './Icons';
+import { ProfileQrModal } from './ProfileQrModal';
 import { RichText } from './RichText';
 import { StoryViewer } from './StoryViewer';
 
@@ -77,6 +78,9 @@ export const ModalsRoot: React.FC = () => {
   }
   if (modal.type === 'notifications') {
     return <NotificationsModal />;
+  }
+  if (modal.type === 'profileQr') {
+    return <ProfileQrModal userId={modal.userId} />;
   }
   return null;
 };
