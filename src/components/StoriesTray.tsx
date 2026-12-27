@@ -59,6 +59,8 @@ export const StoriesTray: React.FC = () => {
   };
 
   const hasMyStory = storyGroups.myStories.length > 0;
+  const myAllSeen =
+    hasMyStory && storyGroups.myStories.every((s) => s.viewedByIds.includes(currentUser.id));
 
   return (
     <div className="ig-stories-wrap">
@@ -78,14 +80,18 @@ export const StoriesTray: React.FC = () => {
         className="ig-stories-tray no-scrollbar"
         onScroll={syncScrollArrows}
       >
-        {/* Your Story (always shown; no thread ring if empty; tap goes straight to Story Editor) */}
+        {/* Your Story (always shown; no thread ring if empty; dim grey if viewed; tap goes straight to Story Editor when empty) */}
         <div className="ig-story-chip">
           <div className="nool-chip-box">
             <button
               id="your-story-btn"
               type="button"
               className={`ig-story-ring ${
-                hasMyStory ? 'ig-story-ring--nool' : 'ig-story-ring--none'
+                !hasMyStory
+                  ? 'ig-story-ring--none'
+                  : myAllSeen
+                  ? 'ig-story-ring--seen'
+                  : 'ig-story-ring--nool'
               }`}
               onClick={() => {
                 if (hasMyStory) {
@@ -96,7 +102,7 @@ export const StoriesTray: React.FC = () => {
               }}
               aria-label={hasMyStory ? 'View your story' : 'Add to your story'}
             >
-              {hasMyStory && <span className="nool-thread-orbit" aria-hidden="true" />}
+              {hasMyStory && !myAllSeen && <span className="nool-thread-orbit" aria-hidden="true" />}
               <div className="ig-story-ring-inner">
                 <img
                   className="ig-story-avatar"
