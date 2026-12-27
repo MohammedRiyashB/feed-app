@@ -434,8 +434,22 @@ export const PostCard: React.FC<{
 
           {post.location && <div className="hy-post-location">{post.location}</div>}
 
-          {/* X Halo + Threads Action Bar */}
+          {/* Threads Exact Action Bar: Like · Reply · Repost · Share · Bookmark */}
           <div className="hy-actions" onClick={(e) => e.stopPropagation()}>
+            <button
+              id={`like-btn-${post.id}`}
+              type="button"
+              className={`hy-action hy-action--like ${isLiked ? 'is-active' : ''} ${likeAnim ? 'is-bursting' : ''}`}
+              aria-label={isLiked ? 'Unlike' : 'Like'}
+              onClick={() => triggerLike(false)}
+            >
+              <span className="hy-action-halo">
+                <HeartIcon active={isLiked} size={20} color={isLiked ? 'var(--hy-rose)' : 'currentColor'} />
+                {likeAnim && <span className="hy-like-ring" aria-hidden="true" />}
+              </span>
+              {post.likedByIds.length > 0 && <span className="hy-action-count">{formatCompactNumber(post.likedByIds.length)}</span>}
+            </button>
+
             <button
               type="button"
               className="hy-action hy-action--reply"
@@ -443,7 +457,7 @@ export const PostCard: React.FC<{
               onClick={() => setModal({ type: 'post', postId: post.id })}
             >
               <span className="hy-action-halo">
-                <CommentIcon size={18} />
+                <CommentIcon size={20} />
               </span>
               {post.comments.length > 0 && <span className="hy-action-count">{formatCompactNumber(post.comments.length)}</span>}
             </button>
@@ -457,7 +471,7 @@ export const PostCard: React.FC<{
                 onClick={() => setRepostMenuOpen((v) => !v)}
               >
                 <span className="hy-action-halo">
-                  <RepostIcon active={isReposted} size={18} />
+                  <RepostIcon active={isReposted} size={20} />
                 </span>
                 {post.repostedByIds.length > 0 && (
                   <span className="hy-action-count">{formatCompactNumber(post.repostedByIds.length)}</span>
@@ -493,17 +507,14 @@ export const PostCard: React.FC<{
             </div>
 
             <button
-              id={`like-btn-${post.id}`}
               type="button"
-              className={`hy-action hy-action--like ${isLiked ? 'is-active' : ''} ${likeAnim ? 'is-bursting' : ''}`}
-              aria-label={isLiked ? 'Unlike' : 'Like'}
-              onClick={() => triggerLike(false)}
+              className="hy-action hy-action--share"
+              aria-label="Share post"
+              onClick={() => setModal({ type: 'share', postId: post.id })}
             >
               <span className="hy-action-halo">
-                <HeartIcon active={isLiked} size={18} color={isLiked ? 'var(--hy-rose)' : 'currentColor'} />
-                {likeAnim && <span className="hy-like-ring" aria-hidden="true" />}
+                <ShareArrowIcon size={18} />
               </span>
-              {post.likedByIds.length > 0 && <span className="hy-action-count">{formatCompactNumber(post.likedByIds.length)}</span>}
             </button>
 
             <button
@@ -513,18 +524,7 @@ export const PostCard: React.FC<{
               onClick={() => toggleSavePost(post.id)}
             >
               <span className="hy-action-halo">
-                <BookmarkIcon active={isSaved} size={17} />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="hy-action hy-action--share"
-              aria-label="Share post"
-              onClick={() => setModal({ type: 'share', postId: post.id })}
-            >
-              <span className="hy-action-halo">
-                <ShareArrowIcon size={17} />
+                <BookmarkIcon active={isSaved} size={18} />
               </span>
             </button>
           </div>

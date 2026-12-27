@@ -207,23 +207,23 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 16px;
-  height: 48px;
+  height: 46px;
   padding: 0 14px;
-  border-radius: 999px;
-  color: var(--ig-text-secondary);
+  border-radius: 12px;
+  color: var(--ig-nav-icon);
   font-size: 16px;
   font-weight: 500;
   letter-spacing: -0.01em;
-  transition: background-color 150ms ease, color 150ms ease, transform 140ms var(--hy-ease-out);
+  transition: background-color 150ms var(--hy-ease-out), color 150ms var(--hy-ease-out), transform 130ms var(--hy-ease-out);
 }
 
 .hy-rail-link:hover {
-  background: var(--ig-bg-hover);
+  background: var(--ig-nav-hover);
   color: var(--ig-text);
 }
 
 .hy-rail-link:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .hy-rail-link.is-active {
@@ -232,15 +232,15 @@ body,
 }
 
 .hy-rail.is-compact .hy-rail-link {
-  width: 50px;
-  height: 44px;
+  width: 54px;
+  height: 36px;
   padding: 0;
   justify-content: center;
   border-radius: 12px;
 }
 
 .hy-rail.is-compact .hy-rail-link.is-active {
-  background: var(--ig-bg-active);
+  background: var(--ig-nav-active);
 }
 
 .hy-rail-icon-wrap {
@@ -452,10 +452,10 @@ body,
   z-index: 20;
   display: flex;
   align-items: stretch;
-  height: 52px;
+  height: 48px;
   border-radius: 23px 23px 0 0;
-  border-bottom: 1px solid var(--ig-border);
-  background: color-mix(in srgb, var(--hy-col-bg) 84%, transparent);
+  border-bottom: 1px solid var(--ig-border-subtle);
+  background: color-mix(in srgb, var(--hy-col-bg) 85%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -477,10 +477,10 @@ body,
   justify-content: center;
   padding: 0 10px;
   font-size: 15px;
-  font-weight: 500;
-  color: var(--ig-text-secondary);
+  font-weight: 600;
+  color: var(--ig-text-tertiary);
   white-space: nowrap;
-  transition: color 160ms ease, background-color 150ms ease;
+  transition: color 150ms var(--hy-ease-out), background-color 150ms var(--hy-ease-out);
 }
 
 .hy-tab:hover {
@@ -497,22 +497,21 @@ body,
   position: absolute;
   bottom: 0;
   left: 0;
-  height: 3px;
+  height: 1.5px;
   width: calc(100% / var(--tab-count, 2));
   transform: translateX(calc(var(--tab-index, 0) * 100%));
-  transition: transform 260ms var(--hy-ease-out);
+  transition: transform 240ms var(--hy-ease-out);
   pointer-events: none;
 }
 
 .hy-tab-indicator::after {
   content: '';
   display: block;
-  width: 58px;
-  max-width: 68%;
+  width: 100%;
   height: 100%;
   margin: 0 auto;
   border-radius: 999px;
-  background: var(--hy-blue);
+  background: var(--ig-text);
 }
 
 .hy-tabs--profile .hy-tab-indicator::after {
@@ -937,25 +936,25 @@ body,
 }
 
 .hy-post {
-  padding: 14px 24px 12px;
+  padding: 16px 24px;
   border-bottom: 1px solid var(--ig-border-subtle);
   cursor: pointer;
-  animation: hyCardReveal 260ms var(--hy-ease-out) both;
-  animation-delay: calc(var(--stagger, 0) * 28ms);
-  transition: background-color 150ms ease;
+  animation: hyCardReveal 240ms var(--hy-ease-out) both;
+  animation-delay: calc(var(--stagger, 0) * 24ms);
+  transition: background-color 150ms var(--hy-ease-out);
 }
 
 .hy-post:hover {
-  background: color-mix(in srgb, var(--ig-bg-hover) 36%, transparent);
+  background: color-mix(in srgb, var(--ig-bg-hover) 45%, transparent);
 }
 
 .hy-post-repost-banner {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-left: 34px;
+  padding-left: 30px;
   margin-bottom: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ig-text-secondary);
 }
@@ -970,26 +969,26 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 40px;
+  width: 36px;
   flex-shrink: 0;
 }
 
 .hy-avatar-wrap {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
 }
 
 .hy-avatar-ring {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 50%;
   display: block;
   overflow: hidden;
   border: 1px solid var(--ig-border-subtle);
-  transition: transform 160ms var(--hy-ease-out);
+  transition: transform 150ms var(--hy-ease-out);
 }
 
 .hy-avatar-ring:hover {
@@ -1018,16 +1017,16 @@ body,
   position: absolute;
   right: -3px;
   bottom: -2px;
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--ig-text);
-  color: var(--ig-bg);
+  background: var(--ig-btn-primary-bg);
+  color: var(--ig-btn-primary-text);
   border: 2px solid var(--hy-col-bg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 160ms var(--hy-ease-spring);
+  transition: transform 150ms var(--hy-ease-spring);
 }
 
 .hy-avatar-plus:hover {
@@ -1038,7 +1037,8 @@ body,
   flex: 1;
   width: 2px;
   min-height: 16px;
-  margin-top: 8px;
+  margin-top: 10px;
+  margin-bottom: 4px;
   border-radius: 999px;
   background: var(--hy-threadline);
 }
@@ -1401,36 +1401,43 @@ body,
   margin: 4px 6px;
 }
 
-/* X Colored-Halo Engagement Bar */
+/* Threads Engagement Bar */
 .hy-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  max-width: 460px;
-  margin-top: 2px;
-  margin-left: -8px;
+  justify-content: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 4px;
+  margin-left: -10px;
 }
 
 .hy-action {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  padding-right: 4px;
   color: var(--ig-text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  transition: color 150ms ease;
+  transition: color 150ms var(--hy-ease-out);
 }
 
 .hy-action-halo {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 160ms ease, transform 130ms var(--hy-ease-out);
+  transition: background-color 150ms var(--hy-ease-out), transform 130ms var(--hy-ease-out);
+}
+
+.hy-action--save {
+  margin-left: auto;
+  padding-right: 0;
 }
 
 .hy-action:active .hy-action-halo {
@@ -1550,17 +1557,17 @@ body,
   gap: 10px;
   height: 44px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: 16px;
   background: var(--ig-bg-input);
-  border: 1px solid transparent;
+  border: 1px solid var(--ig-border-subtle);
   color: var(--ig-text-secondary);
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color 150ms var(--hy-ease-out), background-color 150ms var(--hy-ease-out);
 }
 
 .hy-search-pill:focus-within {
   background: var(--hy-col-bg);
-  border-color: var(--hy-blue);
-  color: var(--hy-blue);
+  border-color: var(--ig-input-border);
+  color: var(--ig-text);
 }
 
 .hy-search-pill input {
@@ -2101,14 +2108,18 @@ body,
 
 .hy-prof-name {
   margin: 0;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.2;
+  line-height: 1.25;
   color: var(--ig-text);
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: block;
+}
+
+.hy-prof-name svg {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-left: 5px;
 }
 
 .hy-prof-handle {
@@ -2130,14 +2141,14 @@ body,
 }
 
 .hy-prof-avatar {
-  width: 86px;
-  height: 86px;
+  width: 84px;
+  height: 84px;
   padding: 0;
   border-radius: 50%;
   overflow: hidden;
   border: 1px solid var(--ig-border-subtle);
   flex-shrink: 0;
-  transition: transform 180ms var(--hy-ease-out);
+  transition: transform 160ms var(--hy-ease-out);
 }
 
 .hy-prof-avatar:hover {
@@ -2165,7 +2176,7 @@ body,
 .hy-prof-bio {
   margin: 0;
   font-size: 15px;
-  line-height: 1.48;
+  line-height: 1.4;
   color: var(--ig-text);
   white-space: pre-wrap;
 }
@@ -2189,7 +2200,7 @@ body,
   align-items: center;
   flex-wrap: wrap;
   gap: 14px;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--ig-text-secondary);
 }
 
@@ -2209,25 +2220,25 @@ body,
 .hy-prof-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .hy-prof-btn,
 .hy-btn-outline {
   flex: 1;
-  height: 36px;
+  height: 34px;
   padding: 0 14px;
   border-radius: 10px;
   border: 1px solid var(--ig-border);
   background: transparent;
   color: var(--ig-text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  transition: background-color 140ms ease, transform 120ms ease;
+  transition: background-color 140ms var(--hy-ease-out), transform 120ms var(--hy-ease-out);
 }
 
 .hy-prof-btn:hover,
@@ -2241,9 +2252,9 @@ body,
 }
 
 .hy-prof-btn.is-primary {
-  background: var(--ig-text);
-  color: var(--ig-bg);
-  border-color: var(--ig-text);
+  background: var(--ig-btn-primary-bg);
+  color: var(--ig-btn-primary-text);
+  border-color: var(--ig-btn-primary-bg);
 }
 
 .hy-prof-btn.is-primary.is-following {
@@ -2916,12 +2927,24 @@ body,
   .hy-explore-search-row,
   .hy-explore-trend,
   .hy-person-row {
-    padding-inline: 14px;
+    padding-inline: 12px;
   }
 
   .hy-prof-avatar {
-    width: 66px;
-    height: 66px;
+    width: 64px;
+    height: 64px;
+  }
+
+  .hy-prof-btn,
+  .hy-btn-outline {
+    white-space: nowrap;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .hy-tabs--profile .hy-tab {
+    padding: 0 4px;
+    font-size: 13.5px;
   }
 
   .hy-actions {
