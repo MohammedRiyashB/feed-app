@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
-import { fetchReelsPage } from '../services/ipfsClient';
 import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
-import type { Reel } from '../types/reel';
 import {
   CarouselBadgeIcon,
   ChartIcon,
@@ -109,27 +107,10 @@ export const ProfileView: React.FC = () => {
     }
   };
 
-  const [userReels, setUserReels] = useState<Reel[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    void fetchReelsPage({ pageSize: 18, userId: user.id })
-      .then((res) => {
-        if (active) setUserReels(res.reels);
-      })
-      .catch(() => {
-        if (active) setUserReels([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user.id]);
-
   const tabs = useMemo(
     () =>
       [
         { id: 'posts' as const, label: 'Posts' },
-        { id: 'reels' as const, label: 'Reels' },
         { id: 'replies' as const, label: 'Replies' },
         { id: 'media' as const, label: 'Media' },
         { id: 'reposts' as const, label: 'Reposts' },
@@ -191,10 +172,6 @@ export const ProfileView: React.FC = () => {
   }, [db.posts, db.collections, currentUser.id, selectedCollectionId]);
 
   const userStories = db.stories.filter((s) => s.userId === user.id);
-  const canShowProfStoryRing = userStories.length > 0 && (isMe || currentUser.followingIds.includes(user.id));
-  const profStoriesAllSeen =
-    userStories.length > 0 && userStories.every((s) => s.viewedByIds.includes(currentUser.id));
-  const unreadNotifs = db.notifications.filter((n) => !n.read).length;
 
   const followerAvatars = useMemo(
     () =>
@@ -212,7 +189,7 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="hy-column-page hy-view-enter">
-      {/* Compact Threads-style Top Bar: Insights | Notifications, Theme, Settings */}
+      {/* Compact Threads-style Top Bar: Insights | Search, Theme, Settings */}
       <div className="tr-prof-topbar">
         {isMe ? (
           <button
@@ -229,16 +206,16 @@ export const ProfileView: React.FC = () => {
         )}
         <div className="tr-prof-topbar-right">
           <button
-            id="profile-notifications-btn"
             type="button"
             className="rb-icon-btn"
-            style={{ position: 'relative' }}
-            aria-label="Notifications"
-            title="Notifications"
-            onClick={() => navigate('/activity')}
+            aria-label="Search"
+            title="Search"
+            onClick={() => navigate('/search')}
           >
-            <HeartIcon active={false} size={20} color="currentColor" />
-            {unreadNotifs > 0 && <span className="rb-dock-dot" />}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
           </button>
           <button
             type="button"
@@ -285,7 +262,7 @@ export const ProfileView: React.FC = () => {
           />
           <button
             type="button"
-            className={`hy-prof-avatar ${canShowProfStoryRing ? (profStoriesAllSeen ? 'has-story nool-avatar-ring is-seen' : 'has-story nool-avatar-ring') : ''}`}
+            className={`hy-prof-avatar ${userStories.length > 0 ? 'has-story nool-avatar-ring' : ''}`}
             onPointerDown={startAvatarHold}
             onPointerUp={cancelAvatarHold}
             onPointerLeave={cancelAvatarHold}
@@ -305,9 +282,7 @@ export const ProfileView: React.FC = () => {
             }}
             aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar (hold for photo options)`}
           >
-            {canShowProfStoryRing && !profStoriesAllSeen && (
-              <span className="nool-thread-orbit" aria-hidden="true" />
-            )}
+            {userStories.length > 0 && <span className="nool-thread-orbit" aria-hidden="true" />}
             <img src={user.avatar} alt={user.username} />
             {updatingAvatar && <span className="tr-edit-avatar-busy">…</span>}
           </button>
@@ -556,46 +531,6 @@ export const ProfileView: React.FC = () => {
           </span>
           <span className="hy-post-pill is-ghost">Post</span>
         </button>
-      )}
-
-      {/* User Reels 3-Column Grid */}
-      {tab === 'reels' && (
-        userReels.length === 0 ? (
-          <div className="hy-empty">
-            <p className="hy-empty-title">No Reels yet</p>
-            <p className="hy-empty-sub">
-              {isMe ? 'Upload a public Reel backed by IPFS.' : `@${user.username} hasn’t shared any Reels yet.`}
-            </p>
-            {isMe && (
-              <button
-                type="button"
-                className="rb-primary-btn"
-                style={{ marginTop: 10 }}
-                onClick={() => navigate('/reels/upload')}
-              >
-                Upload Reel
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="tr-media-grid3">
-            {userReels.map((r) => (
-              <button
-                key={r.reelId}
-                type="button"
-                className="tr-media-tile"
-                onClick={() => navigate(`/reels/${encodeURIComponent(r.reelId)}`)}
-              >
-                {r.thumbnailUrl ? (
-                  <img src={r.thumbnailUrl} alt={r.caption.slice(0, 40)} loading="lazy" />
-                ) : (
-                  <div className="tr-media-tile-text"><span>▶ Reel</span></div>
-                )}
-                <span className="tr-media-tile-user">▶ {formatCompactNumber(r.viewsCount)}</span>
-              </button>
-            ))}
-          </div>
-        )
       )}
 
       {/* Saved Collections Bar */}

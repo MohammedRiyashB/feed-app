@@ -21,7 +21,6 @@ import {
   MessagesIcon,
   PlusIcon,
   QrCodeIcon,
-  ReelsIcon,
   SearchIcon,
   SettingsGearIcon,
   StarIcon,
@@ -133,11 +132,10 @@ export const NavigationShell: React.FC = () => {
   };
 
   const isHome = parsed.page === 'home';
-  const isReels = parsed.page === 'reels' || parsed.page === 'reelUpload';
   const isSearch = parsed.page === 'explore';
   const isActivity = parsed.page === 'activity';
   const isChat = parsed.page === 'chat';
-  const isCreate = parsed.page === 'create' || parsed.page === 'reelUpload';
+  const isCreate = parsed.page === 'create';
   const isProfile =
     parsed.page === 'profile' &&
     (!parsed.username || parsed.username.toLowerCase() === currentUser.username.toLowerCase()) &&
@@ -215,31 +213,6 @@ export const NavigationShell: React.FC = () => {
         <span className="rb-menu-item-left">
           <PlusIcon size={18} />
           <span>New story</span>
-        </span>
-      </button>
-      <button type="button" className="rb-menu-item" onClick={() => go('/reels')}>
-        <span className="rb-menu-item-left">
-          <ReelsIcon active={isReels} size={18} />
-          <span>Reels</span>
-        </span>
-      </button>
-      <button type="button" className="rb-menu-item" onClick={() => go('/reels/upload')}>
-        <span className="rb-menu-item-left">
-          <PlusIcon size={18} />
-          <span>New reel</span>
-        </span>
-      </button>
-      <button type="button" className="rb-menu-item" onClick={() => go('/activity')}>
-        <span className="rb-menu-item-left">
-          <HeartIcon active={isActivity} size={18} color="currentColor" />
-          <span>Notifications</span>
-        </span>
-        {unreadNotifs > 0 && <span className="rb-menu-count">{unreadNotifs}</span>}
-      </button>
-      <button type="button" className="rb-menu-item" onClick={() => go('/admin/media')}>
-        <span className="rb-menu-item-left">
-          <ChartIcon size={18} />
-          <span>Media &amp; IPFS Admin</span>
         </span>
       </button>
       <div className="rb-menu-sep" />
@@ -321,14 +294,14 @@ export const NavigationShell: React.FC = () => {
           </button>
 
           <button
-            id="nav-reels"
+            id="nav-explore"
             type="button"
-            className={`rb-rail-btn ${isReels ? 'is-active' : ''}`}
-            onClick={() => go('/reels')}
-            title="Reels (/reels)"
-            aria-label="Reels"
+            className={`rb-rail-btn ${isSearch ? 'is-active' : ''}`}
+            onClick={() => go('/search')}
+            title="Search (/search)"
+            aria-label="Search"
           >
-            <ReelsIcon active={isReels} size={24} />
+            <ExploreIcon active={isSearch} size={25} />
           </button>
 
           <button
@@ -343,12 +316,27 @@ export const NavigationShell: React.FC = () => {
           </button>
 
           <button
+            id="nav-activity"
+            type="button"
+            className={`rb-rail-btn ${isActivity ? 'is-active' : ''}`}
+            onClick={() => {
+              markNotificationsRead();
+              go('/activity');
+            }}
+            title="Activity (/activity)"
+            aria-label="Activity"
+          >
+            <HeartIcon active={isActivity} size={25} color="currentColor" />
+            {unreadNotifs > 0 && <span className="rb-dot" />}
+          </button>
+
+          <button
             id="nav-messages"
             type="button"
             className={`rb-rail-btn ${isChat ? 'is-active' : ''}`}
             onClick={() => go('/chat')}
-            title="Messages (/chat)"
-            aria-label="Messages"
+            title="Chat (/chat)"
+            aria-label="Chat"
           >
             <MessagesIcon active={isChat} size={25} />
             {unreadMessages > 0 && (
@@ -382,16 +370,6 @@ export const NavigationShell: React.FC = () => {
               {menuContent}
             </div>
           )}
-
-          <button
-            type="button"
-            className={`rb-rail-btn ${isSearch ? 'is-active' : ''}`}
-            onClick={() => go('/search')}
-            title="Search (/search)"
-            aria-label="Search"
-          >
-            <ExploreIcon active={isSearch} size={22} />
-          </button>
 
           <button
             type="button"
@@ -532,10 +510,10 @@ export const NavigationShell: React.FC = () => {
         <PlusIcon size={22} />
       </button>
 
-      {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock: Home | Reels | + | Messages | Profile */}
+      {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock (hidden on /create full-screen composer) */}
       {!isCreate && (
       <nav
-        className={`rb-mob-dock ${scrollCollapsed && !isChat && !isReels ? 'is-hidden' : ''} ${isReels ? 'is-reels-dark' : ''}`}
+        className={`rb-mob-dock ${scrollCollapsed && !isChat ? 'is-hidden' : ''}`}
         aria-label="Mobile navigation"
       >
         <button
@@ -548,13 +526,16 @@ export const NavigationShell: React.FC = () => {
         </button>
 
         <button
-          id="mobile-reels-btn"
+          id="mobile-messages-btn"
           type="button"
-          className={`rb-dock-btn ${isReels ? 'is-active' : ''}`}
-          aria-label="Reels"
-          onClick={() => go('/reels')}
+          className={`rb-dock-btn ${isChat ? 'is-active' : ''}`}
+          aria-label="Chat"
+          onClick={() => go('/chat')}
         >
-          <ReelsIcon active={isReels} size={23} />
+          <MessagesIcon active={isChat} size={24} />
+          {unreadMessages > 0 && (
+            <span className="rb-dock-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
+          )}
         </button>
 
         <button
@@ -567,16 +548,16 @@ export const NavigationShell: React.FC = () => {
         </button>
 
         <button
-          id="mobile-messages-btn"
           type="button"
-          className={`rb-dock-btn ${isChat ? 'is-active' : ''}`}
-          aria-label="Messages"
-          onClick={() => go('/chat')}
+          className={`rb-dock-btn ${isActivity ? 'is-active' : ''}`}
+          aria-label="Activity"
+          onClick={() => {
+            markNotificationsRead();
+            go('/activity');
+          }}
         >
-          <MessagesIcon active={isChat} size={24} />
-          {unreadMessages > 0 && (
-            <span className="rb-dock-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
-          )}
+          <HeartIcon active={isActivity} size={24} color="currentColor" />
+          {unreadNotifs > 0 && <span className="rb-dock-dot" />}
         </button>
 
         <button

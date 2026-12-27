@@ -59,15 +59,6 @@ const SongPage = lazy(() =>
 const LocationPage = lazy(() =>
   import('./components/LocationPage').then((m) => ({ default: m.LocationPage }))
 );
-const ReelsView = lazy(() =>
-  import('./components/ReelsView').then((m) => ({ default: m.ReelsView }))
-);
-const ReelUploadPage = lazy(() =>
-  import('./components/ReelUploadPage').then((m) => ({ default: m.ReelUploadPage }))
-);
-const MediaAdminPage = lazy(() =>
-  import('./components/MediaAdminPage').then((m) => ({ default: m.MediaAdminPage }))
-);
 
 const PageFallback: React.FC = () => (
   <div className="rb-page-col" style={{ padding: 24, display: 'grid', gap: 12 }}>
@@ -294,8 +285,6 @@ const AppWorkspace: React.FC = () => {
   const pageKey =
     parsed.page === 'post'
       ? `post-${parsed.postId}`
-      : parsed.page === 'reels'
-      ? `reels-${parsed.reelId ?? 'all'}`
       : parsed.page === 'audio'
       ? `audio-${parsed.slug}`
       : parsed.page === 'location'
@@ -321,9 +310,6 @@ const AppWorkspace: React.FC = () => {
         <div key={pageKey} className="rb-route-stage">
           <Suspense fallback={<PageFallback />}>
             {parsed.page === 'home' && <HomeFeed />}
-            {parsed.page === 'reels' && <ReelsView initialReelId={parsed.reelId} />}
-            {parsed.page === 'reelUpload' && <ReelUploadPage />}
-            {parsed.page === 'mediaAdmin' && <MediaAdminPage />}
             {parsed.page === 'explore' && <ExploreView />}
             {parsed.page === 'activity' && <ActivityView />}
             {parsed.page === 'chat' && <MessagesView />}
