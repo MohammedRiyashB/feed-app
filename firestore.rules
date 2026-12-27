@@ -120,12 +120,14 @@ service cloud.firestore {
         && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 80))
         && (!('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 200000))
         && data.kind in ['post', 'carousel', 'thread']
-        && data.media is list && data.media.size() <= 5
+        && data.media is list && data.media.size() <= 7
         && (data.media.size() < 1 || isValidPostMedia(data.media[0]))
         && (data.media.size() < 2 || isValidPostMedia(data.media[1]))
         && (data.media.size() < 3 || isValidPostMedia(data.media[2]))
         && (data.media.size() < 4 || isValidPostMedia(data.media[3]))
         && (data.media.size() < 5 || isValidPostMedia(data.media[4]))
+        && (data.media.size() < 6 || isValidPostMedia(data.media[5]))
+        && (data.media.size() < 7 || isValidPostMedia(data.media[6]))
         && (
           data.media.size() >= 1
           || ('caption' in data && data.caption is string && data.caption.size() > 0)

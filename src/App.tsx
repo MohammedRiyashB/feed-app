@@ -9,6 +9,7 @@ import { CallProvider } from './context/CallContext';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
+import { resetFeedAudio, setAudioContext } from './services/musicService';
 
 const ActivityView = lazy(() =>
   import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
@@ -171,12 +172,52 @@ const RouterBridge: React.FC = () => {
     }
   }, [route, authUser, parsed.page, navigate, currentUser.username]);
 
+  // Open shared story deep link (?story=<storyId>) once stories load
+  useEffect(() => {
+    if (!authUser || db.stories.length === 0) return;
+    const url = new URL(window.location.href);
+    const targetStoryId = url.searchParams.get('story');
+    if (!targetStoryId) return;
+    const story = db.stories.find((s) => s.id === targetStoryId);
+    if (story) {
+      url.searchParams.delete('story');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      setModal({ type: 'story', userId: story.userId });
+    }
+  }, [authUser, db.stories, setModal]);
+
   return null;
 };
 
 const AppWorkspace: React.FC = () => {
-  const { authUser, authReady, toast, authBannerUrl, dismissAuthBanner } = useInstagram();
+  const { authUser, authReady, toast, authBannerUrl, dismissAuthBanner, modal } = useInstagram();
   const { parsed } = useRouter();
+
+  const homeTab = parsed.page === 'home' ? parsed.tab : '';
+
+  // Intelligent audio context owner: story > audio-page > feed > none
+  useEffect(() => {
+    if (modal.type === 'story') {
+      setAudioContext('story');
+      return;
+    }
+    if (parsed.page === 'audio') {
+      setAudioContext('audio-page');
+      return;
+    }
+    if (parsed.page === 'home' || parsed.page === 'post') {
+      setAudioContext('feed');
+      return;
+    }
+    setAudioContext('none');
+  }, [parsed.page, modal.type]);
+
+  // Reset tracked feed posts when switching between For you / Following / Ghost / custom feed
+  useEffect(() => {
+    if (parsed.page === 'home') {
+      resetFeedAudio();
+    }
+  }, [parsed.page, homeTab]);
 
   const authBanner = authBannerUrl ? (
     <div

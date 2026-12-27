@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
+import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
 import {
   CarouselBadgeIcon,
   ChartIcon,
+  CloseIcon,
   CommentIcon,
   DraftsIcon,
   HeartIcon,
@@ -14,6 +17,7 @@ import {
   ShareArrowIcon,
   StarIcon,
   SunMoonIcon,
+  TrashIcon,
   VerifiedBadge,
 } from './Icons';
 import { PostCard } from './PostCard';
@@ -37,12 +41,20 @@ export const ProfileView: React.FC = () => {
     pinnedPostId,
     closeFriendIds,
     deleteHighlight,
+    updateProfile,
+    showToast,
   } = useInstagram();
   const { navigate } = useRouter();
   const { settings } = useSettings();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [newCollectionName, setNewCollectionName] = useState('');
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
+  const [avatarViewOpen, setAvatarViewOpen] = useState(false);
+  const [updatingAvatar, setUpdatingAvatar] = useState(false);
+  const avatarHoldRef = useRef<number | null>(null);
+  const avatarLongFiredRef = useRef(false);
+  const avatarFileRef = useRef<HTMLInputElement>(null);
 
   const user = getUser(profileUserId) ?? currentUser;
   const isMe = user.id === currentUser.id;
@@ -52,6 +64,48 @@ export const ProfileView: React.FC = () => {
     navigate(next === 'posts' ? `/@${user.username}` : `/@${user.username}/${next}`);
   };
   const following = isFollowing(user.id);
+
+  const startAvatarHold = () => {
+    avatarLongFiredRef.current = false;
+    if (avatarHoldRef.current) window.clearTimeout(avatarHoldRef.current);
+    avatarHoldRef.current = window.setTimeout(() => {
+      avatarLongFiredRef.current = true;
+      setAvatarSheetOpen(true);
+    }, 420);
+  };
+  const cancelAvatarHold = () => {
+    if (avatarHoldRef.current) {
+      window.clearTimeout(avatarHoldRef.current);
+      avatarHoldRef.current = null;
+    }
+  };
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUpdatingAvatar(true);
+    try {
+      const res = await uploadMediaFile(file, 'avatar');
+      await updateProfile({ avatar: res.url });
+      showToast('Profile photo updated');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not update profile photo.');
+    } finally {
+      setUpdatingAvatar(false);
+    }
+  };
+  const handleAvatarRemove = async () => {
+    setAvatarSheetOpen(false);
+    setUpdatingAvatar(true);
+    try {
+      await updateProfile({ avatar: getInitialsAvatarDataUrl(currentUser.fullName || currentUser.username) });
+      showToast('Profile photo removed');
+    } catch {
+      showToast('Could not remove profile photo.');
+    } finally {
+      setUpdatingAvatar(false);
+    }
+  };
 
   const tabs = useMemo(
     () =>
@@ -135,7 +189,7 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="hy-column-page hy-view-enter">
-      {/* Compact Threads-style Top Bar: Insights | Search, QR, Settings */}
+      {/* Compact Threads-style Top Bar: Insights | Search, Theme, Settings */}
       <div className="tr-prof-topbar">
         {isMe ? (
           <button
@@ -199,16 +253,38 @@ export const ProfileView: React.FC = () => {
             {user.category && <span className="hy-prof-badge">{user.category}</span>}
           </div>
 
+          <input
+            ref={avatarFileRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleAvatarUpload(e)}
+          />
           <button
             type="button"
-            className={`hy-prof-avatar ${userStories.length > 0 ? 'has-story' : ''}`}
+            className={`hy-prof-avatar ${userStories.length > 0 ? 'has-story nool-avatar-ring' : ''}`}
+            onPointerDown={startAvatarHold}
+            onPointerUp={cancelAvatarHold}
+            onPointerLeave={cancelAvatarHold}
+            onPointerCancel={cancelAvatarHold}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setAvatarSheetOpen(true);
+            }}
             onClick={() => {
+              if (avatarLongFiredRef.current) {
+                avatarLongFiredRef.current = false;
+                return;
+              }
               if (userStories.length > 0) setModal({ type: 'story', userId: user.id });
               else if (isMe) navigate('/compose/story');
+              else setAvatarViewOpen(true);
             }}
-            aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar`}
+            aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar (hold for photo options)`}
           >
+            {userStories.length > 0 && <span className="nool-thread-orbit" aria-hidden="true" />}
             <img src={user.avatar} alt={user.username} />
+            {updatingAvatar && <span className="tr-edit-avatar-busy">…</span>}
           </button>
         </div>
 
@@ -248,21 +324,6 @@ export const ProfileView: React.FC = () => {
             <span>{settings.featuredLinkLabel}</span>
           </a>
         )}
-
-        {(() => {
-          const latestLoc = userPosts.find((p) => p.location?.trim())?.location?.trim();
-          if (!latestLoc) return null;
-          return (
-            <button
-              type="button"
-              className="hy-prof-link"
-              style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', marginTop: 5 }}
-              onClick={() => navigate(`/location/${encodeURIComponent(latestLoc)}`)}
-            >
-              <span>📍 {latestLoc}</span>
-            </button>
-          );
-        })()}
 
         {user.website && (
           <a
@@ -677,6 +738,99 @@ export const ProfileView: React.FC = () => {
           </div>
         )
       )}
+
+      {avatarSheetOpen && createPortal(
+        <div
+          className="rb-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profile photo options"
+          onClick={() => setAvatarSheetOpen(false)}
+        >
+          <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="rb-sheet-handle" />
+            <h3 className="tr-sheet-title">Profile photo</h3>
+            <div className="tr-action-sheet">
+              <div className="tr-action-group">
+                <button
+                  type="button"
+                  className="tr-action-row"
+                  onClick={() => {
+                    setAvatarSheetOpen(false);
+                    setAvatarViewOpen(true);
+                  }}
+                >
+                  <span>View profile photo</span>
+                  <SearchSvgMini />
+                </button>
+                {isMe && (
+                  <button
+                    type="button"
+                    className="tr-action-row"
+                    onClick={() => {
+                      setAvatarSheetOpen(false);
+                      avatarFileRef.current?.click();
+                    }}
+                  >
+                    <span>Update profile photo</span>
+                    <PlusIcon size={17} />
+                  </button>
+                )}
+              </div>
+              {isMe && (
+                <div className="tr-action-group">
+                  <button
+                    type="button"
+                    className="tr-action-row is-danger"
+                    onClick={() => void handleAvatarRemove()}
+                  >
+                    <span>Remove profile photo</span>
+                    <TrashIcon size={17} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {avatarViewOpen && createPortal(
+        <div
+          className="tr-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${user.username}'s profile photo`}
+          onClick={() => setAvatarViewOpen(false)}
+        >
+          <div className="tr-lightbox-top" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="tr-lightbox-circle"
+              aria-label="Close photo"
+              onClick={() => setAvatarViewOpen(false)}
+            >
+              <CloseIcon size={18} />
+            </button>
+            <span />
+          </div>
+          <div className="tr-lightbox-stage" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={user.avatar}
+              alt={user.username}
+              style={{ width: 'min(84vw, 340px)', height: 'min(84vw, 340px)', borderRadius: '50%', objectFit: 'cover' }}
+            />
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };
+
+const SearchSvgMini: React.FC = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
