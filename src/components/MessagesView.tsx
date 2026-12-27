@@ -6,26 +6,40 @@ import {
   ArrowLeftIcon,
   BellIcon,
   BellOffIcon,
+  CameraIcon,
   CheckIcon,
+  ChevronIcon,
   CloseIcon,
   CopyIcon,
   EmojiSmileIcon,
   EyeOffIcon,
   FilterSlidersIcon,
   GalleryIcon,
-  HeartIcon,
-  InfoIcon,
+  GifBadgeIcon,
   LinkChainIcon,
+  MoreDotsIcon,
   PencilSquareIcon,
+  PlusIcon,
   ReplyIcon,
   SearchIcon,
   TrashIcon,
+  UserPlusIcon,
   UsersGroupIcon,
   VerifiedBadge,
 } from './Icons';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
-const DM_QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '🙌', '✨', '👍', '📷'];
+const DM_QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '🙌', '👍', '🎉', '📷'];
+const DM_QUICK_STICKERS = [
+  'Hello! 👋',
+  'On my way 🚀',
+  'Sounds good 👍',
+  'Thank you! 🙏',
+  'Let’s go! 🔥',
+  'Love this ❤️',
+  'Haha 😂',
+  'See you soon!',
+];
 
 type InboxSection = 'inbox' | 'requests' | 'hidden';
 type InboxFilter = 'all' | 'unread' | 'unverified';
@@ -51,6 +65,8 @@ export const MessagesView: React.FC = () => {
     toggleMessageReaction,
     markThreadRead,
     createGroupChat,
+    renameGroup,
+    addGroupMembers,
     setThreadRequestState,
     dmMuted,
     setDmMuted,
@@ -81,34 +97,65 @@ export const MessagesView: React.FC = () => {
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
   );
 
-  // Active chat composer state
+  // Active chat composer & full-screen state
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ text: string; sender: string } | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [activeActionMsgId, setActiveActionMsgId] = useState<string | null>(null);
   const [mobileShowChat, setMobileShowChat] = useState(() => activeThreadNonce > 0 && Boolean(activeThreadId));
 
+  // Group edit & add members modals
+  const [editGroupOpen, setEditGroupOpen] = useState(false);
+  const [editGroupName, setEditGroupName] = useState('');
+  const [addMembersOpen, setAddMembersOpen] = useState(false);
+  const [addMemberIds, setAddMemberIds] = useState<string[]>([]);
+  const [addMemberSearch, setAddMemberSearch] = useState('');
+  const [savingGroupEdit, setSavingGroupEdit] = useState(false);
+
   const lastHandledNonceRef = useRef(activeThreadNonce);
   const filterRef = useRef<HTMLDivElement | null>(null);
+  const attachRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Close filter popover on outside click / Escape
+  // Sync full-screen mobile chat class on body (hides bottom nav dock on all browsers)
   useEffect(() => {
-    if (!filterOpen && !notifPromptOpen) return;
+    if (mobileShowChat) {
+      document.body.classList.add('feed-mobile-chat-open');
+    } else {
+      document.body.classList.remove('feed-mobile-chat-open');
+    }
+    return () => {
+      document.body.classList.remove('feed-mobile-chat-open');
+    };
+  }, [mobileShowChat]);
+
+  // Close popovers/modals on outside click / Escape
+  useEffect(() => {
+    if (!filterOpen && !notifPromptOpen && !attachMenuOpen && !editGroupOpen && !addMembersOpen) return;
     const onDocClick = (e: MouseEvent) => {
       if (filterOpen && filterRef.current && !filterRef.current.contains(e.target as Node)) {
         setFilterOpen(false);
+      }
+      if (attachMenuOpen && attachRef.current && !attachRef.current.contains(e.target as Node)) {
+        setAttachMenuOpen(false);
       }
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setFilterOpen(false);
+        setAttachMenuOpen(false);
         setNotifPromptOpen(false);
+        setEditGroupOpen(false);
+        setAddMembersOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -117,7 +164,7 @@ export const MessagesView: React.FC = () => {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onEsc);
     };
-  }, [filterOpen, notifPromptOpen]);
+  }, [filterOpen, notifPromptOpen, attachMenuOpen, editGroupOpen, addMembersOpen]);
 
   // All threads belonging to current user
   const myThreads = useMemo(
@@ -393,16 +440,6 @@ export const MessagesView: React.FC = () => {
     }
   };
 
-  const handleSendHeart = async () => {
-    if (!activeThread || (!activeThread.isGroup && !peer) || sending) return;
-    setSending(true);
-    await sendMessage(activeThread.id, {
-      recipientId: activeThread.isGroup ? undefined : peer?.id,
-      text: '❤️',
-    });
-    setSending(false);
-  };
-
   const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -421,6 +458,66 @@ export const MessagesView: React.FC = () => {
     }
   };
 
+  const handleSendSticker = async (stickerText: string) => {
+    if (!activeThread || (!activeThread.isGroup && !peer) || sending) return;
+    setSending(true);
+    const ok = await sendMessage(activeThread.id, {
+      recipientId: activeThread.isGroup ? undefined : peer?.id,
+      text: stickerText,
+    });
+    setSending(false);
+    if (ok) {
+      setShowEmojiPicker(false);
+      setAttachMenuOpen(false);
+    }
+  };
+
+  const handleChatScroll = () => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distance > 140);
+  };
+
+  const scrollToBottom = () => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const addableFriends = useMemo(() => {
+    if (!activeThread?.isGroup) return [];
+    const existing = new Set(activeThread.participantIds);
+    const q = addMemberSearch.trim().toLowerCase().replace(/^@/, '');
+    return db.users
+      .filter((u) => u.id !== currentUser.id && currentUser.followingIds.includes(u.id) && !existing.has(u.id))
+      .filter(
+        (u) =>
+          !q ||
+          u.username.toLowerCase().includes(q) ||
+          u.fullName.toLowerCase().includes(q)
+      );
+  }, [activeThread, db.users, currentUser.id, currentUser.followingIds, addMemberSearch]);
+
+  const handleRenameGroupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeThread?.isGroup || !editGroupName.trim() || savingGroupEdit) return;
+    setSavingGroupEdit(true);
+    const ok = await renameGroup(activeThread.id, editGroupName.trim());
+    setSavingGroupEdit(false);
+    if (ok) setEditGroupOpen(false);
+  };
+
+  const handleAddMembersSubmit = async () => {
+    if (!activeThread?.isGroup || addMemberIds.length === 0 || savingGroupEdit) return;
+    setSavingGroupEdit(true);
+    const ok = await addGroupMembers(activeThread.id, addMemberIds);
+    setSavingGroupEdit(false);
+    if (ok) {
+      setAddMembersOpen(false);
+      setAddMemberIds([]);
+      setAddMemberSearch('');
+    }
+  };
+
   const lastMyMessageId = useMemo(() => {
     if (!activeThread) return null;
     for (let i = activeThread.messages.length - 1; i >= 0; i--) {
@@ -433,9 +530,22 @@ export const MessagesView: React.FC = () => {
   const activeTitle = activeThread?.isGroup
     ? activeThread.groupName || 'Group Chat'
     : peer?.fullName || peer?.username || 'Messages';
+  const activeMemberSubtitle = activeThread?.isGroup
+    ? activeThread.participantIds.length <= 1
+      ? 'No other members'
+      : `${activeThread.participantIds.length} members`
+    : peer?.isOnline
+    ? 'Active now'
+    : peer
+    ? `@${peer.username}`
+    : '';
+  const isGroupAdmin = Boolean(
+    activeThread?.isGroup &&
+      (!activeThread.groupAdminId || activeThread.groupAdminId === currentUser.id)
+  );
 
   return (
-    <div className="msg-shell">
+    <div className={`msg-shell ${mobileShowChat ? 'is-chat-open' : ''}`}>
       <h1 className="sr-only">Messages</h1>
 
       {/* =================================================================
@@ -1228,10 +1338,7 @@ export const MessagesView: React.FC = () => {
                     </span>
                     <span className="msg-stage-names">
                       <strong>{activeTitle}</strong>
-                      <small>
-                        {activeThread.participantIds.length}{' '}
-                        {activeThread.participantIds.length === 1 ? 'member' : 'members'}
-                      </small>
+                      <small>{activeMemberSubtitle}</small>
                     </span>
                   </button>
                 ) : (
@@ -1249,7 +1356,7 @@ export const MessagesView: React.FC = () => {
                         <span>{peer!.fullName}</span>
                         {peer!.verified && <VerifiedBadge size={13} />}
                       </strong>
-                      <small>{peer!.isOnline ? 'Active now' : `@${peer!.username}`}</small>
+                      <small>{activeMemberSubtitle}</small>
                     </span>
                   </button>
                 )}
@@ -1259,7 +1366,7 @@ export const MessagesView: React.FC = () => {
                 {activeThread.isGroup && activeThread.createdByLink && (
                   <button
                     type="button"
-                    className="msg-pill-action"
+                    className="msg-pill-action msg-pill-action--desk"
                     onClick={() => handleCopyGroupInvite(activeThread)}
                   >
                     <LinkChainIcon size={14} />
@@ -1268,11 +1375,11 @@ export const MessagesView: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  className="msg-icon-btn"
-                  aria-label="Conversation details"
+                  className="msg-icon-btn msg-icon-btn--ring"
+                  aria-label="Conversation options"
                   onClick={() => setShowDetails((v) => !v)}
                 >
-                  <InfoIcon size={20} />
+                  <MoreDotsIcon size={18} />
                 </button>
               </div>
             </header>
@@ -1283,15 +1390,42 @@ export const MessagesView: React.FC = () => {
                   <div className="msg-details-group">
                     <div className="msg-details-row">
                       <strong>Members ({groupMembers.length})</strong>
-                      {activeThread.createdByLink && (
-                        <button
-                          type="button"
-                          className="msg-link-btn"
-                          onClick={() => handleCopyGroupInvite(activeThread)}
-                        >
-                          Copy invite link
-                        </button>
-                      )}
+                      <div style={{ display: 'flex', gap: 10 }}>
+                        {isGroupAdmin && (
+                          <button
+                            type="button"
+                            className="msg-link-btn"
+                            onClick={() => {
+                              setEditGroupName(activeThread.groupName || '');
+                              setEditGroupOpen(true);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {isGroupAdmin && (
+                          <button
+                            type="button"
+                            className="msg-link-btn"
+                            onClick={() => {
+                              setAddMemberIds([]);
+                              setAddMemberSearch('');
+                              setAddMembersOpen(true);
+                            }}
+                          >
+                            Add
+                          </button>
+                        )}
+                        {activeThread.createdByLink && (
+                          <button
+                            type="button"
+                            className="msg-link-btn"
+                            onClick={() => handleCopyGroupInvite(activeThread)}
+                          >
+                            Copy link
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="msg-member-list">
                       {groupMembers.map((m) => (
@@ -1332,7 +1466,11 @@ export const MessagesView: React.FC = () => {
             )}
 
             {/* Chat Message Scroll Area */}
-            <div className="msg-thread-scroll">
+            <div
+              ref={chatScrollRef}
+              className="msg-thread-scroll"
+              onScroll={handleChatScroll}
+            >
               <div className="msg-thread-intro">
                 {activeThread.isGroup ? (
                   <>
@@ -1347,21 +1485,53 @@ export const MessagesView: React.FC = () => {
                       )}
                     </div>
                     <h3>{activeTitle}</h3>
-                    <p>
-                      {activeThread.participantIds.length}{' '}
-                      {activeThread.participantIds.length === 1 ? 'member' : 'members'}
-                      {activeThread.createdByLink ? ' · Invite link enabled' : ''}
-                    </p>
-                    {activeThread.createdByLink && (
+                    <div className="msg-intro-actions">
                       <button
+                        id="msg-group-edit-btn"
                         type="button"
-                        className="msg-ghost-btn"
+                        className="msg-intro-act"
+                        disabled={!isGroupAdmin}
+                        onClick={() => {
+                          setEditGroupName(activeThread.groupName || '');
+                          setEditGroupOpen(true);
+                        }}
+                      >
+                        <span className="msg-intro-act-icon">
+                          <PencilSquareIcon size={20} />
+                        </span>
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        id="msg-group-add-btn"
+                        type="button"
+                        className="msg-intro-act"
+                        disabled={!isGroupAdmin}
+                        onClick={() => {
+                          setAddMemberIds([]);
+                          setAddMemberSearch('');
+                          setAddMembersOpen(true);
+                        }}
+                      >
+                        <span className="msg-intro-act-icon">
+                          <UserPlusIcon size={20} />
+                        </span>
+                        <span>Add</span>
+                      </button>
+
+                      <button
+                        id="msg-group-copy-btn"
+                        type="button"
+                        className="msg-intro-act"
                         onClick={() => handleCopyGroupInvite(activeThread)}
                       >
-                        <LinkChainIcon size={14} />
-                        <span>Copy invite link</span>
+                        <span className="msg-intro-act-icon">
+                          <LinkChainIcon size={20} />
+                        </span>
+                        <span>Copy</span>
                       </button>
-                    )}
+                    </div>
+                    <p className="msg-intro-system">You created the group chat.</p>
                   </>
                 ) : (
                   <>
@@ -1522,75 +1692,166 @@ export const MessagesView: React.FC = () => {
               </div>
             )}
 
+            {/* Scroll-to-bottom floating pill when scrolled up */}
+            {showScrollBottom && (
+              <button
+                type="button"
+                className="msg-scroll-bottom-btn"
+                aria-label="Scroll to latest message"
+                onClick={scrollToBottom}
+              >
+                <ChevronIcon dir="down" size={20} />
+              </button>
+            )}
+
             {showEmojiPicker && (
-              <div className="msg-emoji-bar">
-                {DM_QUICK_EMOJIS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => {
-                      setDraft((d) => d + em);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    {em}
-                  </button>
-                ))}
+              <div className="msg-sticker-tray">
+                <div className="msg-emoji-row">
+                  {DM_QUICK_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => {
+                        setDraft((d) => d + em);
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+                <div className="msg-sticker-grid">
+                  {DM_QUICK_STICKERS.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      className="msg-sticker-chip"
+                      onClick={() => void handleSendSticker(st)}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
             <form className="msg-composer" onSubmit={(e) => void handleSend(e)}>
-              <div className="msg-composer-box">
-                <button
-                  type="button"
-                  className="msg-icon-btn"
-                  aria-label="Emoji"
-                  onClick={() => setShowEmojiPicker((v) => !v)}
-                >
-                  <EmojiSmileIcon size={20} />
-                </button>
-                <input
-                  ref={inputRef}
-                  id="dm-message-input"
-                  type="text"
-                  placeholder={uploadingPhoto ? 'Uploading photo…' : 'Message…'}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  disabled={uploadingPhoto}
-                />
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handlePhotoPick(e)}
-                />
-                {draft.trim() ? (
-                  <button id="dm-send-btn" type="submit" className="msg-send-pill" disabled={sending}>
-                    {sending ? '…' : 'Send'}
+              <div className="msg-composer-row">
+                {/* Circular + Attach Button & Popup Menu */}
+                <div className="msg-attach-anchor" ref={attachRef}>
+                  {attachMenuOpen && (
+                    <div className="msg-attach-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="msg-attach-item"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          fileInputRef.current?.click();
+                        }}
+                      >
+                        <span>Media</span>
+                        <GalleryIcon size={20} />
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="msg-attach-item"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          setShowEmojiPicker(true);
+                        }}
+                      >
+                        <span>GIFs and stickers</span>
+                        <GifBadgeIcon size={21} />
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="msg-attach-item"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          cameraInputRef.current?.click();
+                        }}
+                      >
+                        <span>Camera</span>
+                        <CameraIcon size={20} />
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    id="dm-attach-btn"
+                    type="button"
+                    className={`msg-attach-btn ${attachMenuOpen ? 'is-open' : ''}`}
+                    aria-label={attachMenuOpen ? 'Close attachments' : 'Add attachment'}
+                    aria-expanded={attachMenuOpen}
+                    onClick={() => {
+                      setAttachMenuOpen((v) => !v);
+                      setShowEmojiPicker(false);
+                    }}
+                  >
+                    <PlusIcon size={22} />
                   </button>
-                ) : (
-                  <div className="msg-composer-icons">
-                    <button
-                      type="button"
-                      className="msg-icon-btn"
-                      aria-label="Send photo"
-                      disabled={uploadingPhoto}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <GalleryIcon size={19} />
+                </div>
+
+                {/* Attachable Full-Width Pill Input */}
+                <div className="msg-composer-box">
+                  <input
+                    ref={inputRef}
+                    id="dm-message-input"
+                    type="text"
+                    placeholder={uploadingPhoto ? 'Uploading media…' : 'Message…'}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    disabled={uploadingPhoto}
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*,video/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handlePhotoPick(e)}
+                  />
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handlePhotoPick(e)}
+                  />
+                  {draft.trim() ? (
+                    <button id="dm-send-btn" type="submit" className="msg-send-pill" disabled={sending}>
+                      {sending ? '…' : 'Send'}
                     </button>
-                    <button
-                      type="button"
-                      className="msg-icon-btn"
-                      aria-label="Send heart"
-                      disabled={sending}
-                      onClick={() => void handleSendHeart()}
-                    >
-                      <HeartIcon size={19} color="currentColor" />
-                    </button>
-                  </div>
-                )}
+                  ) : (
+                    <div className="msg-composer-icons">
+                      <button
+                        type="button"
+                        className="msg-icon-btn"
+                        aria-label="Send media"
+                        disabled={uploadingPhoto}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <GalleryIcon size={19} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`msg-icon-btn ${showEmojiPicker ? 'is-active' : ''}`}
+                        aria-label="Stickers and emoji"
+                        onClick={() => {
+                          setShowEmojiPicker((v) => !v);
+                          setAttachMenuOpen(false);
+                        }}
+                      >
+                        <EmojiSmileIcon size={20} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </form>
           </>
@@ -1614,6 +1875,138 @@ export const MessagesView: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* =================================================================
+          Edit Group Name Modal
+          ================================================================= */}
+      {editGroupOpen && activeThread?.isGroup && (
+        <div
+          className="msg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="msg-edit-group-title"
+          onClick={() => setEditGroupOpen(false)}
+        >
+          <form
+            className="msg-notif-card msg-edit-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleRenameGroupSubmit(e)}
+          >
+            <h3 id="msg-edit-group-title">Edit Group Name</h3>
+            <div className="msg-link-field" style={{ width: '100%', textAlign: 'left' }}>
+              <label htmlFor="msg-edit-group-input">Group name</label>
+              <input
+                id="msg-edit-group-input"
+                type="text"
+                maxLength={80}
+                autoFocus
+                value={editGroupName}
+                onChange={(e) => setEditGroupName(e.target.value)}
+                placeholder="Enter group name…"
+              />
+            </div>
+            <div className="msg-notif-actions">
+              <button
+                type="submit"
+                className="msg-primary-btn msg-primary-btn--wide"
+                disabled={!editGroupName.trim() || savingGroupEdit}
+              >
+                {savingGroupEdit ? 'Saving…' : 'Save Name'}
+              </button>
+              <button
+                type="button"
+                className="msg-ghost-btn msg-primary-btn--wide"
+                onClick={() => setEditGroupOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* =================================================================
+          Add Group Members Modal (Friends & Following only)
+          ================================================================= */}
+      {addMembersOpen && activeThread?.isGroup && (
+        <div
+          className="msg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="msg-add-members-title"
+          onClick={() => setAddMembersOpen(false)}
+        >
+          <div className="msg-notif-card msg-add-card" onClick={(e) => e.stopPropagation()}>
+            <h3 id="msg-add-members-title">Add Members</h3>
+            <p style={{ margin: 0 }}>Choose from friends &amp; people you follow.</p>
+            <div className="msg-search-box" style={{ width: '100%' }}>
+              <SearchIcon size={15} />
+              <input
+                type="search"
+                value={addMemberSearch}
+                onChange={(e) => setAddMemberSearch(e.target.value)}
+                placeholder="Search friends & following…"
+              />
+            </div>
+            <div className="msg-add-list">
+              {addableFriends.length === 0 ? (
+                <div className="msg-empty is-compact">
+                  <p>Everyone you follow is already in this group.</p>
+                </div>
+              ) : (
+                addableFriends.map((u) => {
+                  const checked = addMemberIds.includes(u.id);
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      className={`msg-user-row ${checked ? 'is-selected' : ''}`}
+                      onClick={() =>
+                        setAddMemberIds((prev) =>
+                          prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id]
+                        )
+                      }
+                    >
+                      <img src={u.avatar} alt={u.username} />
+                      <div>
+                        <strong>
+                          <span>{u.fullName}</span>
+                          {u.verified && <VerifiedBadge size={12} />}
+                        </strong>
+                        <small>@{u.username}</small>
+                      </div>
+                      <span className={`msg-checkbox ${checked ? 'is-checked' : ''}`}>
+                        {checked && <CheckIcon size={13} />}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            <div className="msg-notif-actions">
+              <button
+                type="button"
+                className="msg-primary-btn msg-primary-btn--wide"
+                disabled={addMemberIds.length === 0 || savingGroupEdit}
+                onClick={() => void handleAddMembersSubmit()}
+              >
+                {savingGroupEdit
+                  ? 'Adding…'
+                  : addMemberIds.length > 0
+                  ? `Add ${addMemberIds.length} ${addMemberIds.length === 1 ? 'Member' : 'Members'}`
+                  : 'Select Members'}
+              </button>
+              <button
+                type="button"
+                className="msg-ghost-btn msg-primary-btn--wide"
+                onClick={() => setAddMembersOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =================================================================
           "Never Miss a Message" Browser Notifications Prompt Modal

@@ -2610,25 +2610,171 @@ body,
     border-bottom: 1px solid var(--ig-border-subtle);
   }
 
-  .hy-mob-avatar {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    border: 1px solid var(--ig-border);
-  }
-
-  .hy-mob-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+  .hy-mob-menu-btn {
+    width: 38px;
+    height: 38px;
+    color: var(--ig-text);
   }
 
   .hy-mob-brand {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+
+  /* Left Slide-Out Mobile Menu Drawer */
+  @keyframes hyDrawerFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes hyDrawerSlide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+
+  .hy-mob-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    animation: hyDrawerFade 180ms ease;
+  }
+
+  .hy-mob-drawer {
+    width: min(82vw, 310px);
+    height: 100dvh;
+    background: var(--hy-col-bg);
+    border-right: 1px solid var(--ig-border);
+    box-shadow: var(--ig-shadow-lg);
+    padding: max(18px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    animation: hyDrawerSlide 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hy-mob-drawer-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 4px 12px;
+  }
+
+  .hy-mob-drawer-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    text-align: left;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .hy-mob-drawer-profile img {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1.5px solid var(--ig-border);
+  }
+
+  .hy-mob-drawer-profile strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ig-text);
+  }
+
+  .hy-mob-drawer-profile small {
+    display: block;
+    font-size: 13px;
+    color: var(--ig-text-secondary);
+  }
+
+  .hy-mob-drawer-stats {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 4px 14px;
+    font-size: 13px;
+    color: var(--ig-text-secondary);
+  }
+
+  .hy-mob-drawer-stats strong {
+    color: var(--ig-text);
+    font-weight: 700;
+  }
+
+  .hy-mob-drawer-sep {
+    height: 1px;
+    background: var(--ig-border-subtle);
+    margin: 6px 2px;
+  }
+
+  .hy-mob-drawer-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+  }
+
+  .hy-mob-drawer-item {
+    width: 100%;
+    height: 46px;
+    padding: 0 12px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--ig-text);
+    text-align: left;
+    transition: background-color 140ms ease;
+  }
+
+  .hy-mob-drawer-item:hover,
+  .hy-mob-drawer-item:active {
+    background: var(--ig-bg-hover);
+  }
+
+  .hy-mob-drawer-item.is-danger {
+    color: #ef4444;
+  }
+
+  .hy-drawer-mini-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--ig-border);
+  }
+
+  .hy-drawer-pill {
+    margin-left: auto;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--ig-bg-active);
+    color: var(--ig-text);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .hy-drawer-pill.is-accent {
+    background: var(--hy-blue);
+    color: #ffffff;
   }
 
   .hy-mob-dock {
@@ -2646,6 +2792,12 @@ body,
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--ig-border-subtle);
+  }
+
+  /* Full-screen mobile chat hides bottom dock cleanly */
+  body.feed-mobile-chat-open .hy-mob-dock,
+  .ig-shell:has(.msg-shell.is-chat-open) .hy-mob-dock {
+    display: none;
   }
 
   .hy-dock-btn {
@@ -2686,7 +2838,18 @@ body,
 
   .ig-main {
     margin-left: 0;
+    padding-top: 0;
+  }
+
+  .ig-shell[data-route="home"] .ig-main {
     padding-top: var(--ig-mobile-header);
+  }
+
+  body.feed-mobile-chat-open .ig-main,
+  .ig-shell:has(.msg-shell.is-chat-open) .ig-main,
+  .ig-shell[data-route="messages"] .ig-main {
+    padding-top: 0;
+    padding-bottom: 0;
   }
 
   .hy-home-grid {
@@ -2702,14 +2865,23 @@ body,
     border: none;
     border-radius: 0;
     box-shadow: none;
-    min-height: calc(100vh - var(--ig-mobile-header));
+    min-height: 100dvh;
     padding-bottom: 76px;
+  }
+
+  .ig-shell[data-route="home"] .hy-feed-column {
+    min-height: calc(100dvh - var(--ig-mobile-header));
   }
 
   .hy-sticky-top,
   .hy-tabs {
-    top: var(--ig-mobile-header);
+    top: 0;
     border-radius: 0;
+  }
+
+  .ig-shell[data-route="home"] .hy-sticky-top,
+  .ig-shell[data-route="home"] .hy-tabs {
+    top: var(--ig-mobile-header);
   }
 
   .hy-sticky-top .hy-tabs,

@@ -9,14 +9,17 @@ import {
 } from './FeedBrandMotion';
 import {
   BookmarkIcon,
+  CloseIcon,
   CreateIcon,
   ExploreIcon,
   HeartIcon,
   HomeIcon,
+  LogOutIcon,
   MenuBarsIcon,
   MessagesIcon,
   PlusIcon,
   SunMoonIcon,
+  VerifiedBadge,
 } from './Icons';
 
 export const NavigationShell: React.FC = () => {
@@ -33,6 +36,7 @@ export const NavigationShell: React.FC = () => {
   } = useInstagram();
 
   const [moreOpen, setMoreOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill } =
     useFeedMotionState();
@@ -44,7 +48,10 @@ export const NavigationShell: React.FC = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMoreOpen(false);
+      if (e.key === 'Escape') {
+        setMoreOpen(false);
+        setDrawerOpen(false);
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.altKey) {
         if (e.key === '1') setRoute('home');
@@ -341,48 +348,210 @@ export const NavigationShell: React.FC = () => {
         </div>
       </aside>
 
-      {/* Mobile Frosted Top Header: Avatar | Kinetic Feed Logo | Messages */}
-      <header className={`ig-mobile-header hy-mob-header ${isScrolled ? 'is-scrolled' : ''}`}>
-        <button
-          type="button"
-          className="hy-mob-avatar"
-          aria-label="Open profile"
-          onClick={() => openProfile(currentUser.id)}
-        >
-          <img src={currentUser.avatar} alt={currentUser.username} />
-        </button>
+      {/* Mobile Frosted Top Header: Home ONLY — Menu Button | Kinetic Feed Logo | Messages */}
+      {route === 'home' && (
+        <header className={`ig-mobile-header hy-mob-header ${isScrolled ? 'is-scrolled' : ''}`}>
+          <button
+            id="mobile-menu-btn"
+            type="button"
+            className="hy-icon-halo hy-halo-muted hy-mob-menu-btn"
+            aria-label="Open menu"
+            aria-expanded={drawerOpen}
+            onClick={() => setDrawerOpen(true)}
+          >
+            <MenuBarsIcon size={22} />
+          </button>
 
-        <button
-          id="mobile-brand-logo"
-          type="button"
-          className="hy-mob-brand"
-          aria-label="Feed — tap to scroll to top and refresh"
-          onClick={handleBrandOrHome}
-        >
-          <FeedBrandLockup
-            iconSize={24}
-            wordHeight={20}
-            collapsed={scrollCollapsed}
-            isRefreshing={isRefreshing}
-            isRefreshed={isRefreshed}
-          />
-        </button>
+          <button
+            id="mobile-brand-logo"
+            type="button"
+            className="hy-mob-brand"
+            aria-label="Feed — tap to scroll to top and refresh"
+            onClick={handleBrandOrHome}
+          >
+            <FeedBrandLockup
+              iconSize={24}
+              wordHeight={20}
+              collapsed={scrollCollapsed}
+              isRefreshing={isRefreshing}
+              isRefreshed={isRefreshed}
+            />
+          </button>
 
-        <button
-          id="mobile-messages-btn"
-          type="button"
-          className="hy-icon-halo hy-halo-muted"
-          aria-label="Messages"
-          onClick={() => setRoute('messages')}
+          <button
+            id="mobile-messages-btn"
+            type="button"
+            className="hy-icon-halo hy-halo-muted"
+            aria-label="Messages"
+            onClick={() => setRoute('messages')}
+          >
+            <MessagesIcon active={false} size={22} />
+            {unreadMessages > 0 && (
+              <span className="hy-nav-badge hy-nav-badge--mob">
+                {unreadMessages > 99 ? '99+' : unreadMessages}
+              </span>
+            )}
+          </button>
+        </header>
+      )}
+
+      {/* Mobile Slide-Out Menu Drawer */}
+      {drawerOpen && (
+        <div
+          className="hy-mob-drawer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          onClick={() => setDrawerOpen(false)}
         >
-          <MessagesIcon active={route === 'messages'} size={22} />
-          {unreadMessages > 0 && (
-            <span className="hy-nav-badge hy-nav-badge--mob">
-              {unreadMessages > 99 ? '99+' : unreadMessages}
-            </span>
-          )}
-        </button>
-      </header>
+          <aside className="hy-mob-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="hy-mob-drawer-head">
+              <button
+                type="button"
+                className="hy-mob-drawer-profile"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  openProfile(currentUser.id);
+                }}
+              >
+                <img src={currentUser.avatar} alt={currentUser.username} />
+                <div>
+                  <strong>
+                    <span>{currentUser.fullName}</span>
+                    {currentUser.verified && <VerifiedBadge size={13} />}
+                  </strong>
+                  <small>@{currentUser.username}</small>
+                </div>
+              </button>
+              <button
+                type="button"
+                className="hy-icon-halo hy-halo-muted"
+                aria-label="Close menu"
+                onClick={() => setDrawerOpen(false)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            <div className="hy-mob-drawer-stats">
+              <span><strong>{currentUser.followingIds.length}</strong> Following</span>
+              <span><strong>{currentUser.followersCount}</strong> Followers</span>
+            </div>
+
+            <div className="hy-mob-drawer-sep" />
+
+            <nav className="hy-mob-drawer-nav" aria-label="Menu links">
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  openProfile(currentUser.id);
+                }}
+              >
+                <img src={currentUser.avatar} alt="" className="hy-drawer-mini-avatar" />
+                <span>Profile</span>
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  openProfile(currentUser.id, 'saved');
+                }}
+              >
+                <BookmarkIcon size={20} />
+                <span>Saved</span>
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setRoute('explore');
+                }}
+              >
+                <ExploreIcon size={20} />
+                <span>Explore</span>
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  markNotificationsRead();
+                  setRoute('activity');
+                }}
+              >
+                <HeartIcon size={20} color="currentColor" />
+                <span>Activity</span>
+                {unreadNotifs > 0 && <span className="hy-drawer-pill">{unreadNotifs}</span>}
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setRoute('messages');
+                }}
+              >
+                <MessagesIcon size={20} />
+                <span>Messages</span>
+                {unreadMessages > 0 && (
+                  <span className="hy-drawer-pill is-accent">
+                    {unreadMessages > 99 ? '99+' : unreadMessages}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setModal({ type: 'create', initialMode: 'story' });
+                }}
+              >
+                <CreateIcon size={20} />
+                <span>New story</span>
+              </button>
+            </nav>
+
+            <div className="hy-mob-drawer-sep" />
+
+            <div className="hy-mob-drawer-nav">
+              <button
+                id="drawer-theme-toggle"
+                type="button"
+                className="hy-mob-drawer-item"
+                onClick={() => {
+                  toggleTheme();
+                }}
+              >
+                <SunMoonIcon isDark={db.theme === 'dark'} size={20} />
+                <span>{db.theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+              </button>
+
+              <button
+                id="drawer-logout-btn"
+                type="button"
+                className="hy-mob-drawer-item is-danger"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  void signOutAccount();
+                }}
+              >
+                <LogOutIcon size={20} />
+                <span>Log out</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* Mobile Translucent Threads Dock */}
       <nav className="ig-mobile-bottom hy-mob-dock" aria-label="Mobile navigation">

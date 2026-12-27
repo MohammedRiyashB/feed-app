@@ -2040,8 +2040,11 @@ img {
     margin-left: 0;
     width: 100%;
     max-width: 100vw;
-    padding-top: var(--ig-mobile-header);
+    padding-top: 0;
     padding-bottom: var(--ig-mobile-nav);
+  }
+  .ig-shell[data-route="home"] .ig-main {
+    padding-top: var(--ig-mobile-header);
   }
   .ig-mobile-header {
     position: fixed;

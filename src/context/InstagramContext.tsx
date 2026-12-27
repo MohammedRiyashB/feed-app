@@ -167,6 +167,8 @@ interface InstagramContextValue {
   markThreadRead: (threadId: string) => void;
   createGroupChat: (payload: { name: string; memberIds: string[]; createdByLink: boolean }) => Promise<string | null>;
   joinGroupByLink: (groupId: string, inviteCode?: string) => Promise<boolean>;
+  renameGroup: (groupThreadId: string, newName: string) => Promise<boolean>;
+  addGroupMembers: (groupThreadId: string, memberIds: string[]) => Promise<boolean>;
   setThreadRequestState: (threadId: string, state: ChatRequestPref | 'clear') => Promise<void>;
   dmMuted: boolean;
   setDmMuted: (muted: boolean) => void;
@@ -1949,6 +1951,49 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [showToast]
   );
 
+  const renameGroup = useCallback(
+    async (groupThreadId: string, newName: string): Promise<boolean> => {
+      const user = auth.currentUser;
+      const cleanName = newName.trim().slice(0, 80);
+      if (!user || !groupThreadId.startsWith('group_') || !cleanName) return false;
+      const groupId = groupThreadId.replace(/^group_/, '');
+      try {
+        await updateDoc(doc(firestoreDb, 'groups', groupId), {
+          name: cleanName,
+          updatedAtMs: Date.now(),
+        });
+        showToast(`Renamed group to "${cleanName}"`);
+        return true;
+      } catch (err) {
+        console.error('Rename group error:', err);
+        showToast('Only the group admin can rename this group.');
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  const addGroupMembers = useCallback(
+    async (groupThreadId: string, memberIds: string[]): Promise<boolean> => {
+      const user = auth.currentUser;
+      if (!user || !groupThreadId.startsWith('group_') || memberIds.length === 0) return false;
+      const groupId = groupThreadId.replace(/^group_/, '');
+      try {
+        await updateDoc(doc(firestoreDb, 'groups', groupId), {
+          memberIds: arrayUnion(...memberIds),
+          updatedAtMs: Date.now(),
+        });
+        showToast(memberIds.length === 1 ? 'Added 1 member to group' : `Added ${memberIds.length} members to group`);
+        return true;
+      } catch (err) {
+        console.error('Add group members error:', err);
+        showToast('Only the group admin can add members.');
+        return false;
+      }
+    },
+    [showToast]
+  );
+
   const setThreadRequestState = useCallback(
     async (threadId: string, state: ChatRequestPref | 'clear') => {
       const user = auth.currentUser;
@@ -2242,6 +2287,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     markThreadRead,
     createGroupChat,
     joinGroupByLink,
+    renameGroup,
+    addGroupMembers,
     setThreadRequestState,
     dmMuted,
     setDmMuted,

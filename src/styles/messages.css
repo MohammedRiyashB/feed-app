@@ -1675,11 +1675,282 @@
   gap: 8px;
 }
 
-/* Responsive Mobile Layout */
+/* Chat stage relative positioning for floating scroll-down button */
+.msg-stage {
+  position: relative;
+}
+
+.msg-icon-btn--ring {
+  border: 1px solid var(--ig-border);
+  border-radius: 50%;
+  color: var(--ig-text);
+}
+
+.msg-icon-btn.is-active {
+  color: var(--hy-blue);
+  background: var(--hy-blue-soft);
+}
+
+/* Group Intro Action Row (Edit | Add | Copy) */
+.msg-intro-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 28px;
+  margin-top: 12px;
+}
+
+.msg-intro-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--ig-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: transform 130ms ease, opacity 130ms ease;
+}
+
+.msg-intro-act:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.msg-intro-act:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.msg-intro-act-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ig-bg-secondary);
+  border: 1px solid var(--ig-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.msg-intro-system {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  color: var(--ig-text-tertiary);
+}
+
+/* Floating Scroll-to-Bottom Button */
+.msg-scroll-bottom-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--ig-bg-elevated);
+  border: 1px solid var(--ig-border);
+  box-shadow: var(--ig-shadow-md);
+  color: var(--ig-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 24;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.msg-scroll-bottom-btn:hover {
+  background: var(--ig-bg-hover);
+  transform: translateX(-50%) scale(1.06);
+}
+
+/* Stickers & Quick Emoji Tray */
+.msg-sticker-tray {
+  padding: 10px 14px;
+  border-top: 1px solid var(--ig-border-subtle);
+  background: var(--hy-col-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.msg-emoji-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.msg-emoji-row button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.msg-emoji-row button:hover {
+  background: var(--ig-bg-hover);
+}
+
+.msg-sticker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.msg-sticker-chip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--ig-bg-secondary);
+  border: 1px solid var(--ig-border);
+  color: var(--ig-text);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.msg-sticker-chip:hover {
+  border-color: var(--hy-blue);
+  background: var(--hy-blue-soft);
+}
+
+/* Attachable Single-Row Composer (+ Button & Pill Input) */
+.msg-composer {
+  padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ig-border-subtle);
+  background: var(--hy-canvas);
+  flex-shrink: 0;
+}
+
+.msg-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.msg-composer-row .msg-composer-box {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--ig-border);
+  background: var(--ig-bg-secondary);
+}
+
+.msg-attach-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.msg-attach-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--ig-border);
+  background: var(--ig-bg-secondary);
+  color: var(--ig-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 200ms var(--hy-ease-out), background-color 140ms ease, border-color 140ms ease;
+}
+
+.msg-attach-btn:hover {
+  background: var(--ig-bg-hover);
+  border-color: var(--ig-input-border);
+}
+
+.msg-attach-btn.is-open {
+  transform: rotate(45deg);
+  background: var(--ig-bg-active);
+}
+
+.msg-attach-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  width: 214px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--hy-col-bg);
+  border: 1px solid var(--ig-border);
+  box-shadow: var(--ig-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  animation: hyPopoverSpring 180ms var(--hy-ease-out);
+}
+
+.msg-attach-item {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ig-text);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.msg-attach-item:hover {
+  background: var(--ig-bg-hover);
+}
+
+.msg-attach-item + .msg-attach-item {
+  border-top: 1px solid var(--ig-border-subtle);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* Edit & Add Members Modal Sizing */
+.msg-edit-card,
+.msg-add-card {
+  gap: 12px;
+}
+
+.msg-add-list {
+  width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+/* Responsive Mobile Layout — True Full-Screen Messaging */
 @media (max-width: 768px) {
   .msg-shell {
     grid-template-columns: 1fr;
-    height: calc(100dvh - var(--ig-mobile-header) - var(--ig-mobile-nav) - env(safe-area-inset-bottom));
+    /* Inbox has NO top Feed header — only bottom dock */
+    height: calc(100dvh - var(--ig-mobile-nav) - env(safe-area-inset-bottom));
+  }
+
+  /* Open chat is TRUE 100dvh full-screen (NO top Feed header, NO bottom dock) */
+  .msg-shell.is-chat-open {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    z-index: 60;
+    background: var(--hy-canvas);
+  }
+
+  .msg-pill-action--desk {
+    display: none;
+  }
+
+  .msg-stage-head {
+    height: 60px;
+    padding: 0 12px;
+    padding-top: env(safe-area-inset-top);
+    height: calc(60px + env(safe-area-inset-top));
   }
 
   .msg-pane {
@@ -1723,6 +1994,10 @@
   }
 
   .msg-composer {
-    padding-bottom: 12px;
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .msg-scroll-bottom-btn {
+    bottom: calc(78px + env(safe-area-inset-bottom));
   }
 }

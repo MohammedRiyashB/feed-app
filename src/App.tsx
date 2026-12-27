@@ -81,7 +81,7 @@ const AppWorkspace: React.FC = () => {
   }
 
   return (
-    <div className="ig-shell">
+    <div className={`ig-shell ig-shell--${route}`} data-route={route}>
       <NavigationShell />
 
       <main
