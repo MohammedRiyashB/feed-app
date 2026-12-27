@@ -4,20 +4,29 @@ import { useRouter } from '../context/RouterContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import type { Post } from '../types/instagram';
 import {
+  BanIcon,
   BookmarkIcon,
+  ChartIcon,
   ChevronIcon,
+  CloseIcon,
   CommentIcon,
+  CopyIcon,
+  EyeOffIcon,
   GhostIcon,
   HeartIcon,
+  LinkChainIcon,
   MoreDotsIcon,
   PinIcon,
   PlusIcon,
   QuoteIcon,
   RepostIcon,
   ShareArrowIcon,
+  TrashIcon,
   VerifiedBadge,
 } from './Icons';
 import { RichText } from './RichText';
+import { SongPill } from './SongPill';
+import { extractSongFromCaption } from '../services/musicService';
 import {
   formatGhostRemaining,
   isGhostPost,
@@ -74,12 +83,13 @@ export const PostCard: React.FC<{
   const [likeAnim, setLikeAnim] = useState(false);
   const [repostAnim, setRepostAnim] = useState(false);
   const [showBigHeart, setShowBigHeart] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const repostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!menuOpen && !repostMenuOpen) return;
+    if (!menuOpen && !repostMenuOpen && !lightboxOpen) return;
     const onDocClick = (e: MouseEvent) => {
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
@@ -92,6 +102,7 @@ export const PostCard: React.FC<{
       if (e.key === 'Escape') {
         setMenuOpen(false);
         setRepostMenuOpen(false);
+        setLightboxOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -100,7 +111,7 @@ export const PostCard: React.FC<{
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onEsc);
     };
-  }, [menuOpen, repostMenuOpen]);
+  }, [menuOpen, repostMenuOpen, lightboxOpen]);
 
   const author = getUser(post.userId);
   if (!author) return null;
@@ -130,9 +141,10 @@ export const PostCard: React.FC<{
         })`
       : undefined;
 
-  const isLongText = post.caption.length > 260;
+  const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
+  const isLongText = cleanCaption.length > 260;
   const displayedCaption =
-    isLongText && !expanded ? `${post.caption.slice(0, 260).replace(/\s+\S*$/, '')}…` : post.caption;
+    isLongText && !expanded ? `${cleanCaption.slice(0, 260).replace(/\s+\S*$/, '')}…` : cleanCaption;
 
   const pollTotal = post.poll ? Object.keys(post.poll.votes).length : 0;
   const myVote = post.poll ? post.poll.votes[currentUser.id] : undefined;
@@ -282,123 +294,157 @@ export const PostCard: React.FC<{
               </button>
 
               {menuOpen && (
-                <div className="hy-popover" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(`${window.location.origin}/?post=${post.id}`).catch(() => {});
-                      showToast('Link copied');
-                      setMenuOpen(false);
-                    }}
-                  >
-                    Copy link
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      toggleSavePost(post.id);
-                      setMenuOpen(false);
-                    }}
-                  >
-                    {isSaved ? 'Remove bookmark' : 'Bookmark'}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setModal({ type: 'share', postId: post.id });
-                    }}
-                  >
-                    Send in Messages
-                  </button>
-                  {isMe ? (
-                    <>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          navigate(`/insights/${post.id}`);
-                        }}
-                      >
-                        Post insights
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          togglePinPost(post.id);
-                        }}
-                      >
-                        {isPinned ? 'Unpin from profile' : 'Pin to profile'}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setCaptionDraft(post.caption);
-                          setEditingCaption(true);
-                        }}
-                      >
-                        Edit caption
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="is-danger"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          deletePost(post.id);
-                        }}
-                      >
-                        Delete post
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="hy-popover-sep" />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          hidePost(post.id);
-                        }}
-                      >
-                        Not interested (hide)
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          toggleMuteUser(author.id);
-                        }}
-                      >
-                        {settings.mutedUserIds.includes(author.id)
-                          ? `Unmute @${author.username}`
-                          : `Mute @${author.username}`}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="is-danger"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          toggleBlockUser(author.id);
-                        }}
-                      >
-                        {settings.blockedUserIds.includes(author.id)
-                          ? `Unblock @${author.username}`
-                          : `Block @${author.username}`}
-                      </button>
-                    </>
-                  )}
+                <div
+                  className="rb-sheet-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Post options"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
+                    <div className="rb-sheet-handle" />
+                    <div className="tr-action-sheet">
+                      <div className="tr-action-group">
+                        <button
+                          type="button"
+                          className="tr-action-row"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(`${window.location.origin}/post/${post.id}`).catch(() => {});
+                            showToast('Link copied');
+                            setMenuOpen(false);
+                          }}
+                        >
+                          <span>Copy link</span>
+                          <LinkChainIcon size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          className="tr-action-row"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setModal({ type: 'share', postId: post.id });
+                          }}
+                        >
+                          <span>Send in Messages</span>
+                          <ShareArrowIcon size={17} />
+                        </button>
+                      </div>
+
+                      <div className="tr-action-group">
+                        <button
+                          type="button"
+                          className="tr-action-row"
+                          onClick={() => {
+                            toggleSavePost(post.id);
+                            setMenuOpen(false);
+                          }}
+                        >
+                          <span>{isSaved ? 'Remove bookmark' : 'Save'}</span>
+                          <BookmarkIcon active={isSaved} size={17} />
+                        </button>
+                        {!isMe && (
+                          <button
+                            type="button"
+                            className="tr-action-row"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              hidePost(post.id);
+                            }}
+                          >
+                            <span>Not interested</span>
+                            <EyeOffIcon size={17} />
+                          </button>
+                        )}
+                      </div>
+
+                      {isMe ? (
+                        <>
+                          <div className="tr-action-group">
+                            <button
+                              type="button"
+                              className="tr-action-row"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                navigate(`/insights/${post.id}`);
+                              }}
+                            >
+                              <span>Post insights</span>
+                              <ChartIcon size={17} />
+                            </button>
+                            <button
+                              type="button"
+                              className="tr-action-row"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                togglePinPost(post.id);
+                              }}
+                            >
+                              <span>{isPinned ? 'Unpin from profile' : 'Pin to profile'}</span>
+                              <PinIcon size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              className="tr-action-row"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                setCaptionDraft(post.caption);
+                                setEditingCaption(true);
+                              }}
+                            >
+                              <span>Edit caption</span>
+                              <CopyIcon size={16} />
+                            </button>
+                          </div>
+                          <div className="tr-action-group">
+                            <button
+                              type="button"
+                              className="tr-action-row is-danger"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                deletePost(post.id);
+                              }}
+                            >
+                              <span>Delete post</span>
+                              <TrashIcon size={17} />
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="tr-action-group">
+                          <button
+                            type="button"
+                            className="tr-action-row"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              toggleMuteUser(author.id);
+                            }}
+                          >
+                            <span>
+                              {settings.mutedUserIds.includes(author.id)
+                                ? `Unmute @${author.username}`
+                                : `Mute @${author.username}`}
+                            </span>
+                            <EyeOffIcon size={17} />
+                          </button>
+                          <button
+                            type="button"
+                            className="tr-action-row is-danger"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              toggleBlockUser(author.id);
+                            }}
+                          >
+                            <span>
+                              {settings.blockedUserIds.includes(author.id)
+                                ? `Unblock @${author.username}`
+                                : `Block @${author.username}`}
+                            </span>
+                            <BanIcon size={17} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -444,30 +490,37 @@ export const PostCard: React.FC<{
               </div>
             </form>
           ) : (
-            post.caption && (
-              <div className="hy-post-text">
-                <RichText text={displayedCaption} />
-                {isLongText && (
-                  <button
-                    type="button"
-                    className="hy-show-more"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setExpanded((v) => !v);
-                    }}
-                  >
-                    {expanded ? 'Show less' : 'Show more'}
-                  </button>
-                )}
-              </div>
-            )
+            <>
+              {cleanCaption && (
+                <div className="hy-post-text">
+                  <RichText text={displayedCaption} />
+                  {isLongText && (
+                    <button
+                      type="button"
+                      className="hy-show-more"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpanded((v) => !v);
+                      }}
+                    >
+                      {expanded ? 'Show less' : 'Show more'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {attachedSong && <SongPill song={attachedSong} />}
+            </>
           )}
 
           {activeMedia && (
             <div
               className="hy-media-frame"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (activeMedia.type === 'image') setLightboxOpen(true);
+              }}
               onDoubleClick={() => triggerLike(true)}
+              style={{ cursor: activeMedia.type === 'image' ? 'zoom-in' : undefined }}
             >
               {activeMedia.type === 'video' ? (
                 <video
@@ -578,7 +631,11 @@ export const PostCard: React.FC<{
                 {quotedAuthor.verified && <VerifiedBadge size={12} />}
                 <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
               </div>
-              {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption.slice(0, 180)}</p>}
+              {quotedPost.caption && (
+                <p className="hy-quote-text">
+                  {extractSongFromCaption(quotedPost.caption).text.slice(0, 180)}
+                </p>
+              )}
               {quotedPost.media[0] && (
                 <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
               )}
@@ -719,6 +776,117 @@ export const PostCard: React.FC<{
             {post.comments.length} {post.comments.length === 1 ? 'reply' : 'replies'} · View thread
           </span>
         </button>
+      )}
+      {lightboxOpen && activeMedia?.type === 'image' && (
+        <div
+          className="tr-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo viewer"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLightboxOpen(false);
+          }}
+        >
+          <div className="tr-lightbox-top" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="tr-lightbox-circle"
+              aria-label="Close photo viewer"
+              onClick={() => setLightboxOpen(false)}
+            >
+              <CloseIcon size={18} />
+            </button>
+            <button
+              type="button"
+              className="tr-lightbox-circle"
+              aria-label="Post options"
+              onClick={() => {
+                setLightboxOpen(false);
+                setMenuOpen(true);
+              }}
+            >
+              <MoreDotsIcon size={18} />
+            </button>
+          </div>
+
+          <div className="tr-lightbox-stage" onClick={(e) => e.stopPropagation()}>
+            {post.media.length > 1 && slideIdx > 0 && (
+              <button
+                type="button"
+                className="hy-carousel-arrow is-prev"
+                aria-label="Previous photo"
+                onClick={() => setSlideIdx((i) => i - 1)}
+              >
+                <ChevronIcon dir="left" size={16} />
+              </button>
+            )}
+            <img
+              src={activeMedia.src}
+              alt={activeMedia.alt}
+              className={filterClass}
+              style={{ filter: customFilterStyle }}
+            />
+            {post.media.length > 1 && slideIdx < post.media.length - 1 && (
+              <button
+                type="button"
+                className="hy-carousel-arrow is-next"
+                aria-label="Next photo"
+                onClick={() => setSlideIdx((i) => i + 1)}
+              >
+                <ChevronIcon dir="right" size={16} />
+              </button>
+            )}
+          </div>
+
+          <div className="tr-lightbox-bar" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="tr-lightbox-act"
+              aria-label={isLiked ? 'Unlike' : 'Like'}
+              onClick={() => triggerLike(false)}
+            >
+              <HeartIcon active={isLiked} size={20} color={isLiked ? 'var(--hy-rose)' : '#ffffff'} />
+              {!settings.hideLikeCounts && post.likedByIds.length > 0 && (
+                <span>{formatCompactNumber(post.likedByIds.length)}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="tr-lightbox-act"
+              aria-label={`Reply (${post.comments.length})`}
+              onClick={() => {
+                setLightboxOpen(false);
+                setModal({ type: 'post', postId: post.id });
+              }}
+            >
+              <CommentIcon size={20} />
+              {post.comments.length > 0 && <span>{formatCompactNumber(post.comments.length)}</span>}
+            </button>
+            <button
+              type="button"
+              className="tr-lightbox-act"
+              aria-label={isReposted ? 'Undo repost' : 'Repost'}
+              onClick={() => triggerRepost()}
+            >
+              <RepostIcon active={isReposted} size={20} />
+              {post.repostedByIds.length > 0 && (
+                <span>{formatCompactNumber(post.repostedByIds.length)}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="tr-lightbox-act"
+              aria-label="Share post"
+              onClick={() => {
+                setLightboxOpen(false);
+                setModal({ type: 'share', postId: post.id });
+              }}
+            >
+              <ShareArrowIcon size={19} />
+            </button>
+          </div>
+        </div>
       )}
     </article>
   );

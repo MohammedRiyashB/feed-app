@@ -16,6 +16,7 @@ import {
   acquireCameraTrackWithFallback,
   applyHdSenderParameters,
   getCallIceServers,
+  preferHdVideoCodecs,
   readCallQualityStats,
   tuneSdpForHdMedia,
   type CallQualityStats,
@@ -399,7 +400,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (targetPeerId: string, activeCallId: string, session: CallCryptoSession, enableFrameE2ee: boolean) => {
       const config: RTCConfiguration & { encodedInsertableStreams?: boolean } = {
         iceServers: getCallIceServers(),
-        iceCandidatePoolSize: 4,
+        iceCandidatePoolSize: 10,
         bundlePolicy: 'max-bundle',
         rtcpMuxPolicy: 'require',
       };
@@ -461,14 +462,27 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             void applyHdSenderParameters(pc, callTypeRef.current === 'video');
           }
         } else if (st === 'failed') {
-          finishCall('Connection lost', 'ended');
+          try {
+            pc.restartIce();
+          } catch {
+            // ignore
+          }
+          window.setTimeout(() => {
+            if (pcRef.current === pc && pc.connectionState === 'failed') {
+              finishCall('Connection lost', 'ended');
+            }
+          }, 5000);
         } else if (st === 'disconnected') {
-          // Give brief grace window for ICE restart/recovery on mobile networks
+          try {
+            pc.restartIce();
+          } catch {
+            // ignore
+          }
           window.setTimeout(() => {
             if (pcRef.current === pc && pc.connectionState === 'disconnected') {
               finishCall('Connection lost', 'ended');
             }
-          }, 6000);
+          }, 8000);
         }
       };
 
@@ -485,6 +499,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             );
           }
         });
+        preferHdVideoCodecs(pc);
+        void applyHdSenderParameters(pc, callTypeRef.current === 'video');
       }
 
       return pc;
@@ -554,16 +570,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCallState('outgoing');
 
       try {
-        const stream = await acquireLocalMedia(type, 'user');
+        // Run camera/mic acquisition and ECDH key generation in parallel for instant invite dispatch
+        const [stream, kp] = await Promise.all([
+          acquireLocalMedia(type, 'user'),
+          generateCallKeyPair(),
+        ]);
         localStreamRef.current = stream;
         setLocalStream(stream);
         setFacingMode('user');
         startLevelMonitors(stream, null);
 
-        const { keyPair, publicKeyB64 } = await generateCallKeyPair();
         const saltB64 = randomSaltBase64Url(16);
-        keyPairRef.current = keyPair;
-        myPubKeyB64Ref.current = publicKeyB64;
+        keyPairRef.current = kp.keyPair;
+        myPubKeyB64Ref.current = kp.publicKeyB64;
         callSaltRef.current = saltB64;
 
         callAudio.startRingback();
@@ -573,7 +592,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           callId: cid,
           kind: 'invite',
           callType: type,
-          pubKey: publicKeyB64,
+          pubKey: kp.publicKeyB64,
           salt: saltB64,
           e2eeFrames: supportsEncodedFrameE2ee(),
           ts: Date.now(),
@@ -619,36 +638,47 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRemoteVideoOff(type !== 'video');
 
     try {
-      const stream = await acquireLocalMedia(type, 'user');
+      // Reuse pre-warmed keypair from ring phase; run camera/mic & keygen in parallel
+      const preKeyPromise =
+        keyPairRef.current && myPubKeyB64Ref.current
+          ? Promise.resolve({ keyPair: keyPairRef.current, publicKeyB64: myPubKeyB64Ref.current })
+          : generateCallKeyPair();
+
+      const myFrames = supportsEncodedFrameE2ee();
+      const useFrames = Boolean(invite.e2eeFrames && myFrames);
+
+      const kp = await preKeyPromise;
+      keyPairRef.current = kp.keyPair;
+      myPubKeyB64Ref.current = kp.publicKeyB64;
+      callSaltRef.current = invite.salt;
+
+      // Immediately derive crypto session & notify caller in parallel with media warmup!
+      const [session, stream] = await Promise.all([
+        deriveCallCryptoSession({
+          myPrivateKey: kp.keyPair.privateKey,
+          myPublicKeyB64: kp.publicKeyB64,
+          peerPublicKeyB64: invite.pubKey,
+          saltB64: invite.salt,
+        }),
+        acquireLocalMedia(type, 'user'),
+      ]);
+
       localStreamRef.current = stream;
       setLocalStream(stream);
       setFacingMode('user');
 
-      const { keyPair, publicKeyB64 } = await generateCallKeyPair();
-      keyPairRef.current = keyPair;
-      myPubKeyB64Ref.current = publicKeyB64;
-      callSaltRef.current = invite.salt;
-
-      const session = await deriveCallCryptoSession({
-        myPrivateKey: keyPair.privateKey,
-        myPublicKeyB64: publicKeyB64,
-        peerPublicKeyB64: invite.pubKey,
-        saltB64: invite.salt,
-      });
       cryptoSessionRef.current = session;
       setE2eeActive(true);
       setSafetyNumber(session.safetyNumber);
       setSasEmojis(session.sasEmojis);
 
-      const myFrames = supportsEncodedFrameE2ee();
-      const useFrames = Boolean(invite.e2eeFrames && myFrames);
       createPeerConnection(caller.id, cid, session, useFrames);
 
       await sendEnvelope(caller.id, {
         v: 1,
         callId: cid,
         kind: 'accept',
-        pubKey: publicKeyB64,
+        pubKey: kp.publicKeyB64,
         e2eeFrames: myFrames,
         ts: Date.now(),
       });
@@ -864,6 +894,15 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         incomingInviteRef.current = env;
         const type: CallType = env.callType === 'video' ? 'video' : 'audio';
+        // Pre-warm ECDH keypair while ringing for instant connection on Accept
+        void generateCallKeyPair()
+          .then(({ keyPair, publicKeyB64 }) => {
+            if (callIdRef.current === env.callId) {
+              keyPairRef.current = keyPair;
+              myPubKeyB64Ref.current = publicKeyB64;
+            }
+          })
+          .catch(() => {});
         setCallId(env.callId);
         setPeer(callerUser);
         setCallType(type);

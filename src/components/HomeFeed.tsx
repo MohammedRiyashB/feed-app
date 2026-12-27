@@ -21,13 +21,17 @@ import {
   DraftsIcon,
   GalleryIcon,
   GhostIcon,
+  MusicNoteIcon,
   PlusIcon,
   PollIcon,
   SearchIcon,
   SettingsGearIcon,
   VerifiedBadge,
 } from './Icons';
+import { MusicPickerModal } from './MusicPickerModal';
 import { PostCard } from './PostCard';
+import { SongPill } from './SongPill';
+import { attachSongToCaption, type SongTrack } from '../services/musicService';
 import { StoriesTray } from './StoriesTray';
 
 export const HomeFeed: React.FC = () => {
@@ -80,6 +84,8 @@ export const HomeFeed: React.FC = () => {
   const [editingDraftId, setEditingDraftId] = useState<string | undefined>(undefined);
   const [showTopicInput, setShowTopicInput] = useState(false);
   const [composerPhotos, setComposerPhotos] = useState<string[]>([]);
+  const [composerSong, setComposerSong] = useState<SongTrack | null>(null);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [posting, setPosting] = useState(false);
@@ -322,6 +328,7 @@ export const HomeFeed: React.FC = () => {
     !uploadingImg &&
     (composerText.trim().length > 0 ||
       composerPhotos.length > 0 ||
+      Boolean(composerSong) ||
       (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
 
   const submitPost = async () => {
@@ -337,7 +344,7 @@ export const HomeFeed: React.FC = () => {
         brightness: 1,
         contrast: 1,
         saturate: 1,
-        caption: composerText,
+        caption: attachSongToCaption(composerText, composerSong, 2200),
         topic: resolvedTopic,
         location: '',
         category: resolvedTopic || 'General',
@@ -351,6 +358,7 @@ export const HomeFeed: React.FC = () => {
       setComposerIsGhost(false);
       setShowTopicInput(false);
       setComposerPhotos([]);
+      setComposerSong(null);
       setShowPoll(false);
       setPollOptions(['', '']);
       setComposerExpanded(false);
@@ -367,7 +375,12 @@ export const HomeFeed: React.FC = () => {
   };
 
   const showExpandedControls =
-    composerExpanded || composerText.length > 0 || composerPhotos.length > 0 || showPoll || showTopicInput;
+    composerExpanded ||
+    composerText.length > 0 ||
+    composerPhotos.length > 0 ||
+    Boolean(composerSong) ||
+    showPoll ||
+    showTopicInput;
 
   const hasLiveStories = db.stories.length > 0;
 
@@ -602,6 +615,10 @@ export const HomeFeed: React.FC = () => {
               </div>
             )}
 
+            {composerSong && (
+              <SongPill song={composerSong} onRemove={() => setComposerSong(null)} />
+            )}
+
             {showPoll && (
               <div className="hy-composer-poll hy-reveal">
                 {pollOptions.map((opt, idx) => (
@@ -689,6 +706,16 @@ export const HomeFeed: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    className={`tr-composer-chip ${composerSong ? 'is-active' : ''}`}
+                    aria-label="Add song"
+                    title="Attach a 30s song preview"
+                    onClick={() => setMusicOpen(true)}
+                  >
+                    <MusicNoteIcon size={13} />
+                    <span>{composerSong ? 'Song' : 'Music'}</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`tr-composer-chip ${composerIsGhost ? 'is-active' : ''}`}
                     aria-label="Toggle 24h Ghost post"
                     title="Auto-hides after 24 hours"
@@ -770,6 +797,12 @@ export const HomeFeed: React.FC = () => {
             )}
           </div>
         </form>
+
+        <MusicPickerModal
+          open={musicOpen}
+          onClose={() => setMusicOpen(false)}
+          onSelect={setComposerSong}
+        />
 
         {/* Unified Live Feed Stream */}
         <div className={`hy-stream ${feedJustRefreshed ? 'is-refreshed' : ''}`} key={feedRefreshedKey}>

@@ -262,7 +262,7 @@ function mapAuthErrorMessage(err: unknown): string {
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
     case 'auth/operation-not-allowed':
-      return 'This sign-in method is not enabled in Firebase Authentication.';
+      return 'Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication → Sign-in method.';
     case 'auth/unauthorized-domain':
       return 'This domain is not authorized in Firebase Authentication.';
     case 'auth/too-many-requests':
@@ -466,6 +466,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const msgListenerPrimedRef = useRef(false);
   const processedSigIdsRef = useRef<Set<string>>(new Set());
   const signupGuardRef = useRef(false);
+  const attachSessionRef = useRef<((user: FirebaseUser | null) => Promise<void>) | null>(null);
   const signalHandlerRef = useRef<
     ((msg: { id: string; senderId: string; recipientId: string; text: string; createdAtMs: number }) => void) | null
   >(null);
@@ -626,7 +627,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFsNotifications([]);
     };
 
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+    const handleAuthSession = async (user: FirebaseUser | null) => {
       clearListeners();
       setAuthUser(user);
       setAuthReady(true);
@@ -1231,9 +1232,18 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           logErr('notifications')
         )
       );
+    };
+
+    attachSessionRef.current = handleAuthSession;
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      if (signupGuardRef.current && user) {
+        return;
+      }
+      void handleAuthSession(user);
     });
 
     return () => {
+      attachSessionRef.current = null;
       clearListeners();
       unsubAuth();
     };
@@ -1351,8 +1361,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const cleanHandle = usernameCheck.normalized;
 
       signupGuardRef.current = true;
+      let createdUser: FirebaseUser | null = null;
       try {
         const cred = await createUserWithEmailAndPassword(auth, email, payload.password);
+        createdUser = cred.user;
 
         // Verify uniqueness live on Firestore server right after auth session is established
         let taken = false;
@@ -1363,16 +1375,18 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         if (taken) {
-          // Roll back the brand-new Auth user immediately so zero orphan/duplicate accounts remain
           try {
             await deleteUser(cred.user);
           } catch {
             await signOut(auth).catch(() => {});
           }
+          createdUser = null;
+          const msg = `Username "@${cleanHandle}" is already taken. Please try another.`;
+          showToast(msg);
           return {
             ok: false,
             field: 'username',
-            error: `This username "@${cleanHandle}" isn't available. Please try another.`,
+            error: msg,
           };
         }
 
@@ -1382,7 +1396,12 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } catch {
           // Non-fatal auth displayName sync
         }
-        await setDoc(doc(firestoreDb, 'users', cred.user.uid), {
+        try {
+          await cred.user.getIdToken(true);
+        } catch {
+          // Non-fatal token refresh
+        }
+        const profileDoc = {
           uid: cred.user.uid,
           username: cleanHandle,
           fullName: resolvedName,
@@ -1394,13 +1413,27 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           followersCount: 0,
           note: '',
           isOnline: true,
-          updatedAtMs: Date.now(),
-        });
+          updatedAtMs: Math.floor(Date.now()),
+        };
+        try {
+          await setDoc(doc(firestoreDb, 'users', cred.user.uid), profileDoc);
+        } catch {
+          await new Promise((r) => window.setTimeout(r, 450));
+          await setDoc(doc(firestoreDb, 'users', cred.user.uid), profileDoc);
+        }
+        await attachSessionRef.current?.(cred.user);
         setModal({ type: 'none' });
         setRouteState('home');
         showToast(`Welcome to Feed, @${cleanHandle}`);
         return { ok: true };
       } catch (err: unknown) {
+        if (createdUser) {
+          try {
+            await deleteUser(createdUser);
+          } catch {
+            await signOut(auth).catch(() => {});
+          }
+        }
         return { ok: false, error: mapAuthErrorMessage(err) };
       } finally {
         signupGuardRef.current = false;

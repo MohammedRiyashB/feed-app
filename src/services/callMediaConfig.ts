@@ -1,4 +1,4 @@
-// HD Voice (Opus 48 kHz) and High-Quality Video (up to 1080p) WebRTC tuning & stats helpers.
+// HD Voice (Opus 48 kHz Stereo) and Full-HD Video (up to 1080p, 4.5 Mbps) WebRTC tuning & fast-connect helpers.
 
 export interface CallQualityStats {
   rttMs: number | null;
@@ -15,6 +15,7 @@ export function getCallIceServers(): RTCIceServer[] {
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:global.stun.twilio.com:3478' },
   ];
 
   const turnUrl = import.meta.env.VITE_TURN_URL as string | undefined;
@@ -38,10 +39,21 @@ export function getHdAudioConstraints(): MediaTrackConstraints {
     noiseSuppression: true,
     autoGainControl: true,
     sampleRate: { ideal: 48000 },
+    sampleSize: { ideal: 16 },
+    channelCount: { ideal: 2 },
   };
 }
 
 export function getHdVideoConstraints(facingMode: 'user' | 'environment' = 'user'): MediaTrackConstraints {
+  return {
+    facingMode: { ideal: facingMode },
+    width: { ideal: 1920, min: 640 },
+    height: { ideal: 1080, min: 360 },
+    frameRate: { ideal: 30, max: 60 },
+  };
+}
+
+export function get720pVideoConstraints(facingMode: 'user' | 'environment' = 'user'): MediaTrackConstraints {
   return {
     facingMode: { ideal: facingMode },
     width: { ideal: 1280 },
@@ -67,9 +79,26 @@ export function describeMediaError(err: unknown): string {
   return err instanceof Error ? err.message : 'Could not access microphone or camera.';
 }
 
+function tagTracksForHd(stream: MediaStream): MediaStream {
+  stream.getVideoTracks().forEach((t) => {
+    try {
+      t.contentHint = 'motion';
+    } catch {
+      // ignore unsupported
+    }
+  });
+  stream.getAudioTracks().forEach((t) => {
+    try {
+      t.contentHint = 'speech';
+    } catch {
+      // ignore unsupported
+    }
+  });
+  return stream;
+}
+
 /**
- * Acquires audio/video media with progressive fallback so portrait mobile
- * cameras, older laptops, and Android WebViews never fail on strict constraints.
+ * Acquires Full-HD (1080p) -> HD (720p) -> default audio/video media with fast progressive fallback.
  */
 export async function acquireCallMediaWithFallback(
   isVideo: boolean,
@@ -82,18 +111,21 @@ export async function acquireCallMediaWithFallback(
   const attempts: MediaStreamConstraints[] = isVideo
     ? [
         { audio: getHdAudioConstraints(), video: getHdVideoConstraints(facingMode) },
+        { audio: getHdAudioConstraints(), video: get720pVideoConstraints(facingMode) },
         { audio: true, video: { facingMode: { ideal: facingMode } } },
         { audio: true, video: true },
       ]
     : [
         { audio: getHdAudioConstraints(), video: false },
+        { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false },
         { audio: true, video: false },
       ];
 
   let lastErr: unknown = null;
   for (const constraints of attempts) {
     try {
-      return await navigator.mediaDevices.getUserMedia(constraints);
+      const s = await navigator.mediaDevices.getUserMedia(constraints);
+      return tagTracksForHd(s);
     } catch (err) {
       lastErr = err;
       const name = err instanceof Error ? err.name : '';
@@ -114,6 +146,7 @@ export async function acquireCameraTrackWithFallback(
 
   const attempts: MediaStreamConstraints[] = [
     { video: getHdVideoConstraints(facingMode), audio: false },
+    { video: get720pVideoConstraints(facingMode), audio: false },
     { video: { facingMode: { ideal: facingMode } }, audio: false },
     { video: true, audio: false },
   ];
@@ -123,7 +156,14 @@ export async function acquireCameraTrackWithFallback(
     try {
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       const track = stream.getVideoTracks()[0];
-      if (track) return track;
+      if (track) {
+        try {
+          track.contentHint = 'motion';
+        } catch {
+          // ignore
+        }
+        return track;
+      }
     } catch (err) {
       lastErr = err;
       const name = err instanceof Error ? err.name : '';
@@ -135,18 +175,53 @@ export async function acquireCameraTrackWithFallback(
   throw new Error(describeMediaError(lastErr));
 }
 
+/** Prefer H264 / VP9 for crisp hardware-accelerated HD video decoding on mobile & desktop. */
+export function preferHdVideoCodecs(pc: RTCPeerConnection): void {
+  try {
+    if (typeof RTCRtpReceiver.getCapabilities !== 'function') return;
+    const caps = RTCRtpReceiver.getCapabilities('video');
+    if (!caps?.codecs?.length) return;
+    const score = (mime: string) => {
+      const m = mime.toLowerCase();
+      if (m.includes('vp9')) return 3;
+      if (m.includes('h264')) return 2;
+      if (m.includes('vp8')) return 1;
+      return 0;
+    };
+    const sorted = [...caps.codecs].sort((a, b) => score(b.mimeType) - score(a.mimeType));
+    pc.getTransceivers().forEach((tr) => {
+      if (tr.sender?.track?.kind === 'video' && typeof tr.setCodecPreferences === 'function') {
+        try {
+          tr.setCodecPreferences(sorted);
+        } catch {
+          // browser may reject unsupported codec order
+        }
+      }
+    });
+  } catch {
+    // ignore
+  }
+}
+
 /**
- * Tunes SDP for crisp HD Voice (Opus 48 kHz, 128 kbps, in-band FEC) and high-quality video (up to 2.5 Mbps).
+ * Tunes SDP for HD Voice (Opus 48 kHz Stereo, 160 kbps, in-band FEC) and Full-HD video (up to 4.5 Mbps).
  */
 export function tuneSdpForHdMedia(rawSdp: string, isVideo: boolean): string {
   const lines = rawSdp.replace(/\r\n/g, '\n').split('\n');
   let opusPt: string | null = null;
+  const videoPts: string[] = [];
 
+  let scanningVideo = false;
   for (const line of lines) {
-    const match = line.match(/^a=rtpmap:(\d+)\s+opus\/48000/i);
-    if (match) {
-      opusPt = match[1];
-      break;
+    if (line.startsWith('m=')) {
+      scanningVideo = line.startsWith('m=video ');
+      continue;
+    }
+    const opusMatch = line.match(/^a=rtpmap:(\d+)\s+opus\/48000/i);
+    if (opusMatch) opusPt = opusMatch[1];
+    if (scanningVideo) {
+      const vpMatch = line.match(/^a=rtpmap:(\d+)\s+(H264|VP9|VP8)\//i);
+      if (vpMatch) videoPts.push(vpMatch[1]);
     }
   }
 
@@ -170,10 +245,11 @@ export function tuneSdpForHdMedia(rawSdp: string, isVideo: boolean): string {
         const [k, v] = part.trim().split('=');
         if (k && v !== undefined) params.set(k.trim(), v.trim());
       });
-      // Fullband 48 kHz HD Voice with FEC packet-loss resilience
-      params.set('maxaveragebitrate', '128000');
+      params.set('maxaveragebitrate', '160000');
       params.set('maxplaybackrate', '48000');
       params.set('sprop-maxcapturerate', '48000');
+      params.set('stereo', '1');
+      params.set('sprop-stereo', '1');
       params.set('useinbandfec', '1');
       params.set('usedtx', '0');
       params.set('cbr', '0');
@@ -184,9 +260,20 @@ export function tuneSdpForHdMedia(rawSdp: string, isVideo: boolean): string {
       continue;
     }
 
+    // Hint minimum/start high bitrate to Google/Chromium WebRTC video congestion controller
+    const fmtpMatch = inVideoSection ? line.match(/^a=fmtp:(\d+)\s+(.*)$/) : null;
+    if (isVideo && fmtpMatch && videoPts.includes(fmtpMatch[1]) && !fmtpMatch[2].includes('x-google-start-bitrate')) {
+      const suffix = fmtpMatch[2].endsWith(';') ? '' : ';';
+      out.push(
+        `a=fmtp:${fmtpMatch[1]} ${fmtpMatch[2]}${suffix}x-google-min-bitrate=1000;x-google-start-bitrate=2200;x-google-max-bitrate=4500`
+      );
+      continue;
+    }
+
     if (isVideo && inVideoSection && !videoBwInserted && line.startsWith('c=IN ')) {
       out.push(line);
-      out.push('b=AS:2500');
+      out.push('b=AS:4500');
+      out.push('b=TIAS:4500000');
       videoBwInserted = true;
       continue;
     }
@@ -210,12 +297,17 @@ export async function applyHdSenderParameters(
         params.encodings = [{}];
       }
       if (sender.track.kind === 'audio') {
-        params.encodings[0].maxBitrate = 128_000;
+        params.encodings[0].maxBitrate = 160_000;
+        (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).priority = 'high';
+        (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).networkPriority = 'high';
       } else if (sender.track.kind === 'video' && isVideo) {
-        params.encodings[0].maxBitrate = 2_500_000;
+        params.encodings[0].maxBitrate = 4_500_000;
         params.encodings[0].maxFramerate = 30;
+        params.encodings[0].scaleResolutionDownBy = 1;
+        (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).priority = 'high';
+        (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).networkPriority = 'high';
         (params as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference =
-          'balanced';
+          'maintain-resolution';
       }
       await sender.setParameters(params);
     } catch {
@@ -254,33 +346,21 @@ export async function readCallQualityStats(
         }
       }
       if (stat.type === 'inbound-rtp') {
-        if (typeof stat.bytesReceived === 'number') {
-          totalBytes += stat.bytesReceived;
-          bytesTs = stat.timestamp || bytesTs;
-        }
+        if (typeof stat.bytesReceived === 'number') totalBytes += stat.bytesReceived;
         if (typeof stat.packetsLost === 'number') packetsLost += Math.max(0, stat.packetsLost);
-        if (typeof stat.packetsReceived === 'number') packetsReceived += Math.max(0, stat.packetsReceived);
+        if (typeof stat.packetsReceived === 'number') packetsReceived += stat.packetsReceived;
         if (stat.kind === 'video') {
           if (typeof stat.frameWidth === 'number' && stat.frameWidth > width) width = stat.frameWidth;
           if (typeof stat.frameHeight === 'number' && stat.frameHeight > height) height = stat.frameHeight;
-          if (typeof stat.codecId === 'string' && codecMap.has(stat.codecId)) {
-            codec = codecMap.get(stat.codecId)!;
-          }
-        } else if (!codec && typeof stat.codecId === 'string' && codecMap.has(stat.codecId)) {
-          codec = codecMap.get(stat.codecId)!;
+          if (stat.codecId && codecMap.has(stat.codecId)) codec = codecMap.get(stat.codecId) ?? null;
+        } else if (!codec && stat.codecId && codecMap.has(stat.codecId)) {
+          codec = codecMap.get(stat.codecId) ?? null;
         }
       }
     });
   } catch {
     return {
-      stats: {
-        rttMs: null,
-        bitrateKbps: null,
-        resolution: null,
-        codec: null,
-        packetLossPct: null,
-        qualityTier: 'connecting',
-      },
+      stats: { rttMs: null, bitrateKbps: null, resolution: null, codec: null, packetLossPct: null, qualityTier: 'connecting' },
       nextBytes: prevBytes,
     };
   }
@@ -288,35 +368,31 @@ export async function readCallQualityStats(
   let bitrateKbps: number | null = null;
   if (prevBytes.ts > 0 && bytesTs > prevBytes.ts && totalBytes >= prevBytes.bytes) {
     const dtSec = (bytesTs - prevBytes.ts) / 1000;
-    bitrateKbps = Math.round(((totalBytes - prevBytes.bytes) * 8) / (dtSec * 1000));
+    bitrateKbps = Math.round(((totalBytes - prevBytes.bytes) * 8) / dtSec / 1000);
   }
 
   const totalPkts = packetsLost + packetsReceived;
-  const packetLossPct = totalPkts > 0 ? Math.round((packetsLost / totalPkts) * 1000) / 10 : null;
-  const resolution =
-    height > 0
-      ? height >= 1000
-        ? '1080p HD'
-        : height >= 680
-        ? '720p HD'
-        : height >= 450
-        ? '480p'
-        : `${width}×${height}`
-      : null;
+  const packetLossPct = totalPkts > 0 ? Math.round((packetsLost / totalPkts) * 1000) / 10 : 0;
 
-  let qualityTier: CallQualityStats['qualityTier'] = 'hd';
-  if (rttMs === null && bitrateKbps === null) {
-    qualityTier = 'connecting';
-  } else if ((rttMs !== null && rttMs > 320) || (packetLossPct !== null && packetLossPct > 8)) {
-    qualityTier = 'poor';
-  } else if ((rttMs !== null && rttMs > 180) || (packetLossPct !== null && packetLossPct > 3.5)) {
-    qualityTier = 'fair';
-  } else if ((rttMs !== null && rttMs > 90) || (packetLossPct !== null && packetLossPct > 1.2)) {
-    qualityTier = 'good';
+  let qualityTier: CallQualityStats['qualityTier'] = 'good';
+  if ((rttMs !== null && rttMs > 350) || packetLossPct > 8) qualityTier = 'poor';
+  else if ((rttMs !== null && rttMs > 180) || packetLossPct > 3) qualityTier = 'fair';
+  else if (
+    (height >= 720) ||
+    (rttMs !== null && rttMs <= 120 && (bitrateKbps === null || bitrateKbps >= 80))
+  ) {
+    qualityTier = 'hd';
   }
 
   return {
-    stats: { rttMs, bitrateKbps, resolution, codec, packetLossPct, qualityTier },
+    stats: {
+      rttMs,
+      bitrateKbps,
+      resolution: width > 0 && height > 0 ? `${width}×${height}` : null,
+      codec,
+      packetLossPct,
+      qualityTier,
+    },
     nextBytes: { bytes: totalBytes, ts: bytesTs },
   };
 }

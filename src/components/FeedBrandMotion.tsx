@@ -208,7 +208,8 @@ export function useFeedMotionState() {
         target instanceof HTMLElement &&
         target !== document.documentElement &&
         target !== document.body &&
-        !target.classList.contains('ig-shell')
+        !target.classList.contains('ig-shell') &&
+        !target.classList.contains('rb-shell')
       ) {
         return;
       }
