@@ -152,26 +152,82 @@ export function getPageScrollTop(): number {
  * Tracks scroll direction (collapsing "Feed" lettering when scrolling down,
  * revealing it smoothly when scrolling up) and synchronized internal refresh state.
  */
-export function useFeedMotionState() {
-  const [scrollCollapsed, setScrollCollapsed] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
+export function useFeedMotionState(resetKey?: string) {
+  const [scrollState, setScrollState] = useState(() => ({
+    key: resetKey,
+    collapsed: false,
+    scrolled: false,
+  }));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRefreshed, setIsRefreshed] = useState(false);
   const [showRefreshedPill, setShowRefreshedPill] = useState(false);
 
-  // Cumulative direction-anchor scroll detector (handles slow 1px/frame drags & fast flings)
+  const setCollapsed = (next: boolean) => {
+    setScrollState((prev) =>
+      prev.key === resetKey && prev.collapsed === next
+        ? prev
+        : { ...prev, key: resetKey, collapsed: next }
+    );
+  };
+  const setScrolled = (next: boolean) => {
+    setScrollState((prev) =>
+      prev.key === resetKey && prev.scrolled === next
+        ? prev
+        : { ...prev, key: resetKey, scrolled: next }
+    );
+  };
+
+  // Cumulative direction-anchor scroll detector + passive touch/wheel fallback
+  // for smooth auto-hide footer & header wordmark on desktop, Android Chrome, iOS Safari, and WebView.
   useEffect(() => {
     let prevY = getPageScrollTop();
     let anchorY = prevY;
     let direction: 'up' | 'down' | null = null;
     let ticking = false;
+    let touchStartX: number | null = null;
+    let touchStartY: number | null = null;
+    let touchBlocked = false;
 
-    const evaluate = () => {
-      const y = getPageScrollTop();
-      setIsScrolled(y > 12);
+    const isIgnoredScrollTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el === document.documentElement || el === document.body) return false;
+      return Boolean(
+        el.closest(
+          '.ig-modal-backdrop, .ig-modal-card, .tr-modal-card, .tr-modal-body, .rb-sheet-backdrop, .rb-sheet, .tr-lightbox, .msg-scroll, .msg-list, .tr-music-list, .tr-music-chips, .hy-pill-strip, .tr-feed-tabs-scroll, .ig-stories-tray, [role="dialog"], textarea, select, input'
+        )
+      );
+    };
 
-      if (y <= 24) {
-        setScrollCollapsed(false);
+    const canPageScroll = (): boolean => {
+      const docH = Math.max(
+        document.documentElement?.scrollHeight || 0,
+        document.body?.scrollHeight || 0
+      );
+      return docH > (window.innerHeight || 0) + 40;
+    };
+
+    const applyDirection = (y: number, dir: 'up' | 'down') => {
+      if (y <= 20) {
+        setScrollState((prev) => ({ ...prev, key: resetKey, collapsed: false, scrolled: y > 10 }));
+        direction = null;
+        anchorY = y;
+        prevY = y;
+        return;
+      }
+      if (dir === 'down' && y > 32 && canPageScroll()) {
+        setCollapsed(true);
+      } else if (dir === 'up') {
+        setCollapsed(false);
+      }
+    };
+
+    const evaluate = (sourceEl?: HTMLElement | null) => {
+      const pageY = getPageScrollTop();
+      const y = pageY > 0 ? pageY : sourceEl?.scrollTop || 0;
+      setScrolled(y > 10);
+
+      if (y <= 20) {
+        setCollapsed(false);
         direction = null;
         anchorY = y;
         prevY = y;
@@ -184,16 +240,16 @@ export function useFeedMotionState() {
           direction = 'down';
           anchorY = prevY;
         }
-        if (y - anchorY >= 10 && y > 48) {
-          setScrollCollapsed(true);
+        if (y - anchorY >= 6 && y > 32 && canPageScroll()) {
+          setCollapsed(true);
         }
       } else if (y < prevY) {
         if (direction !== 'up') {
           direction = 'up';
           anchorY = prevY;
         }
-        if (anchorY - y >= 8) {
-          setScrollCollapsed(false);
+        if (anchorY - y >= 6) {
+          setCollapsed(false);
         }
       }
 
@@ -202,30 +258,73 @@ export function useFeedMotionState() {
     };
 
     const onScroll = (e: Event) => {
-      // Ignore inner scrollable boxes (modals, chat message pane, horizontal trays)
       const target = e.target;
-      if (
-        target instanceof HTMLElement &&
-        target !== document.documentElement &&
-        target !== document.body &&
-        !target.classList.contains('ig-shell') &&
-        !target.classList.contains('rb-shell')
-      ) {
-        return;
-      }
+      if (isIgnoredScrollTarget(target)) return;
+      const sourceEl = target instanceof HTMLElement ? target : null;
       if (ticking) return;
       ticking = true;
-      requestAnimationFrame(evaluate);
+      requestAnimationFrame(() => evaluate(sourceEl));
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      touchBlocked = isIgnoredScrollTarget(e.target);
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchBlocked || touchStartY === null || touchStartX === null || e.touches.length !== 1) {
+        return;
+      }
+      const dy = e.touches[0].clientY - touchStartY;
+      const dx = Math.abs(e.touches[0].clientX - touchStartX);
+      if (Math.abs(dy) < 10 || dx > Math.abs(dy)) return;
+      const y = getPageScrollTop();
+      if (dy < -12 && y > 20) {
+        applyDirection(y, 'down');
+        touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
+      } else if (dy > 10) {
+        applyDirection(y, 'up');
+        touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
+      }
+    };
+
+    const onTouchEnd = () => {
+      touchStartX = null;
+      touchStartY = null;
+      touchBlocked = false;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (isIgnoredScrollTarget(e.target)) return;
+      if (Math.abs(e.deltaY) < 8) return;
+      const y = getPageScrollTop();
+      if (e.deltaY > 10 && y > 20) {
+        applyDirection(y, 'down');
+      } else if (e.deltaY < -8) {
+        applyDirection(y, 'up');
+      }
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
     document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
     evaluate();
     return () => {
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('wheel', onWheel);
     };
-  }, []);
+  }, [resetKey]);
 
   // Initial graceful app-open shimmer & settle
   useEffect(() => {
@@ -262,7 +361,7 @@ export function useFeedMotionState() {
     const onRefresh = () => {
       clearTimeout(endTimer);
       clearTimeout(settleTimer);
-      setScrollCollapsed(false);
+      setScrollState((prev) => ({ ...prev, collapsed: false }));
       setIsRefreshed(false);
       setShowRefreshedPill(false);
       setIsRefreshing(true);
@@ -287,6 +386,9 @@ export function useFeedMotionState() {
       clearTimeout(settleTimer);
     };
   }, []);
+
+  const scrollCollapsed = scrollState.key === resetKey ? scrollState.collapsed : false;
+  const isScrolled = scrollState.key === resetKey ? scrollState.scrolled : false;
 
   return { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill };
 }

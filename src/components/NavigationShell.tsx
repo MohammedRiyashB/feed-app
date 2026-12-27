@@ -38,7 +38,7 @@ export const NavigationShell: React.FC = () => {
   } = useInstagram();
   const { parsed, navigate } = useRouter();
   const { settings } = useSettings();
-  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill } = useFeedMotionState();
+  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill } = useFeedMotionState(parsed.page);
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
