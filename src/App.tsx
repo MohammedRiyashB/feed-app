@@ -52,6 +52,12 @@ const CreatePage = lazy(() =>
 const EditProfilePage = lazy(() =>
   import('./components/DedicatedPages').then((m) => ({ default: m.EditProfilePage }))
 );
+const SongPage = lazy(() =>
+  import('./components/SongPage').then((m) => ({ default: m.SongPage }))
+);
+const LocationPage = lazy(() =>
+  import('./components/LocationPage').then((m) => ({ default: m.LocationPage }))
+);
 
 const PageFallback: React.FC = () => (
   <div className="rb-page-col" style={{ padding: 24, display: 'grid', gap: 12 }}>
@@ -238,6 +244,10 @@ const AppWorkspace: React.FC = () => {
   const pageKey =
     parsed.page === 'post'
       ? `post-${parsed.postId}`
+      : parsed.page === 'audio'
+      ? `audio-${parsed.slug}`
+      : parsed.page === 'location'
+      ? `location-${parsed.slug}`
       : parsed.page === 'insights'
       ? `insights-${parsed.postId ?? 'all'}`
       : parsed.page === 'profile'
@@ -245,7 +255,7 @@ const AppWorkspace: React.FC = () => {
       : parsed.page === 'settings'
       ? `settings-${parsed.section ?? 'index'}`
       : parsed.page === 'create'
-      ? `create-${parsed.mode}`
+      ? `create-${parsed.mode}-${parsed.songSlug ?? ''}-${parsed.locationName ?? ''}`
       : parsed.page;
 
   const isChat = parsed.page === 'chat';
@@ -264,13 +274,20 @@ const AppWorkspace: React.FC = () => {
             {parsed.page === 'chat' && <MessagesView />}
             {parsed.page === 'settings' && <SettingsView />}
             {parsed.page === 'post' && <PostPermalinkPage postId={parsed.postId} />}
+            {parsed.page === 'audio' && <SongPage slug={parsed.slug} />}
+            {parsed.page === 'location' && <LocationPage locationSlug={parsed.slug} />}
             {parsed.page === 'insights' && <InsightsPage postId={parsed.postId} />}
             {parsed.page === 'drafts' && <DraftsPage />}
             {parsed.page === 'saved' && <SavedPage />}
             {parsed.page === 'likes' && <LikesPage />}
             {parsed.page === 'closeFriends' && <CloseFriendsPage />}
             {parsed.page === 'create' && (
-              <CreatePage initialMode={parsed.mode} quotedPostId={parsed.quotedPostId} />
+              <CreatePage
+                initialMode={parsed.mode}
+                quotedPostId={parsed.quotedPostId}
+                initialSongSlug={parsed.songSlug}
+                initialLocation={parsed.locationName}
+              />
             )}
             {parsed.page === 'profile' && parsed.sub === 'edit' && <EditProfilePage />}
             {parsed.page === 'profile' && parsed.sub !== 'edit' && <ProfileView />}

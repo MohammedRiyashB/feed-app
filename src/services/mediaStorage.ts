@@ -225,7 +225,23 @@ export async function uploadMediaFile(
   }
 
   if (file.type && !file.type.startsWith('image/')) {
-    throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+    throw new Error('Please choose a valid image file (JPG, PNG, GIF, or WebP).');
+  }
+
+  // Keep animated GIFs animated when small enough for Firestore inline storage
+  if (file.type === 'image/gif' && purpose !== 'avatar') {
+    if (file.size <= 310 * 1024) {
+      const gifDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read GIF file.'));
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(file);
+      });
+      if (gifDataUrl.length <= 440000) {
+        return { url: gifDataUrl, provider: 'firestore-inline', isVideo: false };
+      }
+    }
+    throw new Error('Animated GIF is over 310 KB — use the GIF picker or paste a direct GIF URL.');
   }
 
   const maxChars =

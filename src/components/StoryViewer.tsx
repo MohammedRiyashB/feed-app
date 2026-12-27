@@ -1,17 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
-import { extractSongFromCaption } from '../services/musicService';
+import { useRouter } from '../context/RouterContext';
+import { extractStoryLocation, getLocationSlug } from '../services/locationService';
+import {
+  extractSongFromCaption,
+  getSongSlug,
+  isMusicMuted,
+  pauseSongPlayback,
+  playSongForSource,
+  resumeSongPlayback,
+  setMusicMuted,
+  stopSongPreview,
+  subscribeSongPlayer,
+} from '../services/musicService';
 import type { StoryHighlight } from '../types/instagram';
-import { SongPill } from './SongPill';
 import {
   ChevronIcon,
   CloseIcon,
   HeartIcon,
-  InstagramGlyph,
-  InstagramWordmark,
-  MessagesIcon,
-  PauseIcon,
-  PlayIcon,
+  LinkChainIcon,
+  MoreDotsIcon,
+  MusicNoteIcon,
+  ShareArrowIcon,
   TrashIcon,
   VerifiedBadge,
   VolumeIcon,
@@ -22,7 +32,7 @@ interface StoryViewerProps {
   highlight?: StoryHighlight;
 }
 
-const REACTION_EMOJIS = ['😂', '😮', '😍', '😢', '👏', '🔥'];
+const STORY_DURATION_MS = 5000;
 
 export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlight }) => {
   const {
@@ -35,7 +45,9 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     deleteStory,
     replyToStory,
     openProfile,
+    showToast,
   } = useInstagram();
+  const { navigate } = useRouter();
 
   const userOrder = useMemo(() => {
     if (highlight) return [highlight.userId];
@@ -48,11 +60,22 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const [userIdx, setUserIdx] = useState(0);
   const [itemIdx, setItemIdx] = useState(0);
   const [progress, setProgress] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [holding, setHolding] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [muted, setMuted] = useState(() => isMusicMuted());
   const [replyText, setReplyText] = useState('');
-  const [floatingEmojis, setFloatingEmojis] = useState<{ id: number; emoji: string }[]>([]);
+  const [sendingReply, setSendingReply] = useState(false);
+  const [showBigHeart, setShowBigHeart] = useState(false);
+
   const elapsedRef = useRef(0);
+  const holdTimerRef = useRef<number | null>(null);
+  const heldLongRef = useRef(false);
+  const lastTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'right' });
+  const singleTapTimerRef = useRef<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const paused = holding || typing || menuOpen;
 
   const activeUserId = userOrder[userIdx];
   const activeUser = getUser(activeUserId);
@@ -70,6 +93,47 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   }, [db.stories, activeUserId, highlight]);
 
   const activeStory = items[itemIdx];
+  const parsedStory = useMemo(
+    () => extractSongFromCaption(activeStory?.caption),
+    [activeStory?.caption]
+  );
+  const { location: storyLocation, sticker: storySticker } = useMemo(
+    () => extractStoryLocation(activeStory?.stickerText),
+    [activeStory?.stickerText]
+  );
+
+  // Sync mute state globally
+  useEffect(() => {
+    return subscribeSongPlayer((snap) => setMuted(snap.muted));
+  }, []);
+
+  // Cleanup audio on close
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+      if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
+      stopSongPreview();
+    };
+  }, []);
+
+  // Play song synced to active story (only when unmuted)
+  useEffect(() => {
+    if (!activeStory || !parsedStory.song) {
+      pauseSongPlayback();
+      return;
+    }
+    playSongForSource(parsedStory.song, `story:${activeStory.id}`);
+  }, [activeStory?.id, parsedStory.song, activeStory]);
+
+  // Pause/resume music synchronously with story hold/typing/menu
+  useEffect(() => {
+    if (!parsedStory.song) return;
+    if (paused) {
+      pauseSongPlayback();
+    } else if (!muted) {
+      resumeSongPlayback();
+    }
+  }, [paused, muted, parsedStory.song]);
 
   useEffect(() => {
     if (activeStory && !highlight) {
@@ -113,14 +177,13 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   useEffect(() => {
     if (paused || !activeStory) return;
     const stepMs = 50;
-    const totalMs = 5000;
     const timer = window.setInterval(() => {
       elapsedRef.current += stepMs;
-      if (elapsedRef.current >= totalMs) {
+      if (elapsedRef.current >= STORY_DURATION_MS) {
         elapsedRef.current = 0;
         goNext();
       } else {
-        setProgress((elapsedRef.current / totalMs) * 100);
+        setProgress((elapsedRef.current / STORY_DURATION_MS) * 100);
       }
     }, stepMs);
     return () => window.clearInterval(timer);
@@ -129,19 +192,20 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (typing) return;
       if (e.key === 'ArrowRight') goNext();
       else if (e.key === 'ArrowLeft') goPrev();
-      else if (e.key === ' ') {
-        e.preventDefault();
-        setPaused((p) => !p);
+      else if (e.key === 'Escape') {
+        if (menuOpen) setMenuOpen(false);
+        else setModal({ type: 'none' });
       } else if (e.key === 'm' || e.key === 'M') {
-        setMuted((m) => !m);
+        setMusicMuted(!isMusicMuted(), parsedStory.song, `story:${activeStory?.id ?? ''}`);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemIdx, userIdx, items.length]);
+  }, [itemIdx, userIdx, items.length, typing, menuOpen, parsedStory.song, activeStory?.id]);
 
   if (!activeStory || !activeUser) return null;
 
@@ -151,25 +215,88 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
       ? `ig-filter-${activeStory.filter}`
       : '';
 
-  const triggerReaction = (emoji: string) => {
-    const id = Date.now() + Math.random();
-    setFloatingEmojis((prev) => [...prev, { id, emoji }]);
-    if (!highlight && activeUser.id !== currentUser.id) {
-      replyToStory(activeUser.id, emoji);
+  const triggerDoubleTapLike = () => {
+    if (!isLiked) {
+      toggleLikeStory(activeStory.id);
     }
-    window.setTimeout(() => {
-      setFloatingEmojis((prev) => prev.filter((item) => item.id !== id));
-    }, 1150);
+    setShowBigHeart(true);
+    window.setTimeout(() => setShowBigHeart(false), 680);
   };
 
-  const handleReplySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyText.trim()) return;
-    if (activeUser.id !== currentUser.id) {
-      replyToStory(activeUser.id, replyText);
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button, input, form, a, .rb-sheet-backdrop')) return;
+    heldLongRef.current = false;
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = window.setTimeout(() => {
+      heldLongRef.current = true;
+      setHolding(true);
+    }, 170);
+  };
+
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
     }
-    setReplyText('');
-    setPaused(false);
+    if (heldLongRef.current) {
+      setHolding(false);
+      heldLongRef.current = false;
+      return;
+    }
+    if ((e.target as HTMLElement).closest('button, input, form, a, .rb-sheet-backdrop')) return;
+    if (typing || menuOpen) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    const side: 'left' | 'right' = relX < 0.34 ? 'left' : 'right';
+    const now = Date.now();
+
+    if (now - lastTapRef.current.time < 260) {
+      if (singleTapTimerRef.current) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapRef.current = { time: 0, side };
+      triggerDoubleTapLike();
+      return;
+    }
+
+    lastTapRef.current = { time: now, side };
+    singleTapTimerRef.current = window.setTimeout(() => {
+      if (side === 'left') goPrev();
+      else goNext();
+      singleTapTimerRef.current = null;
+    }, 220);
+  };
+
+  const handleStagePointerCancel = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setHolding(false);
+    heldLongRef.current = false;
+  };
+
+  const handleReplySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const msg = replyText.trim();
+    if (!msg || sendingReply) return;
+    setSendingReply(true);
+    try {
+      if (activeUser.id !== currentUser.id) {
+        await replyToStory(activeUser.id, msg);
+      }
+      setReplyText('');
+      inputRef.current?.blur();
+      setTyping(false);
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const toggleMute = () => {
+    setMusicMuted(!muted, parsedStory.song, `story:${activeStory.id}`);
   };
 
   return (
@@ -180,22 +307,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
       aria-label="Story viewer"
       onClick={() => setModal({ type: 'none' })}
     >
-      {/* Top-left Feed watermark */}
-      <div className="ig-story-brand-mark" onClick={(e) => e.stopPropagation()}>
-        <InstagramGlyph size={22} />
-        <InstagramWordmark height={22} />
-      </div>
-
-      <button
-        id="story-close-btn"
-        type="button"
-        className="ig-modal-close-floating"
-        aria-label="Close story"
-        onClick={() => setModal({ type: 'none' })}
-      >
-        <CloseIcon size={20} />
-      </button>
-
       <div className="ig-story-carousel" onClick={(e) => e.stopPropagation()}>
         {/* Adjacent Previous Story Preview Card (Desktop) */}
         <div className="ig-story-peek-slot">
@@ -218,7 +329,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
           )}
         </div>
 
-        {/* Prev Arrow */}
+        {/* Desktop Prev Arrow */}
         <button
           type="button"
           className="ig-story-arrow"
@@ -232,19 +343,17 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
         {/* Active Story Stage */}
         <div
           key={`${activeUser.id}-${activeStory.id}`}
-          className="ig-story-stage ig-story-swap"
-          onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest('button, input, form')) return;
-            setPaused(true);
-          }}
-          onPointerUp={() => setPaused(false)}
-          onPointerCancel={() => setPaused(false)}
+          className={`ig-story-stage ig-story-swap tr-story-exact ${holding ? 'is-holding' : ''}`}
+          onPointerDown={handleStagePointerDown}
+          onPointerUp={handleStagePointerUp}
+          onPointerCancel={handleStagePointerCancel}
         >
           <img
             src={activeStory.mediaSrc}
-            alt={activeStory.caption || activeUser.username}
+            alt={parsedStory.text || activeUser.username}
             className={filterClass}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none' }}
+            draggable={false}
           />
 
           <div
@@ -252,13 +361,13 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
               position: 'absolute',
               inset: 0,
               background:
-                'linear-gradient(to bottom, rgba(0,0,0,0.58) 0%, transparent 26%, transparent 70%, rgba(0,0,0,0.72) 100%)',
+                'linear-gradient(to bottom, rgba(0,0,0,0.52) 0%, transparent 24%, transparent 72%, rgba(0,0,0,0.72) 100%)',
               pointerEvents: 'none',
             }}
           />
 
           {/* Progress Bars */}
-          <div className="ig-story-bars">
+          <div className="ig-story-bars tr-story-bars">
             {items.map((st, idx) => (
               <div key={st.id} className="ig-story-bar-bg">
                 <div
@@ -271,164 +380,260 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
             ))}
           </div>
 
-          {/* Author Header + Icon Controls */}
-          <div className="ig-story-top-meta">
-            <button
-              type="button"
-              style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff' }}
-              onClick={() => openProfile(activeUser.id)}
-            >
-              <img
-                src={activeUser.avatar}
-                alt={activeUser.username}
-                style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }}
-              />
-              <div style={{ textAlign: 'left' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, fontSize: 13 }}>
-                  <span>{highlight ? highlight.title : activeUser.username}</span>
-                  {activeUser.verified && <VerifiedBadge size={12} />}
-                  <span style={{ opacity: 0.78, fontWeight: 400 }}>{activeStory.createdAt}</span>
-                </div>
-                {activeStory.isCloseFriends && (
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      background: 'var(--ig-close-friends)',
-                      color: '#052e16',
-                      padding: '1px 7px',
-                      borderRadius: 999,
+          {/* Author Header + Music Subtitle + 3-Dots Menu */}
+          <div className="ig-story-top-meta tr-story-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              <button
+                type="button"
+                className="tr-story-avatar-btn"
+                onClick={() => {
+                  setModal({ type: 'none' });
+                  openProfile(activeUser.id);
+                }}
+              >
+                <img src={activeUser.avatar} alt={activeUser.username} />
+              </button>
+              <div style={{ minWidth: 0 }}>
+                <div className="tr-story-userline">
+                  <button
+                    type="button"
+                    className="tr-story-username"
+                    onClick={() => {
+                      setModal({ type: 'none' });
+                      openProfile(activeUser.id);
                     }}
                   >
-                    ★ Close Friends
-                  </span>
+                    {highlight ? highlight.title : activeUser.username}
+                  </button>
+                  {activeUser.verified && <VerifiedBadge size={12} />}
+                  <span className="tr-story-age">{activeStory.createdAt}</span>
+                  {activeStory.isCloseFriends && (
+                    <span className="tr-story-cf">★ Close</span>
+                  )}
+                </div>
+
+                {parsedStory.song && (
+                  <button
+                    type="button"
+                    className="tr-story-songline"
+                    onClick={() => {
+                      setModal({ type: 'none' });
+                      navigate(`/audio/${getSongSlug(parsedStory.song!)}`);
+                    }}
+                  >
+                    <MusicNoteIcon size={11} />
+                    <span>
+                      {parsedStory.song.artist} · {parsedStory.song.title}
+                    </span>
+                  </button>
                 )}
               </div>
-            </button>
+            </div>
 
-            <div className="ig-story-controls">
-              <button
-                type="button"
-                className="ig-story-icon-ctrl"
-                aria-label={paused ? 'Play story' : 'Pause story'}
-                onClick={() => setPaused((p) => !p)}
-              >
-                {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-              </button>
-              <button
-                type="button"
-                className="ig-story-icon-ctrl"
-                aria-label={muted ? 'Unmute story' : 'Mute story'}
-                onClick={() => setMuted((m) => !m)}
-              >
-                <VolumeIcon muted={muted} size={17} />
-              </button>
-              {activeUser.id === currentUser.id && !highlight && (
+            <div className="tr-story-top-actions">
+              {parsedStory.song && (
                 <button
                   type="button"
-                  className="ig-story-icon-ctrl"
-                  aria-label="Delete story"
-                  onClick={() => deleteStory(activeStory.id)}
+                  className="tr-story-top-btn"
+                  aria-label={muted ? 'Unmute story audio' : 'Mute story audio'}
+                  onClick={toggleMute}
                 >
-                  <TrashIcon size={15} />
+                  <VolumeIcon muted={muted} size={17} />
                 </button>
               )}
+              <button
+                type="button"
+                className="tr-story-top-btn"
+                aria-label="Story options"
+                onClick={() => setMenuOpen(true)}
+              >
+                <MoreDotsIcon size={20} />
+              </button>
+              <button
+                type="button"
+                className="tr-story-top-btn"
+                aria-label="Close story"
+                onClick={() => setModal({ type: 'none' })}
+              >
+                <CloseIcon size={20} />
+              </button>
             </div>
           </div>
 
-          {/* Sticker & Caption */}
-          {activeStory.stickerText && (
-            <div className="ig-story-sticker">{activeStory.stickerText}</div>
+          {/* Tappable Location Pill Badge */}
+          {storyLocation && (
+            <button
+              type="button"
+              className="tr-story-loc-pill"
+              onClick={() => {
+                setModal({ type: 'none' });
+                navigate(`/location/${getLocationSlug(storyLocation)}`);
+              }}
+            >
+              <span>📍 {storyLocation}</span>
+            </button>
           )}
 
-          {activeStory.caption && (() => {
-            const parsedStory = extractSongFromCaption(activeStory.caption);
-            return (
-              <>
-                {parsedStory.song && (
-                  <div style={{ position: 'absolute', top: 68, left: 14, zIndex: 8 }}>
-                    <SongPill song={parsedStory.song} compact />
-                  </div>
-                )}
-                {parsedStory.text && (
-                  <div className="ig-story-caption">{parsedStory.text}</div>
-                )}
-              </>
-            );
-          })()}
+          {/* Optional Text Sticker */}
+          {storySticker && <div className="ig-story-sticker">{storySticker}</div>}
 
-          {/* Tap Zones */}
-          <div className="ig-story-tap-left" onClick={goPrev} />
-          <div className="ig-story-tap-right" onClick={goNext} />
+          {/* Clean Text Caption */}
+          {parsedStory.text && <div className="ig-story-caption">{parsedStory.text}</div>}
 
-          {/* Floating Reactions */}
-          {floatingEmojis.map((f) => (
-            <span key={f.id} className="ig-floating-emoji">
-              {f.emoji}
+          {/* Double-Tap Burst Heart */}
+          {showBigHeart && (
+            <span className="hy-double-heart" aria-hidden="true">
+              <HeartIcon active size={88} color="#ffffff" />
             </span>
-          ))}
+          )}
 
-          {/* Bottom Reply & Quick Reactions */}
-          <div className="ig-story-bottom-bar">
-            {activeUser.id !== currentUser.id && (
-              <div className="ig-story-emoji-row">
-                {REACTION_EMOJIS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    className="ig-story-emoji-btn"
-                    aria-label={`React with ${em}`}
-                    onClick={() => triggerReaction(em)}
-                  >
-                    {em}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {activeUser.id === currentUser.id ? (
-                <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>
+          {/* Instagram Exact Bottom Bar: Send message pill + Heart + Share (NO EMOJIS) */}
+          <div className={`tr-story-bottom ${typing ? 'is-typing' : ''}`}>
+            {activeUser.id === currentUser.id ? (
+              <div className="tr-story-views-row">
+                <span>
                   {activeStory.viewedByIds.length}{' '}
                   {activeStory.viewedByIds.length === 1 ? 'view' : 'views'}
-                </div>
-              ) : (
-                <form onSubmit={handleReplySubmit} style={{ flex: 1, display: 'flex', gap: 8 }}>
+                </span>
+                <button
+                  type="button"
+                  className={`ig-action-btn ${isLiked ? 'is-liked' : ''}`}
+                  aria-label={isLiked ? 'Unlike story' : 'Like story'}
+                  onClick={() => toggleLikeStory(activeStory.id)}
+                  style={{ color: '#fff', padding: 4 }}
+                >
+                  <HeartIcon active={isLiked} size={24} color={isLiked ? '#ff3040' : '#ffffff'} />
+                </button>
+              </div>
+            ) : (
+              <>
+                <form className="tr-story-reply-form" onSubmit={(e) => void handleReplySubmit(e)}>
                   <input
+                    ref={inputRef}
                     type="text"
-                    placeholder={`Reply to ${activeUser.username}...`}
+                    placeholder="Send message"
                     value={replyText}
-                    onFocus={() => setPaused(true)}
-                    onBlur={() => setPaused(false)}
+                    onFocus={() => setTyping(true)}
+                    onBlur={() => {
+                      window.setTimeout(() => {
+                        if (document.activeElement !== inputRef.current) setTyping(false);
+                      }, 120);
+                    }}
                     onChange={(e) => setReplyText(e.target.value)}
-                    className="ig-story-reply-input"
+                    className="tr-story-reply-pill"
                   />
-                  {replyText.trim() && (
+                  {replyText.trim().length > 0 && (
                     <button
                       type="submit"
-                      aria-label="Send reply"
-                      className="ig-story-send-btn"
+                      className="tr-story-send-circle"
+                      aria-label="Send message"
+                      disabled={sendingReply}
                     >
-                      <MessagesIcon size={17} />
+                      <ShareArrowIcon size={16} />
                     </button>
                   )}
                 </form>
-              )}
 
-              <button
-                type="button"
-                className={`ig-action-btn ${isLiked ? 'is-liked' : ''}`}
-                aria-label={isLiked ? 'Unlike story' : 'Like story'}
-                onClick={() => toggleLikeStory(activeStory.id)}
-                style={{ color: '#fff', padding: 6 }}
-              >
-                <HeartIcon active={isLiked} size={24} color={isLiked ? 'var(--ig-like)' : '#ffffff'} />
-              </button>
-            </div>
+                {!typing && (
+                  <div className="tr-story-bottom-icons">
+                    <button
+                      type="button"
+                      className="tr-story-bot-btn"
+                      aria-label={isLiked ? 'Unlike story' : 'Like story'}
+                      onClick={() => toggleLikeStory(activeStory.id)}
+                    >
+                      <HeartIcon active={isLiked} size={25} color={isLiked ? '#ff3040' : '#ffffff'} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tr-story-bot-btn"
+                      aria-label="Share story"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`${window.location.origin}/@${activeUser.username}`).catch(() => {});
+                        showToast('Story profile link copied');
+                      }}
+                    >
+                      <ShareArrowIcon size={23} />
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
+
+          {/* 3-Dots Bottom Action Sheet (Mute / Unmute, Profile, Copy Link, Delete) */}
+          {menuOpen && (
+            <div
+              className="rb-sheet-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Story options"
+              onClick={() => setMenuOpen(false)}
+            >
+              <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
+                <div className="rb-sheet-handle" />
+                <div className="tr-action-sheet">
+                  <div className="tr-action-group">
+                    <button
+                      type="button"
+                      className="tr-action-row"
+                      onClick={() => {
+                        toggleMute();
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <span>{muted ? 'Unmute audio' : 'Mute audio'}</span>
+                      <VolumeIcon muted={!muted} size={18} />
+                    </button>
+                    {parsedStory.song && (
+                      <button
+                        type="button"
+                        className="tr-action-row"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setModal({ type: 'none' });
+                          navigate(`/audio/${getSongSlug(parsedStory.song!)}`);
+                        }}
+                      >
+                        <span>View audio</span>
+                        <MusicNoteIcon size={17} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="tr-action-row"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`${window.location.origin}/@${activeUser.username}`).catch(() => {});
+                        showToast('Link copied');
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <span>Copy link</span>
+                      <LinkChainIcon size={17} />
+                    </button>
+                  </div>
+                  {activeUser.id === currentUser.id && !highlight && (
+                    <div className="tr-action-group">
+                      <button
+                        type="button"
+                        className="tr-action-row is-danger"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          deleteStory(activeStory.id);
+                        }}
+                      >
+                        <span>Delete story</span>
+                        <TrashIcon size={17} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Next Arrow */}
+        {/* Desktop Next Arrow */}
         <button
           type="button"
           className="ig-story-arrow"
