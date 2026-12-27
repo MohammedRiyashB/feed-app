@@ -584,6 +584,48 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
     }
 
+    // Public IPFS-backed Reels (written via secure backend Admin SDK only; clients cannot spoof CID or pinStatus)
+    match /reels/{reelId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.visibility == 'public'
+        && resource.data.deletionStatus == 'active';
+      allow create, delete: if false; // Enforced strictly via secure backend API (verifies token + magic bytes + IPFS pin)
+      allow update: if isAuthenticated()
+        && resource.data.visibility == 'public'
+        && resource.data.deletionStatus == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'viewsCount'])
+        && areImmutableFieldsUnchanged(['userId', 'videoCid', 'thumbnailCid', 'videoUrl', 'pinStatus', 'deletionStatus', 'visibility']);
+    }
+
+    match /reelLikes/{likeId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && likeId == (request.resource.data.reelId + '_' + request.auth.uid);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /reelComments/{commentId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 600;
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Non-secret runtime config & orphan recovery (managed by Admin SDK backend only)
+    match /appConfig/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+    match /ipfsOrphans/{cid} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

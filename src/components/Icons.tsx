@@ -669,3 +669,21 @@ export const MapPinIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
   </svg>
 );
 
+export const ReelsIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 23 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? '2.2' : '1.9'} strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="5" fill={active ? 'currentColor' : 'none'} />
+    <line x1="3" y1="8.5" x2="21" y2="8.5" stroke={active ? 'var(--rb-surface, #000)' : 'currentColor'} />
+    <line x1="8.5" y1="3" x2="11" y2="8.5" stroke={active ? 'var(--rb-surface, #000)' : 'currentColor'} />
+    <line x1="14" y1="3" x2="16.5" y2="8.5" stroke={active ? 'var(--rb-surface, #000)' : 'currentColor'} />
+    <polygon points="10.2,12 10.2,17.6 15.6,14.8" fill={active ? 'var(--rb-surface, #000)' : 'currentColor'} stroke="none" />
+  </svg>
+);
+
+export const ShieldAlertIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <line x1="12" y1="8" x2="12" y2="12" />
+    <line x1="12" y1="16" x2="12.01" y2="16" />
+  </svg>
+);
+

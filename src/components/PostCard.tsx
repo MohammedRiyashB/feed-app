@@ -162,7 +162,11 @@ export const PostCard: React.FC<{
 
   const isMe = author.id === currentUser.id;
   const following = isFollowing(author.id);
-  const hasStory = db.stories.some((s) => s.userId === author.id);
+  const authorStories = db.stories.filter((s) => s.userId === author.id);
+  const hasStory = authorStories.length > 0;
+  const showStoryRing = hasStory && (isMe || following);
+  const allAuthorStoriesSeen =
+    hasStory && authorStories.every((s) => s.viewedByIds.includes(currentUser.id));
   const isLiked = post.likedByIds.includes(currentUser.id);
   const isReposted = post.repostedByIds.includes(currentUser.id);
   const isSaved = post.savedByUserIds.includes(currentUser.id);
@@ -254,7 +258,7 @@ export const PostCard: React.FC<{
           <div className="hy-avatar-wrap">
             <button
               type="button"
-              className={`hy-avatar-ring ${hasStory ? 'has-story nool-avatar-ring' : ''}`}
+              className={`hy-avatar-ring ${showStoryRing ? (allAuthorStoriesSeen ? 'has-story nool-avatar-ring is-seen' : 'has-story nool-avatar-ring') : ''}`}
               aria-label={hasStory ? `View ${author.username}'s story` : `View ${author.username}'s profile`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -262,7 +266,7 @@ export const PostCard: React.FC<{
                 else openProfile(author.id);
               }}
             >
-              {hasStory && <span className="nool-thread-orbit" aria-hidden="true" />}
+              {showStoryRing && !allAuthorStoriesSeen && <span className="nool-thread-orbit" aria-hidden="true" />}
               <img src={author.avatar} alt={author.username} />
             </button>
 
