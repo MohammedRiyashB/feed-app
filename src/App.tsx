@@ -6,6 +6,8 @@ import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
 import { CallProvider } from './context/CallContext';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
+import { SettingsProvider } from './context/SettingsContext';
+import { ThreadsModalsRoot } from './components/ThreadsModals';
 
 const ActivityView = lazy(() =>
   import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
@@ -21,6 +23,9 @@ const MessagesView = lazy(() =>
 );
 const ProfileView = lazy(() =>
   import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
 
 const AppWorkspace: React.FC = () => {
@@ -111,11 +116,13 @@ const AppWorkspace: React.FC = () => {
             {route === 'activity' && <ActivityView />}
             {route === 'messages' && <MessagesView />}
             {route === 'profile' && <ProfileView />}
+            {route === 'settings' && <SettingsView />}
           </Suspense>
         </div>
       </main>
 
       <ModalsRoot />
+      <ThreadsModalsRoot />
       <Suspense fallback={null}>
         <CallOverlay />
       </Suspense>
@@ -132,9 +139,11 @@ const AppWorkspace: React.FC = () => {
 export function App() {
   return (
     <InstagramProvider>
-      <CallProvider>
-        <AppWorkspace />
-      </CallProvider>
+      <SettingsProvider>
+        <CallProvider>
+          <AppWorkspace />
+        </CallProvider>
+      </SettingsProvider>
     </InstagramProvider>
   );
 }

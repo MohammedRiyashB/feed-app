@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { useSettings } from '../context/SettingsContext';
 import type { NotificationItem } from '../types/instagram';
 import {
   AtMentionIcon,
@@ -48,13 +49,24 @@ export const ActivityView: React.FC = () => {
     setModal,
     markNotificationsRead,
   } = useInstagram();
+  const { settings } = useSettings();
 
   const [filter, setFilter] = useState<ActivityFilter>('all');
 
   const unreadCount = db.notifications.filter((n) => !n.read).length;
 
   const filtered = useMemo(() => {
+    const prefs = settings.notificationPrefs;
+    if (prefs.pauseAll) return [];
     return db.notifications.filter((n) => {
+      if (settings.mutedUserIds.includes(n.actorId) || settings.blockedUserIds.includes(n.actorId)) {
+        return false;
+      }
+      if (n.type === 'like' && !prefs.likes) return false;
+      if ((n.type === 'reply' || n.type === 'comment') && !prefs.replies) return false;
+      if (n.type === 'repost' && !prefs.reposts) return false;
+      if (n.type === 'follow' && !prefs.follows) return false;
+      if (n.type === 'mention' && !prefs.mentions) return false;
       if (filter === 'follows') return n.type === 'follow';
       if (filter === 'replies') return n.type === 'reply' || n.type === 'comment';
       if (filter === 'reposts') return n.type === 'repost';
@@ -62,11 +74,19 @@ export const ActivityView: React.FC = () => {
       if (filter === 'likes') return n.type === 'like';
       return true;
     });
-  }, [db.notifications, filter]);
+  }, [db.notifications, filter, settings.notificationPrefs, settings.mutedUserIds, settings.blockedUserIds]);
 
   const suggestedUsers = useMemo(
-    () => db.users.filter((u) => u.id !== currentUser.id && !isFollowing(u.id)).slice(0, 5),
-    [db.users, currentUser.id, isFollowing]
+    () =>
+      db.users
+        .filter(
+          (u) =>
+            u.id !== currentUser.id &&
+            !isFollowing(u.id) &&
+            !settings.blockedUserIds.includes(u.id)
+        )
+        .slice(0, 5),
+    [db.users, currentUser.id, isFollowing, settings.blockedUserIds]
   );
 
   const grouped = useMemo(() => {

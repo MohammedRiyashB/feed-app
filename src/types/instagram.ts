@@ -1,8 +1,8 @@
-export type NavRoute = 'home' | 'explore' | 'activity' | 'messages' | 'profile';
+export type NavRoute = 'home' | 'explore' | 'activity' | 'messages' | 'profile' | 'settings';
 
 export type DrawerPanel = 'none' | 'search' | 'notifications';
 
-export type ProfileTab = 'posts' | 'replies' | 'media' | 'reposts' | 'saved';
+export type ProfileTab = 'posts' | 'replies' | 'media' | 'reposts' | 'likes' | 'saved';
 
 export type ThemeMode = 'light' | 'dark';
 

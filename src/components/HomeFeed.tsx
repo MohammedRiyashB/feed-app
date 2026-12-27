@@ -7,12 +7,23 @@ import {
   triggerFeedRefresh,
 } from './FeedBrandMotion';
 import { useInstagram } from '../context/InstagramContext';
+import {
+  isGhostExpired,
+  isGhostPost,
+  matchesCustomFeed,
+  useSettings,
+} from '../context/SettingsContext';
 import { uploadMediaFile } from '../services/mediaStorage';
 import {
+  ChartIcon,
   CloseIcon,
+  DraftsIcon,
   GalleryIcon,
+  GhostIcon,
+  PlusIcon,
   PollIcon,
   SearchIcon,
+  SettingsGearIcon,
   VerifiedBadge,
 } from './Icons';
 import { PostCard } from './PostCard';
@@ -22,6 +33,7 @@ export const HomeFeed: React.FC = () => {
   const {
     db,
     currentUser,
+    getUser,
     isFollowing,
     toggleFollow,
     openProfile,
@@ -31,11 +43,27 @@ export const HomeFeed: React.FC = () => {
     setModal,
     showToast,
   } = useInstagram();
+  const {
+    settings,
+    updateSettings,
+    setThreadsModal,
+    setSettingsSection,
+    pendingDraftToLoad,
+    consumePendingDraft,
+    saveDraft,
+    deleteDraft,
+    isPostHiddenForMe,
+    todaySeconds,
+  } = useSettings();
+
+  const [feedTab, setFeedTab] = useState<string>(() => settings.defaultFeed || 'for_you');
 
   // Expandable Threads / X inline "What's new?" composer
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [composerText, setComposerText] = useState('');
   const [composerTopic, setComposerTopic] = useState('');
+  const [composerIsGhost, setComposerIsGhost] = useState(false);
+  const [editingDraftId, setEditingDraftId] = useState<string | undefined>(undefined);
   const [showTopicInput, setShowTopicInput] = useState(false);
   const [composerPhotos, setComposerPhotos] = useState<string[]>([]);
   const [showPoll, setShowPoll] = useState(false);
@@ -54,6 +82,22 @@ export const HomeFeed: React.FC = () => {
   const feedColRef = useRef<HTMLDivElement | null>(null);
   const feedRefreshingRef = useRef(false);
   const pullDistRef = useRef(0);
+
+  // Load any draft sent from Settings or DraftsModal into the inline composer
+  useEffect(() => {
+    if (!pendingDraftToLoad) return;
+    setComposerExpanded(true);
+    setComposerText(pendingDraftToLoad.caption);
+    setComposerTopic(pendingDraftToLoad.topic);
+    setComposerIsGhost(pendingDraftToLoad.isGhost);
+    setShowTopicInput(Boolean(pendingDraftToLoad.topic));
+    if (pendingDraftToLoad.pollOptions.length >= 2) {
+      setShowPoll(true);
+      setPollOptions(pendingDraftToLoad.pollOptions);
+    }
+    setEditingDraftId(pendingDraftToLoad.id);
+    consumePendingDraft();
+  }, [pendingDraftToLoad, consumePendingDraft]);
 
   useEffect(() => {
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -161,11 +205,59 @@ export const HomeFeed: React.FC = () => {
     };
   }, []);
 
+  const pinnedCustomFeeds = useMemo(
+    () => settings.customFeeds.filter((f) => f.pinned),
+    [settings.customFeeds]
+  );
+
+  const activeCustomFeed = useMemo(
+    () => settings.customFeeds.find((f) => f.id === feedTab),
+    [settings.customFeeds, feedTab]
+  );
+
+  const effectiveTab =
+    feedTab === 'for_you' || feedTab === 'following' || feedTab === 'ghost' || activeCustomFeed
+      ? feedTab
+      : 'for_you';
+
   const feedItems = useMemo(() => {
-    return db.posts
-      .map((post) => ({ key: post.id, post, sortMs: post.timestampMs }))
-      .sort((a, b) => b.sortMs - a.sortMs);
-  }, [db.posts]);
+    const visible = db.posts.filter((post) => {
+      const author = getUser(post.userId);
+      if (isPostHiddenForMe(post, author)) return false;
+      if (isGhostExpired(post)) return false;
+      if (effectiveTab === 'following') {
+        return post.userId === currentUser.id || isFollowing(post.userId);
+      }
+      if (effectiveTab === 'ghost') {
+        return isGhostPost(post);
+      }
+      if (activeCustomFeed) {
+        return matchesCustomFeed(activeCustomFeed, post, author);
+      }
+      return true;
+    });
+
+    const mapped = visible.map((post) => ({
+      key: post.id,
+      post,
+      sortMs: post.timestampMs,
+      score: post.likedByIds.length + post.comments.length * 2 + post.repostedByIds.length * 2,
+    }));
+
+    if (effectiveTab === 'following' && settings.followingSort === 'top') {
+      return mapped.sort((a, b) => b.score - a.score || b.sortMs - a.sortMs);
+    }
+    return mapped.sort((a, b) => b.sortMs - a.sortMs);
+  }, [
+    db.posts,
+    getUser,
+    isPostHiddenForMe,
+    effectiveTab,
+    currentUser.id,
+    isFollowing,
+    activeCustomFeed,
+    settings.followingSort,
+  ]);
 
   const trendingTopics = useMemo(() => {
     const counts = new Map<string, { label: string; count: number; userIds: Set<string> }>();
@@ -222,6 +314,7 @@ export const HomeFeed: React.FC = () => {
     if (!canPost) return;
     setPosting(true);
     try {
+      const resolvedTopic = composerIsGhost ? 'Ghost' : composerTopic;
       await createPost({
         kind: composerPhotos.length > 1 ? 'carousel' : composerPhotos.length === 0 ? 'thread' : 'post',
         images: composerPhotos,
@@ -231,14 +324,17 @@ export const HomeFeed: React.FC = () => {
         contrast: 1,
         saturate: 1,
         caption: composerText,
-        topic: composerTopic,
+        topic: resolvedTopic,
         location: '',
-        category: composerTopic || 'General',
+        category: resolvedTopic || 'General',
         pollOptions: showPoll ? pollOptions.filter((o) => o.trim()) : undefined,
         commentsDisabled: false,
       });
+      if (editingDraftId) deleteDraft(editingDraftId);
+      setEditingDraftId(undefined);
       setComposerText('');
       setComposerTopic('');
+      setComposerIsGhost(false);
       setShowTopicInput(false);
       setComposerPhotos([]);
       setShowPoll(false);
@@ -266,6 +362,109 @@ export const HomeFeed: React.FC = () => {
       <div ref={feedColRef} className="hy-feed-column hy-feed-column--home">
         <h1 className="sr-only">Feed Home</h1>
 
+        {/* Sticky Threads-style Feed Switcher: For you / Following / Ghost / Custom Feeds */}
+        <div className="tr-feed-tabs-bar" role="navigation" aria-label="Home feed tabs">
+          <div className="tr-feed-tabs-scroll">
+            <button
+              type="button"
+              className={`tr-feed-tab ${effectiveTab === 'for_you' ? 'is-active' : ''}`}
+              onClick={() => setFeedTab('for_you')}
+            >
+              For you
+            </button>
+            <button
+              type="button"
+              className={`tr-feed-tab ${effectiveTab === 'following' ? 'is-active' : ''}`}
+              onClick={() => setFeedTab('following')}
+            >
+              Following
+            </button>
+            <button
+              type="button"
+              className={`tr-feed-tab ${effectiveTab === 'ghost' ? 'is-active' : ''}`}
+              onClick={() => setFeedTab('ghost')}
+            >
+              <GhostIcon size={14} />
+              <span>Ghost</span>
+            </button>
+            {pinnedCustomFeeds.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`tr-feed-tab ${effectiveTab === f.id ? 'is-active' : ''}`}
+                onClick={() => setFeedTab(f.id)}
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="tr-feed-add-btn"
+            aria-label="Create custom feed"
+            title="Create custom feed"
+            onClick={() => setThreadsModal({ type: 'customFeed' })}
+          >
+            <PlusIcon size={15} />
+          </button>
+        </div>
+
+        {effectiveTab === 'following' && (
+          <div className="tr-feed-subbar">
+            <span>Posts from accounts you follow</span>
+            <div className="tr-sort-group" role="group" aria-label="Sort Following feed">
+              <button
+                type="button"
+                className={`tr-sort-btn ${settings.followingSort === 'recent' ? 'is-active' : ''}`}
+                onClick={() => updateSettings({ followingSort: 'recent' })}
+              >
+                Recent
+              </button>
+              <button
+                type="button"
+                className={`tr-sort-btn ${settings.followingSort === 'top' ? 'is-active' : ''}`}
+                onClick={() => updateSettings({ followingSort: 'top' })}
+              >
+                Top
+              </button>
+            </div>
+          </div>
+        )}
+
+        {effectiveTab === 'ghost' && (
+          <div className="tr-feed-subbar">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <GhostIcon size={13} /> Disappearing posts auto-hide after 24 hours
+            </span>
+            <button
+              type="button"
+              className="hy-link-btn"
+              onClick={() => {
+                setComposerIsGhost(true);
+                setComposerExpanded(true);
+                setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
+              }}
+            >
+              + Post Ghost
+            </button>
+          </div>
+        )}
+
+        {activeCustomFeed && (
+          <div className="tr-feed-subbar">
+            <span>
+              Custom feed: <strong>{activeCustomFeed.name}</strong>
+            </span>
+            <button
+              type="button"
+              className="hy-link-btn"
+              onClick={() => setThreadsModal({ type: 'customFeed', feedId: activeCustomFeed.id })}
+            >
+              Edit feed
+            </button>
+          </div>
+        )}
+
         {/* Pull-to-refresh Elastic Official Feed Icon Indicator */}
         <div
           className={`fm-ptr ${isDraggingPtr ? 'is-dragging' : ''}`}
@@ -291,8 +490,8 @@ export const HomeFeed: React.FC = () => {
           </div>
         </div>
 
-        {/* Live 24h Stories Strip — only shown when active stories exist to keep Home compact */}
-        {hasLiveStories && (
+        {/* Live 24h Stories Strip — respects Show Stories on Home setting */}
+        {hasLiveStories && settings.showStoriesOnHome && (
           <div className="hy-stories-strip">
             <StoriesTray />
           </div>
@@ -476,6 +675,65 @@ export const HomeFeed: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    className={`tr-composer-chip ${composerIsGhost ? 'is-active' : ''}`}
+                    aria-label="Toggle 24h Ghost post"
+                    title="Auto-hides after 24 hours"
+                    onClick={() => setComposerIsGhost((v) => !v)}
+                  >
+                    <GhostIcon size={13} />
+                    <span>{composerIsGhost ? 'Ghost 24h' : 'Ghost'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tr-composer-chip"
+                    aria-label="Insert spoiler tags"
+                    title="Wrap hidden text with ||spoiler||"
+                    onClick={() => {
+                      setComposerText((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}||spoiler||`);
+                      document.getElementById('inline-composer-input')?.focus();
+                    }}
+                  >
+                    <span>|| Spoiler</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tr-composer-chip"
+                    aria-label="Save draft"
+                    disabled={!composerText.trim() && pollOptions.every((o) => !o.trim())}
+                    onClick={() => {
+                      saveDraft(
+                        {
+                          caption: composerText,
+                          topic: composerTopic,
+                          isGhost: composerIsGhost,
+                          pollOptions: showPoll ? pollOptions : [],
+                        },
+                        editingDraftId
+                      );
+                      setEditingDraftId(undefined);
+                      setComposerText('');
+                      setComposerTopic('');
+                      setComposerIsGhost(false);
+                      setShowTopicInput(false);
+                      setShowPoll(false);
+                      setPollOptions(['', '']);
+                      setComposerExpanded(false);
+                    }}
+                  >
+                    <DraftsIcon size={13} />
+                    <span>Save draft</span>
+                  </button>
+                  {settings.drafts.length > 0 && (
+                    <button
+                      type="button"
+                      className="hy-tool-chip"
+                      onClick={() => setThreadsModal({ type: 'drafts' })}
+                    >
+                      Drafts ({settings.drafts.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
                     className="hy-tool-chip"
                     onClick={() => setModal({ type: 'create', initialMode: 'post' })}
                   >
@@ -492,7 +750,7 @@ export const HomeFeed: React.FC = () => {
                   className="hy-post-pill"
                   disabled={!canPost}
                 >
-                  {posting ? 'Posting…' : uploadingImg ? 'Uploading…' : 'Post'}
+                  {posting ? 'Posting…' : uploadingImg ? 'Uploading…' : composerIsGhost ? 'Post Ghost' : 'Post'}
                 </button>
               </div>
             )}
@@ -503,19 +761,46 @@ export const HomeFeed: React.FC = () => {
         <div className={`hy-stream ${feedJustRefreshed ? 'is-refreshed' : ''}`} key={feedRefreshedKey}>
           {feedItems.length === 0 ? (
             <div className="hy-empty">
-              <p className="hy-empty-title">Start the conversation</p>
+              <p className="hy-empty-title">
+                {effectiveTab === 'following'
+                  ? 'Your Following feed is quiet'
+                  : effectiveTab === 'ghost'
+                  ? 'No live Ghost posts'
+                  : activeCustomFeed
+                  ? `No posts match "${activeCustomFeed.name}" yet`
+                  : 'Start the conversation'}
+              </p>
               <p className="hy-empty-sub">
-                Share a thought, poll, photo, or story above — live posts from everyone on Feed appear here.
+                {effectiveTab === 'following'
+                  ? 'Follow people on Feed to see their latest posts here, or switch to For you.'
+                  : effectiveTab === 'ghost'
+                  ? 'Post a 24h disappearing Ghost thought that auto-hides after one day.'
+                  : activeCustomFeed
+                  ? 'Edit this custom feed’s keywords or @accounts to broaden matches.'
+                  : 'Share a thought, poll, photo, or story above — live posts from everyone on Feed appear here.'}
               </p>
               <button
                 type="button"
                 className="hy-pill-solid"
                 onClick={() => {
-                  setComposerExpanded(true);
-                  setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
+                  if (effectiveTab === 'following') {
+                    setFeedTab('for_you');
+                  } else if (activeCustomFeed) {
+                    setThreadsModal({ type: 'customFeed', feedId: activeCustomFeed.id });
+                  } else {
+                    if (effectiveTab === 'ghost') setComposerIsGhost(true);
+                    setComposerExpanded(true);
+                    setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
+                  }
                 }}
               >
-                Write first post
+                {effectiveTab === 'following'
+                  ? 'Switch to For you'
+                  : activeCustomFeed
+                  ? 'Edit custom feed'
+                  : effectiveTab === 'ghost'
+                  ? 'Post a Ghost'
+                  : 'Write first post'}
               </button>
             </div>
           ) : (
@@ -559,6 +844,48 @@ export const HomeFeed: React.FC = () => {
             </button>
           )}
         </form>
+
+        <section className="hy-rail-card">
+          <div className="hy-rail-card-head">
+            <h3>Your Workspace</h3>
+            <span style={{ fontSize: 11.5, color: 'var(--ig-text-secondary)', fontWeight: 600 }}>
+              {Math.floor(todaySeconds / 60)}m today
+            </span>
+          </div>
+          <div className="tr-rail-pills">
+            <button
+              type="button"
+              className="tr-rail-pill-btn"
+              onClick={() => setThreadsModal({ type: 'customFeed' })}
+            >
+              <PlusIcon size={13} /> Custom feed
+            </button>
+            <button
+              type="button"
+              className="tr-rail-pill-btn"
+              onClick={() => setThreadsModal({ type: 'drafts' })}
+            >
+              <DraftsIcon size={13} /> Drafts{settings.drafts.length > 0 ? ` (${settings.drafts.length})` : ''}
+            </button>
+            <button
+              type="button"
+              className="tr-rail-pill-btn"
+              onClick={() => setThreadsModal({ type: 'insights' })}
+            >
+              <ChartIcon size={13} /> Insights
+            </button>
+            <button
+              type="button"
+              className="tr-rail-pill-btn"
+              onClick={() => {
+                setSettingsSection('appearance');
+                setRoute('settings');
+              }}
+            >
+              <SettingsGearIcon size={13} /> Settings
+            </button>
+          </div>
+        </section>
 
         <section className="hy-rail-card">
           <div className="hy-rail-card-head">

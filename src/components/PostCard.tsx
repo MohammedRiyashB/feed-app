@@ -6,6 +6,7 @@ import {
   BookmarkIcon,
   ChevronIcon,
   CommentIcon,
+  GhostIcon,
   HeartIcon,
   MoreDotsIcon,
   PinIcon,
@@ -16,6 +17,11 @@ import {
   VerifiedBadge,
 } from './Icons';
 import { RichText } from './RichText';
+import {
+  formatGhostRemaining,
+  isGhostPost,
+  useSettings,
+} from '../context/SettingsContext';
 
 export const PostCard: React.FC<{
   post: Post;
@@ -41,12 +47,26 @@ export const PostCard: React.FC<{
     openExploreTag,
     setModal,
     showToast,
+    setRoute,
   } = useInstagram();
+  const {
+    settings,
+    setThreadsModal,
+    setSettingsSection,
+    hidePost,
+    toggleMuteUser,
+    toggleBlockUser,
+    isReplyPendingApproval,
+  } = useSettings();
 
   const [editingCaption, setEditingCaption] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(post.caption);
   const [savingCaption, setSavingCaption] = useState(false);
   const isPinned = pinnedPostId === post.id;
+  const ghost = isGhostPost(post);
+  const pendingRepliesCount = post.comments.filter((c) =>
+    isReplyPendingApproval(c.id, c.userId, post.userId)
+  ).length;
 
   const [slideIdx, setSlideIdx] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -149,11 +169,17 @@ export const PostCard: React.FC<{
 
   return (
     <article
-      className="hy-post"
+      className={`hy-post ${ghost ? 'tr-ghost-post' : ''}`}
       style={{ '--stagger': Math.min(index, 8) } as React.CSSProperties}
       aria-label={`Post by ${author.username}`}
       onClick={() => setModal({ type: 'post', postId: post.id })}
     >
+      {ghost && settings.showGhostCountdown && (
+        <div className="tr-ghost-badge">
+          <GhostIcon size={12} />
+          <span>Ghost · {formatGhostRemaining(post.timestampMs)}</span>
+        </div>
+      )}
       {isPinned && (
         <div className="up-pinned-banner">
           <PinIcon size={12} />
@@ -289,8 +315,18 @@ export const PostCard: React.FC<{
                   >
                     Send in Messages
                   </button>
-                  {isMe && (
+                  {isMe ? (
                     <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setThreadsModal({ type: 'insights', postId: post.id });
+                        }}
+                      >
+                        Post insights
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
@@ -322,6 +358,45 @@ export const PostCard: React.FC<{
                         }}
                       >
                         Delete post
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="hy-popover-sep" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          hidePost(post.id);
+                        }}
+                      >
+                        Not interested (hide)
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          toggleMuteUser(author.id);
+                        }}
+                      >
+                        {settings.mutedUserIds.includes(author.id)
+                          ? `Unmute @${author.username}`
+                          : `Mute @${author.username}`}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="is-danger"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          toggleBlockUser(author.id);
+                        }}
+                      >
+                        {settings.blockedUserIds.includes(author.id)
+                          ? `Unblock @${author.username}`
+                          : `Block @${author.username}`}
                       </button>
                     </>
                   )}
@@ -526,7 +601,9 @@ export const PostCard: React.FC<{
                 <HeartIcon active={isLiked} size={20} color={isLiked ? 'var(--hy-rose)' : 'currentColor'} />
                 {likeAnim && <span className="hy-like-ring" aria-hidden="true" />}
               </span>
-              {post.likedByIds.length > 0 && <span className="hy-action-count">{formatCompactNumber(post.likedByIds.length)}</span>}
+              {!settings.hideLikeCounts && post.likedByIds.length > 0 && (
+                <span className="hy-action-count">{formatCompactNumber(post.likedByIds.length)}</span>
+              )}
             </button>
 
             <button
@@ -607,6 +684,19 @@ export const PostCard: React.FC<{
               </span>
             </button>
           </div>
+          {isMe && pendingRepliesCount > 0 && (
+            <button
+              type="button"
+              className="tr-pending-pill"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSettingsSection('privacy');
+                setRoute('settings');
+              }}
+            >
+              {pendingRepliesCount} {pendingRepliesCount === 1 ? 'reply' : 'replies'} awaiting approval
+            </button>
+          )}
         </div>
       </div>
 
