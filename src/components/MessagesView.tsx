@@ -61,6 +61,16 @@ import {
   VideoCallIcon,
 } from './Icons';
 import { GifPickerModal } from './GifPickerModal';
+import { NotesTray } from './NotesTray';
+import { NoteComposerModal } from './NoteComposerModal';
+import { NoteViewerModal } from './NoteViewerModal';
+import {
+  deleteUserNote,
+  publishUserNote,
+  reactToUserNote,
+  subscribeNotes,
+  type UserNote,
+} from '../services/notesService';
 import { SmartAutocomplete } from './SmartAutocomplete';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
@@ -144,6 +154,9 @@ export const MessagesView: React.FC = () => {
   const [flashMsgId, setFlashMsgId] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
+  const [notes, setNotes] = useState<UserNote[]>([]);
+  const [noteComposerOpen, setNoteComposerOpen] = useState(false);
+  const [activeNote, setActiveNote] = useState<UserNote | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -328,19 +341,30 @@ export const MessagesView: React.FC = () => {
     }
   }, [activeThreadNonce]);
 
+  // Subscribe to real-time Notes (with graceful localStorage fallback)
+  useEffect(() => {
+    const unsub = subscribeNotes((next) => {
+      setNotes(next);
+      setActiveNote((curr) => (curr ? next.find((n) => n.userId === curr.userId) ?? null : null));
+    });
+    return unsub;
+  }, []);
+
   // Keep section and mobile chat pane synchronized with browser URL (/chat, /chat/requests, /chat/:id)
+  const lastParsedKeyRef = useRef<string>('');
   useEffect(() => {
     if (parsed.page !== 'chat') return;
+    const key = parsed.threadId ? `t:${parsed.threadId}` : `s:${parsed.section}`;
+    if (lastParsedKeyRef.current === key) return;
+    lastParsedKeyRef.current = key;
     if (parsed.threadId) {
       setMobileShowChat(true);
-      if (parsed.threadId !== activeThreadId) {
-        setActiveThreadId(parsed.threadId);
-      }
+      setActiveThreadId(parsed.threadId);
     } else {
       setSection(parsed.section);
       setMobileShowChat(false);
     }
-  }, [parsed, activeThreadId, setActiveThreadId]);
+  }, [parsed, setActiveThreadId]);
 
   useEffect(() => {
     if (!activeThread || activeThread.unreadCount <= 0) return;
@@ -383,29 +407,37 @@ export const MessagesView: React.FC = () => {
 
     let cancelled = false;
     const syncKeys = async () => {
-      const identity = await getOrCreateThreadIdentity(currentUser.id, activeThread.id);
-      if (cancelled) return;
-      setDmMyPubB64(identity.pubB64);
-
-      if ((enabledLocally || peerPub) && !myKeyDoc) {
-        void sendSignalDoc(peer.id, encodeDmKeyControl(identity.pubB64));
-      }
-
-      if (peerPub) {
-        const derived = await deriveThreadAesKey(
-          identity.privateKey,
-          identity.pubB64,
-          peerPub,
-          activeThread.id
-        );
+      try {
+        const identity = await getOrCreateThreadIdentity(currentUser.id, activeThread.id);
         if (cancelled) return;
-        setDmAesKey(derived.aesKey);
-        setDmSafetyCode(derived.safetyCode);
-        setDmE2eeEnabled(true);
-      } else {
-        setDmAesKey(null);
-        setDmSafetyCode('');
-        setDmE2eeEnabled(enabledLocally);
+        setDmMyPubB64(identity.pubB64);
+
+        if ((enabledLocally || peerPub) && !myKeyDoc) {
+          void sendSignalDoc(peer.id, encodeDmKeyControl(identity.pubB64));
+        }
+
+        if (peerPub) {
+          const derived = await deriveThreadAesKey(
+            identity.privateKey,
+            identity.pubB64,
+            peerPub,
+            activeThread.id
+          );
+          if (cancelled) return;
+          setDmAesKey(derived.aesKey);
+          setDmSafetyCode(derived.safetyCode);
+          setDmE2eeEnabled(true);
+        } else {
+          setDmAesKey(null);
+          setDmSafetyCode('');
+          setDmE2eeEnabled(enabledLocally);
+        }
+      } catch {
+        if (!cancelled) {
+          setDmAesKey(null);
+          setDmSafetyCode('');
+          setDmE2eeEnabled(false);
+        }
       }
     };
     void syncKeys();
@@ -649,8 +681,13 @@ export const MessagesView: React.FC = () => {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || (!activeThread.isGroup && !peer) || !draft.trim() || sending) return;
+    if (!draft.trim() || sending) return;
+    if (!activeThread || (!activeThread.isGroup && !peer)) {
+      showToast('Select a conversation first.');
+      return;
+    }
     const rawText = draft.trim();
+    const pendingReply = replyingTo;
     let payloadText = rawText;
 
     // Trigger animated send pulse & clear optimistically while keeping keyboard up
@@ -661,36 +698,50 @@ export const MessagesView: React.FC = () => {
     setShowEmojiPicker(false);
     inputRef.current?.focus({ preventScroll: true });
 
-    if (!activeThread.isGroup && dmE2eeEnabled && dmAesKey && dmMyPubB64) {
-      try {
-        payloadText = await encryptDmText(dmAesKey, dmMyPubB64, rawText);
-      } catch {
-        // Fallback to plaintext only if Web Crypto fails
-      }
-    }
-
-    const expiresAtMs = disappearTimer > 0 ? Date.now() + disappearTimer * 1000 : undefined;
-    const finalText = encodeDmText({
-      text: payloadText,
-      replyTo: replyingTo,
-      expiresAtMs,
-    });
-
     setSending(true);
-    const ok = await sendMessage(activeThread.id, {
-      recipientId: activeThread.isGroup ? undefined : peer?.id,
-      text: finalText.slice(0, 995),
-    });
-    setSending(false);
-    if (ok) {
-      if (!activeThread.isGroup && peer) {
-        sendTypingPulse(peer.id, activeThread.id, false);
+    try {
+      if (!activeThread.isGroup && dmE2eeEnabled && dmAesKey && dmMyPubB64) {
+        try {
+          payloadText = await encryptDmText(dmAesKey, dmMyPubB64, rawText);
+        } catch {
+          payloadText = rawText;
+        }
       }
-      requestAnimationFrame(() => {
-        inputRef.current?.focus({ preventScroll: true });
+
+      const expiresAtMs = disappearTimer > 0 ? Date.now() + disappearTimer * 1000 : undefined;
+      // Preserve valid JSON envelope by trimming body text before encoding metadata
+      const overhead = encodeDmText({ text: '', replyTo: pendingReply, expiresAtMs }).length;
+      const maxBody = Math.max(0, 990 - overhead);
+      const safeBody = payloadText.length > maxBody && !payloadText.startsWith('__FEED_')
+        ? payloadText.slice(0, maxBody)
+        : payloadText;
+      const finalText = encodeDmText({
+        text: safeBody,
+        replyTo: pendingReply,
+        expiresAtMs,
       });
-    } else {
+
+      const ok = await sendMessage(activeThread.id, {
+        recipientId: activeThread.isGroup ? undefined : peer?.id,
+        text: finalText.length <= 1000 ? finalText : rawText.slice(0, 990),
+      });
+      if (ok) {
+        if (!activeThread.isGroup && peer) {
+          sendTypingPulse(peer.id, activeThread.id, false);
+        }
+        requestAnimationFrame(() => {
+          inputRef.current?.focus({ preventScroll: true });
+        });
+      } else {
+        setDraft(rawText);
+        if (pendingReply) setReplyingTo(pendingReply);
+      }
+    } catch {
       setDraft(rawText);
+      if (pendingReply) setReplyingTo(pendingReply);
+      showToast('Could not send message. Please try again.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -726,14 +777,19 @@ export const MessagesView: React.FC = () => {
   const handleSendSticker = async (stickerText: string) => {
     if (!activeThread || (!activeThread.isGroup && !peer) || sending) return;
     setSending(true);
-    const ok = await sendMessage(activeThread.id, {
-      recipientId: activeThread.isGroup ? undefined : peer?.id,
-      text: stickerText,
-    });
-    setSending(false);
-    if (ok) {
-      setShowEmojiPicker(false);
-      setAttachMenuOpen(false);
+    try {
+      const ok = await sendMessage(activeThread.id, {
+        recipientId: activeThread.isGroup ? undefined : peer?.id,
+        text: stickerText,
+      });
+      if (ok) {
+        setShowEmojiPicker(false);
+        setAttachMenuOpen(false);
+      }
+    } catch {
+      showToast('Could not send sticker.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -862,6 +918,18 @@ export const MessagesView: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {/* FEED Notes Tray (mutual-follow friends only) */}
+            {section === 'inbox' && !inboxQuery.trim() && (
+              <NotesTray
+                currentUser={currentUser}
+                users={db.users}
+                notes={notes}
+                closeFriendIds={[]}
+                onOpenComposer={() => setNoteComposerOpen(true)}
+                onOpenNote={(n) => setActiveNote(n)}
+              />
+            )}
 
             {/* Minimal Requests Link (shown ONLY when requests exist or inside Requests/Hidden) */}
             {section === 'inbox' && requestThreads.length > 0 && (
@@ -2573,11 +2641,69 @@ export const MessagesView: React.FC = () => {
         open={gifOpen}
         onClose={() => setGifOpen(false)}
         onSelect={(gifUrl) => {
-          if (!activeThread) return;
+          if (!activeThread || (!activeThread.isGroup && !peer)) {
+            showToast('Select a conversation first.');
+            return;
+          }
           void sendMessage(activeThread.id, {
             recipientId: activeThread.isGroup ? undefined : peer?.id,
             imageSrc: gifUrl,
           });
+        }}
+      />
+
+      <NoteComposerModal
+        open={noteComposerOpen}
+        currentUser={currentUser}
+        existingNote={notes.find((n) => n.userId === currentUser.id)}
+        closeFriendsCount={0}
+        onClose={() => setNoteComposerOpen(false)}
+        onToast={showToast}
+        onSave={async (nextNote) => {
+          const res = await publishUserNote(nextNote);
+          setNotes((prev) => [nextNote, ...prev.filter((n) => n.userId !== nextNote.userId)]);
+          if (res.synced) showToast('Note shared with mutual friends');
+          else showToast(res.error || 'Note saved on this device');
+        }}
+        onDelete={async () => {
+          await deleteUserNote(currentUser.id);
+          setNotes((prev) => prev.filter((n) => n.userId !== currentUser.id));
+          showToast('Note removed');
+        }}
+      />
+
+      <NoteViewerModal
+        note={activeNote}
+        author={activeNote ? getUser(activeNote.userId) : undefined}
+        currentUserId={currentUser.id}
+        onClose={() => setActiveNote(null)}
+        onReact={async (targetNote, emoji) => {
+          await reactToUserNote(targetNote.userId, currentUser.id, emoji);
+          setNotes((prev) =>
+            prev.map((n) => {
+              if (n.userId !== targetNote.userId) return n;
+              const reactions = { ...(n.reactions ?? {}) };
+              if (emoji) reactions[currentUser.id] = emoji;
+              else delete reactions[currentUser.id];
+              return { ...n, reactions };
+            })
+          );
+          if (emoji) showToast(`Reacted ${emoji} to @${targetNote.username}’s note`);
+        }}
+        onReplyToDm={async (targetNote, replyText) => {
+          const tid = startOrOpenThread(targetNote.userId);
+          const snippet = targetNote.song
+            ? `♪ ${targetNote.song.title}`
+            : targetNote.text || targetNote.location || 'note';
+          const ok = await sendMessage(tid, {
+            recipientId: targetNote.userId,
+            text: `Replied to note (“${snippet.slice(0, 32)}”): ${replyText}`.slice(0, 990),
+          });
+          if (ok) {
+            setSection('inbox');
+            setMobileShowChat(true);
+            navigate(`/chat/${tid}`);
+          }
         }}
       />
     </div>
