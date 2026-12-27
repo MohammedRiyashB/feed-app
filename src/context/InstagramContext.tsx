@@ -34,6 +34,14 @@ import {
   isSignalText,
   type CallLogEntry,
 } from '../services/callSignaling';
+import {
+  decodeDmText,
+  encodeTypingSignal,
+  isMessageExpired,
+  isTypingSignalText,
+  parseTypingSignal,
+} from '../services/chatFeatures';
+import { isDmEncryptedText, isDmKeyControlText } from '../services/dmCrypto';
 import { ensureAvatarDataUrlFits, getInitialsAvatarDataUrl } from '../services/mediaStorage';
 import type {
   AppDatabase,
@@ -96,7 +104,9 @@ export type ActiveModal =
   | { type: 'suggestions' }
   | { type: 'noteEditor' }
   | { type: 'notifications' }
-  | { type: 'profileQr'; userId: string };
+  | { type: 'profileQr'; userId: string }
+  | { type: 'closeFriends' }
+  | { type: 'createHighlight'; initialStoryId?: string };
 
 export type AuthScreenMode = 'login' | 'signup' | 'forgot';
 
@@ -159,7 +169,18 @@ interface InstagramContextValue {
   createCollection: (name: string, initialPostId?: string) => void;
   addComment: (postId: string, text: string) => void;
   toggleLikeComment: (postId: string, commentId: string) => void;
+  deleteComment: (commentId: string) => Promise<void>;
   deletePost: (postId: string) => void;
+  updatePostCaption: (postId: string, nextCaption: string) => Promise<boolean>;
+  pinnedPostId: string | null;
+  togglePinPost: (postId: string) => void;
+  closeFriendIds: string[];
+  toggleCloseFriend: (userId: string) => void;
+  createHighlight: (title: string, storyIds: string[]) => void;
+  deleteHighlight: (highlightId: string) => void;
+  sendTypingPulse: (recipientId: string, threadId: string, typing: boolean) => void;
+  dmKeyControlDocs: { id: string; senderId: string; recipientId: string; threadId: string; text: string; createdAtMs: number }[];
+  allHashtags: string[];
   deleteStory: (storyId: string) => void;
   toggleFollow: (targetUserId: string) => void;
   markStoryViewed: (storyId: string) => void;
@@ -454,7 +475,16 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => { routeRef.current = route; }, [route]);
   useEffect(() => { dmMutedRef.current = dmMuted; }, [dmMuted]);
   useEffect(() => { usersRef.current = fsUsers; }, [fsUsers]);
-  const [typingThreadIds] = useState<Record<string, boolean>>({});
+  const [typingThreadIds, setTypingThreadIds] = useState<Record<string, boolean>>({});
+  const typingTimersRef = useRef<Map<string, number>>(new Map());
+  const typingSentAtRef = useRef<Map<string, number>>(new Map());
+  const [dmKeyControlDocs, setDmKeyControlDocs] = useState<
+    { id: string; senderId: string; recipientId: string; threadId: string; text: string; createdAtMs: number }[]
+  >([]);
+  const [pinnedPostId, setPinnedPostId] = useState<string | null>(null);
+  const [closeFriendIds, setCloseFriendIds] = useState<string[]>([]);
+  const [userHighlights, setUserHighlights] = useState<StoryHighlight[]>([]);
+  const [clockMs, setClockMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -464,6 +494,64 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    const uid = authUser?.uid;
+    if (!uid) {
+      setPinnedPostId(null);
+      setCloseFriendIds([]);
+      setUserHighlights([]);
+      return;
+    }
+    try {
+      setPinnedPostId(localStorage.getItem(`feed_pinned_post_v1:${uid}`) || null);
+    } catch {
+      setPinnedPostId(null);
+    }
+    try {
+      const cfRaw = localStorage.getItem(`feed_close_friends_v1:${uid}`);
+      setCloseFriendIds(cfRaw ? (JSON.parse(cfRaw) as string[]) : []);
+    } catch {
+      setCloseFriendIds([]);
+    }
+    try {
+      const hlRaw = localStorage.getItem(`feed_highlights_v1:${uid}`);
+      setUserHighlights(hlRaw ? (JSON.parse(hlRaw) as StoryHighlight[]) : []);
+    } catch {
+      setUserHighlights([]);
+    }
+
+    const userRef = doc(firestoreDb, 'users', uid);
+    const sendHeartbeat = (online: boolean) => {
+      void updateDoc(userRef, {
+        isOnline: online,
+        updatedAtMs: Math.floor(Date.now()),
+      }).catch(() => {});
+    };
+
+    const onVis = () => {
+      sendHeartbeat(!document.hidden);
+    };
+    const onHide = () => {
+      sendHeartbeat(false);
+    };
+    const hb = window.setInterval(() => {
+      if (!document.hidden) sendHeartbeat(true);
+      setClockMs(Date.now());
+    }, 60_000);
+    const expTick = window.setInterval(() => {
+      setClockMs(Date.now());
+    }, 15_000);
+
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.clearInterval(hb);
+      window.clearInterval(expTick);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [authUser?.uid]);
 
   useEffect(() => {
     try {
@@ -523,6 +611,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFsStoryLikes([]);
       setFsStoryViews([]);
       setFsMessages([]);
+      setDmKeyControlDocs([]);
+      setTypingThreadIds({});
+      typingTimersRef.current.forEach((t) => window.clearTimeout(t));
+      typingTimersRef.current.clear();
       groupSubMapRef.current.forEach((fn) => fn());
       groupSubMapRef.current.clear();
       setFsGroups([]);
@@ -613,6 +705,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   followerIds: [],
                   note: data.note ? String(data.note) : undefined,
                   isOnline: Boolean(data.isOnline),
+                  lastSeenMs: data.updatedAtMs ? Number(data.updatedAtMs) : undefined,
                 };
               })
             );
@@ -873,17 +966,76 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               };
             });
 
-            const parsed = allDocs.filter((m) => !isSignalText(m.text));
+            const keyDocs = allDocs.filter((m) => isDmKeyControlText(m.text) && m.text).map((m) => ({
+              id: m.id,
+              senderId: m.senderId,
+              recipientId: m.recipientId,
+              threadId: canonicalThreadId(m.senderId, m.recipientId),
+              text: m.text!,
+              createdAtMs: m.createdAtMs,
+            }));
+            setDmKeyControlDocs(keyDocs);
 
-            // Dispatch ephemeral WebRTC signaling docs cleanly without polluting chat UI
+            const parsed = allDocs.filter(
+              (m) =>
+                !isSignalText(m.text) &&
+                !isTypingSignalText(m.text) &&
+                !isDmKeyControlText(m.text)
+            );
+
+            // Auto-clean expired disappearing messages sent by me
+            const nowMs = Date.now();
+            for (const m of parsed) {
+              if (m.senderId === user.uid && isMessageExpired(m.text, nowMs)) {
+                void deleteDoc(doc(firestoreDb, 'messages', m.id)).catch(() => {});
+              }
+            }
+
+            // Dispatch ephemeral WebRTC signaling & typing docs cleanly without polluting chat UI
             for (const change of snap.docChanges()) {
               if (change.type !== 'added') continue;
               const data = change.doc.data();
               const text = data.text ? String(data.text) : '';
-              if (!isSignalText(text)) continue;
               const senderId = String(data.senderId || '');
               const recipientId = String(data.recipientId || '');
               const createdAtMs = Number(data.createdAtMs || Date.now());
+
+              if (isTypingSignalText(text)) {
+                if (senderId === user.uid && Date.now() - createdAtMs > 10_000) {
+                  void deleteDoc(doc(firestoreDb, 'messages', change.doc.id)).catch(() => {});
+                  continue;
+                }
+                if (senderId !== user.uid && Date.now() - createdAtMs < 10_000) {
+                  const tSig = parseTypingSignal(text);
+                  if (tSig) {
+                    const tid = canonicalThreadId(senderId, recipientId);
+                    const existingTimer = typingTimersRef.current.get(tid);
+                    if (existingTimer) window.clearTimeout(existingTimer);
+                    if (tSig.on) {
+                      setTypingThreadIds((prev) => ({ ...prev, [tid]: true }));
+                      const tm = window.setTimeout(() => {
+                        setTypingThreadIds((prev) => {
+                          if (!prev[tid]) return prev;
+                          const next = { ...prev };
+                          delete next[tid];
+                          return next;
+                        });
+                      }, 5500);
+                      typingTimersRef.current.set(tid, tm);
+                    } else {
+                      setTypingThreadIds((prev) => {
+                        if (!prev[tid]) return prev;
+                        const next = { ...prev };
+                        delete next[tid];
+                        return next;
+                      });
+                    }
+                  }
+                }
+                continue;
+              }
+
+              if (!isSignalText(text)) continue;
 
               if (senderId === user.uid && Date.now() - createdAtMs > 120_000) {
                 void deleteDoc(doc(firestoreDb, 'messages', change.doc.id)).catch(() => {});
@@ -916,9 +1068,17 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 ) {
                   const sender = usersRef.current.find((u) => u.id === m.senderId);
                   const callPreview = getCallLogPreview(m.text);
+                  const decoded = decodeDmText(m.text);
+                  const notifBody = callPreview
+                    ? callPreview
+                    : decoded.isViewOnce
+                    ? 'Sent a view-once photo'
+                    : isDmEncryptedText(decoded.bodyText)
+                    ? 'Sent an encrypted message'
+                    : decoded.bodyText || (m.imageSrc ? 'Sent a photo' : 'Sent a post');
                   try {
                     new Notification(sender?.fullName || sender?.username || 'New message on Feed', {
-                      body: callPreview || m.text || (m.imageSrc ? 'Sent a photo' : 'Sent a post'),
+                      body: notifBody,
                       icon: '/favicon-192.png',
                     });
                   } catch {
@@ -1382,6 +1542,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const threadMap = new Map<string, MessageThread>();
     const groupedFsMsgs = new Map<string, typeof fsMessages>();
     for (const m of fsMessages) {
+      if (isMessageExpired(m.text, clockMs)) continue;
       const canonTid = canonicalThreadId(m.senderId, m.recipientId);
       if (!groupedFsMsgs.has(canonTid)) groupedFsMsgs.set(canonTid, []);
       groupedFsMsgs.get(canonTid)!.push(m);
@@ -1475,7 +1636,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       users: Array.from(userMap.values()),
       posts,
       stories,
-      highlights: [],
+      highlights: userHighlights,
       threads: Array.from(threadMap.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs),
       notifications: fsNotifications,
       collections,
@@ -1503,6 +1664,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fsNotifications,
     recentSearches,
     theme,
+    userHighlights,
+    clockMs,
   ]);
 
   const currentUser: User = useMemo(() => {
@@ -1739,11 +1902,188 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const toggleLikeComment = useCallback(
-    (_postId: string, _commentId: string) => {
-      showToast('Liked comment');
+    async (_postId: string, commentId: string) => {
+      const user = auth.currentUser;
+      if (!user || !commentId) return;
+      const syntheticPostId = `cmt_${commentId}`;
+      const likeId = `${syntheticPostId}_${user.uid}`;
+      const already = fsLikes.some(
+        (l) => l.postId === syntheticPostId && l.ownerId === user.uid
+      );
+      try {
+        const ref = doc(firestoreDb, 'likes', likeId);
+        if (already) {
+          await deleteDoc(ref);
+        } else {
+          await setDoc(ref, {
+            postId: syntheticPostId,
+            ownerId: user.uid,
+            createdAtMs: Math.floor(Date.now()),
+          });
+        }
+      } catch (err) {
+        console.error('Comment like error:', err);
+        showToast('Could not update comment like.');
+      }
+    },
+    [fsLikes, showToast]
+  );
+
+  const deleteComment = useCallback(
+    async (commentId: string) => {
+      const user = auth.currentUser;
+      if (!user || !commentId) return;
+      try {
+        await deleteDoc(doc(firestoreDb, 'comments', commentId));
+        showToast('Reply deleted');
+      } catch (err) {
+        console.error('Delete comment error:', err);
+        showToast('Could not delete reply.');
+      }
     },
     [showToast]
   );
+
+  const updatePostCaption = useCallback(
+    async (postId: string, nextCaption: string): Promise<boolean> => {
+      const user = auth.currentUser;
+      if (!user || !postId) return false;
+      const clean = nextCaption.trim().slice(0, 2200);
+      try {
+        await updateDoc(doc(firestoreDb, 'posts', postId), { caption: clean });
+        setFsPosts((prev) =>
+          prev.map((p) => (p.id === postId ? { ...p, caption: clean } : p))
+        );
+        showToast('Post updated');
+        return true;
+      } catch (err) {
+        console.error('Update post caption error:', err);
+        showToast('Could not update post caption.');
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  const togglePinPost = useCallback(
+    (postId: string) => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
+      setPinnedPostId((prev) => {
+        const next = prev === postId ? null : postId;
+        try {
+          if (next) localStorage.setItem(`feed_pinned_post_v1:${uid}`, next);
+          else localStorage.removeItem(`feed_pinned_post_v1:${uid}`);
+        } catch {
+          // ignore
+        }
+        showToast(next ? 'Pinned to your profile' : 'Unpinned from profile');
+        return next;
+      });
+    },
+    [showToast]
+  );
+
+  const toggleCloseFriend = useCallback(
+    (targetUid: string) => {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !targetUid || targetUid === uid) return;
+      setCloseFriendIds((prev) => {
+        const exists = prev.includes(targetUid);
+        const next = exists ? prev.filter((id) => id !== targetUid) : [...prev, targetUid];
+        try {
+          localStorage.setItem(`feed_close_friends_v1:${uid}`, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        showToast(exists ? 'Removed from Close Friends' : 'Added to Close Friends');
+        return next;
+      });
+    },
+    [showToast]
+  );
+
+  const createHighlight = useCallback(
+    (title: string, storyIds: string[]) => {
+      const uid = auth.currentUser?.uid;
+      const cleanTitle = title.trim().slice(0, 28);
+      if (!uid || !cleanTitle || storyIds.length === 0) return;
+      const picked = db.stories.filter((s) => storyIds.includes(s.id));
+      if (picked.length === 0) return;
+      const hl: StoryHighlight = {
+        id: `hl_${Date.now()}`,
+        userId: uid,
+        title: cleanTitle,
+        coverSrc: picked[0].mediaSrc,
+        items: picked,
+      };
+      setUserHighlights((prev) => {
+        const next = [hl, ...prev];
+        try {
+          localStorage.setItem(`feed_highlights_v1:${uid}`, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      setModal({ type: 'none' });
+      showToast(`Created highlight "${cleanTitle}"`);
+    },
+    [db.stories, showToast]
+  );
+
+  const deleteHighlight = useCallback(
+    (highlightId: string) => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
+      setUserHighlights((prev) => {
+        const next = prev.filter((h) => h.id !== highlightId);
+        try {
+          localStorage.setItem(`feed_highlights_v1:${uid}`, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      showToast('Highlight removed');
+    },
+    [showToast]
+  );
+
+  const sendTypingPulse = useCallback((recipientId: string, threadId: string, typing: boolean) => {
+    const user = auth.currentUser;
+    if (!user || !recipientId || recipientId === user.uid || threadId.startsWith('group_')) return;
+    const now = Date.now();
+    const lastSent = typingSentAtRef.current.get(threadId) ?? 0;
+    if (typing && now - lastSent < 3500) return;
+    typingSentAtRef.current.set(threadId, typing ? now : 0);
+    const sigText = encodeTypingSignal(threadId, typing);
+    void addDoc(collection(firestoreDb, 'messages'), {
+      threadId: canonicalThreadId(user.uid, recipientId),
+      senderId: user.uid,
+      recipientId,
+      participants: [user.uid, recipientId],
+      text: sigText,
+      seen: false,
+      createdAtMs: Math.floor(now),
+    })
+      .then((ref) => {
+        window.setTimeout(() => {
+          void deleteDoc(doc(firestoreDb, 'messages', ref.id)).catch(() => {});
+        }, 6500);
+      })
+      .catch(() => {});
+  }, []);
+
+  const allHashtags = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of fsPosts) {
+      if (p.topic) set.add(p.topic.replace(/^#/, '').toLowerCase());
+      const matches = p.caption.match(/#[a-zA-Z0-9_]+/g);
+      if (matches) matches.forEach((m) => set.add(m.slice(1).toLowerCase()));
+    }
+    return Array.from(set).slice(0, 40);
+  }, [fsPosts]);
 
   const deletePost = useCallback(
     async (postId: string) => {
@@ -2700,7 +3040,18 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     createCollection,
     addComment,
     toggleLikeComment,
+    deleteComment,
     deletePost,
+    updatePostCaption,
+    pinnedPostId,
+    togglePinPost,
+    closeFriendIds,
+    toggleCloseFriend,
+    createHighlight,
+    deleteHighlight,
+    sendTypingPulse,
+    dmKeyControlDocs,
+    allHashtags,
     deleteStory,
     toggleFollow,
     markStoryViewed,

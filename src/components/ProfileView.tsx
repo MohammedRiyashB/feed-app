@@ -6,7 +6,9 @@ import {
   CommentIcon,
   HeartIcon,
   LinkChainIcon,
+  PlusIcon,
   ShareArrowIcon,
+  StarIcon,
   SunMoonIcon,
   VerifiedBadge,
 } from './Icons';
@@ -27,6 +29,9 @@ export const ProfileView: React.FC = () => {
     setModal,
     createCollection,
     toggleTheme,
+    pinnedPostId,
+    closeFriendIds,
+    deleteHighlight,
   } = useInstagram();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
@@ -54,8 +59,13 @@ export const ProfileView: React.FC = () => {
     () =>
       db.posts
         .filter((p) => p.userId === user.id)
-        .sort((a, b) => b.timestampMs - a.timestampMs),
-    [db.posts, user.id]
+        .sort((a, b) => {
+          const aPin = isMe && pinnedPostId === a.id ? 1 : 0;
+          const bPin = isMe && pinnedPostId === b.id ? 1 : 0;
+          if (aPin !== bPin) return bPin - aPin;
+          return b.timestampMs - a.timestampMs;
+        }),
+    [db.posts, user.id, isMe, pinnedPostId]
   );
 
   const mediaPosts = useMemo(() => userPosts.filter((p) => p.media.length > 0), [userPosts]);
@@ -234,6 +244,58 @@ export const ProfileView: React.FC = () => {
             </>
           )}
         </div>
+
+        {/* Close Friends & Story Highlights (Own Profile) */}
+        {isMe && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="up-cf-pill"
+              onClick={() => setModal({ type: 'closeFriends' })}
+            >
+              <StarIcon size={12} filled />
+              <span>Close Friends{closeFriendIds.length > 0 ? ` (${closeFriendIds.length})` : ''}</span>
+            </button>
+          </div>
+        )}
+
+        {(db.highlights.filter((h) => h.userId === user.id).length > 0 || isMe) && (
+          <div className="up-highlights-row" aria-label="Story highlights">
+            {isMe && (
+              <button
+                type="button"
+                className="up-hl-item"
+                onClick={() => setModal({ type: 'createHighlight' })}
+              >
+                <span className="up-hl-ring">
+                  <PlusIcon size={22} />
+                </span>
+                <span className="up-hl-label">New</span>
+              </button>
+            )}
+            {db.highlights
+              .filter((h) => h.userId === user.id)
+              .map((hl) => (
+                <button
+                  key={hl.id}
+                  type="button"
+                  className="up-hl-item"
+                  onClick={() => setModal({ type: 'story', userId: hl.userId, highlight: hl })}
+                  onContextMenu={(e) => {
+                    if (!isMe) return;
+                    e.preventDefault();
+                    deleteHighlight(hl.id);
+                  }}
+                  title={isMe ? `${hl.title} (Right-click to remove)` : hl.title}
+                >
+                  <span className="up-hl-ring">
+                    <img src={hl.coverSrc} alt={hl.title} />
+                  </span>
+                  <span className="up-hl-label">{hl.title}</span>
+                </button>
+              ))}
+          </div>
+        )}
       </header>
 
       {/* Hybrid Profile Tabs with sliding underline */}

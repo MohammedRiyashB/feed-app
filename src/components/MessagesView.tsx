@@ -3,6 +3,30 @@ import { useCall } from '../context/CallContext';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCallDuration } from '../services/callAudio';
 import { getCallLogPreview, parseCallLog } from '../services/callSignaling';
+import {
+  DISAPPEAR_OPTIONS,
+  decodeDmText,
+  encodeDmText,
+  encodeViewOnceText,
+  formatPresenceStatus,
+  formatTimeRemaining,
+  isUserActivelyOnline,
+  loadDisappearTimer,
+  loadOpenedViewOnceIds,
+  markViewOnceOpenedLocal,
+  saveDisappearTimer,
+  type DisappearTimer,
+  type ReplyMeta,
+} from '../services/chatFeatures';
+import {
+  decryptDmText,
+  deriveThreadAesKey,
+  encodeDmKeyControl,
+  encryptDmText,
+  getOrCreateThreadIdentity,
+  isDmEncryptedText,
+  parseDmKeyControl,
+} from '../services/dmCrypto';
 import { uploadMediaFile } from '../services/mediaStorage';
 import type { MessageThread, User } from '../types/instagram';
 import {
@@ -27,12 +51,14 @@ import {
   PlusIcon,
   ReplyIcon,
   SearchIcon,
+  TimerIcon,
   TrashIcon,
   UserPlusIcon,
   UsersGroupIcon,
   VerifiedBadge,
   VideoCallIcon,
 } from './Icons';
+import { SmartAutocomplete } from './SmartAutocomplete';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
 const DM_QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '🙌', '👍', '🎉', '📷'];
@@ -80,6 +106,11 @@ export const MessagesView: React.FC = () => {
     setModal,
     setRoute,
     showToast,
+    typingThreadIds,
+    sendTypingPulse,
+    dmKeyControlDocs,
+    sendSignalDoc,
+    allHashtags,
   } = useInstagram();
   const { startCall } = useCall();
 
@@ -107,7 +138,8 @@ export const MessagesView: React.FC = () => {
   // Active chat composer & full-screen state
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const [replyingTo, setReplyingTo] = useState<{ text: string; sender: string } | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ReplyMeta | null>(null);
+  const [flashMsgId, setFlashMsgId] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -115,6 +147,20 @@ export const MessagesView: React.FC = () => {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [activeActionMsgId, setActiveActionMsgId] = useState<string | null>(null);
   const [mobileShowChat, setMobileShowChat] = useState(() => activeThreadNonce > 0 && Boolean(activeThreadId));
+
+  // Disappearing messages, View-Once photo viewer, and E2EE text chat
+  const [disappearTimer, setDisappearTimer] = useState<DisappearTimer>(0);
+  const [viewOnceMode, setViewOnceMode] = useState(false);
+  const [openedViewOnceIds, setOpenedViewOnceIds] = useState<Set<string>>(() =>
+    loadOpenedViewOnceIds(currentUser.id)
+  );
+  const [activeViewOnce, setActiveViewOnce] = useState<{ msgId: string; src: string } | null>(null);
+  const [dmE2eeEnabled, setDmE2eeEnabled] = useState(false);
+  const [dmAesKey, setDmAesKey] = useState<CryptoKey | null>(null);
+  const [dmMyPubB64, setDmMyPubB64] = useState<string>('');
+  const [dmSafetyCode, setDmSafetyCode] = useState<string>('');
+  const [decryptedMap, setDecryptedMap] = useState<Record<string, string>>({});
+  const [dmSecurityOpen, setDmSecurityOpen] = useState(false);
 
   // Group edit & add members modals
   const [editGroupOpen, setEditGroupOpen] = useState(false);
@@ -292,6 +338,91 @@ export const MessagesView: React.FC = () => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeThread?.id, activeThread?.messages.length]);
 
+  // Hydrate per-thread disappearing message timer
+  useEffect(() => {
+    if (!activeThread?.id || !currentUser.id) return;
+    setDisappearTimer(loadDisappearTimer(currentUser.id, activeThread.id));
+    setOpenedViewOnceIds(loadOpenedViewOnceIds(currentUser.id));
+  }, [activeThread?.id, currentUser.id]);
+
+  // Derive E2EE AES-256-GCM shared key for 1:1 thread when peer public key is exchanged
+  useEffect(() => {
+    if (!activeThread || activeThread.isGroup || !peer || !currentUser.id) {
+      setDmAesKey(null);
+      setDmSafetyCode('');
+      setDmE2eeEnabled(false);
+      return;
+    }
+    const threadKeys = dmKeyControlDocs
+      .filter((d) => d.threadId === activeThread.id)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+    const peerKeyDoc = threadKeys.find((d) => d.senderId === peer.id);
+    const peerPub = parseDmKeyControl(peerKeyDoc?.text);
+    const myKeyDoc = threadKeys.find((d) => d.senderId === currentUser.id);
+    const enabledLocally = (() => {
+      try {
+        return localStorage.getItem(`feed_dm_e2ee_on_v1:${currentUser.id}:${activeThread.id}`) === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+    let cancelled = false;
+    const syncKeys = async () => {
+      const identity = await getOrCreateThreadIdentity(currentUser.id, activeThread.id);
+      if (cancelled) return;
+      setDmMyPubB64(identity.pubB64);
+
+      if ((enabledLocally || peerPub) && !myKeyDoc) {
+        void sendSignalDoc(peer.id, encodeDmKeyControl(identity.pubB64));
+      }
+
+      if (peerPub) {
+        const derived = await deriveThreadAesKey(
+          identity.privateKey,
+          identity.pubB64,
+          peerPub,
+          activeThread.id
+        );
+        if (cancelled) return;
+        setDmAesKey(derived.aesKey);
+        setDmSafetyCode(derived.safetyCode);
+        setDmE2eeEnabled(true);
+      } else {
+        setDmAesKey(null);
+        setDmSafetyCode('');
+        setDmE2eeEnabled(enabledLocally);
+      }
+    };
+    void syncKeys();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeThread, peer, currentUser.id, dmKeyControlDocs, sendSignalDoc]);
+
+  // Decrypt encrypted messages inside the active thread locally on device
+  useEffect(() => {
+    if (!activeThread || !dmAesKey) return;
+    let cancelled = false;
+    const run = async () => {
+      const next: Record<string, string> = {};
+      for (const m of activeThread.messages) {
+        const decoded = decodeDmText(m.text);
+        if (isDmEncryptedText(decoded.bodyText)) {
+          const plain = await decryptDmText(dmAesKey, decoded.bodyText);
+          if (plain !== null) next[m.id] = plain;
+        }
+      }
+      if (!cancelled && Object.keys(next).length > 0) {
+        setDecryptedMap((prev) => ({ ...prev, ...next }));
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeThread, dmAesKey]);
+
   // Platform-wide users for New Message (anyone on Feed, not just friends)
   const dmDirectory = useMemo(() => {
     const q = dmSearch.trim().toLowerCase().replace(/^@/, '');
@@ -426,23 +557,82 @@ export const MessagesView: React.FC = () => {
     showToast('Group invite link copied');
   };
 
+  const jumpToMessage = (messageId: string) => {
+    const el = document.getElementById(`msg-item-${messageId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFlashMsgId(messageId);
+    window.setTimeout(() => setFlashMsgId((curr) => (curr === messageId ? null : curr)), 1600);
+  };
+
+  const handleEnableE2eeToggle = async () => {
+    if (!activeThread || activeThread.isGroup || !peer) return;
+    const next = !dmE2eeEnabled;
+    setDmE2eeEnabled(next);
+    try {
+      localStorage.setItem(
+        `feed_dm_e2ee_on_v1:${currentUser.id}:${activeThread.id}`,
+        next ? '1' : '0'
+      );
+    } catch {
+      // ignore
+    }
+    if (next) {
+      const identity = await getOrCreateThreadIdentity(currentUser.id, activeThread.id);
+      setDmMyPubB64(identity.pubB64);
+      const alreadySent = dmKeyControlDocs.some(
+        (d) => d.threadId === activeThread.id && d.senderId === currentUser.id
+      );
+      if (!alreadySent) {
+        await sendSignalDoc(peer.id, encodeDmKeyControl(identity.pubB64));
+      }
+      showToast(dmAesKey ? 'End-to-end encrypted chat active' : 'Encryption requested — waiting for peer key');
+    } else {
+      showToast('Encryption paused for new messages');
+    }
+  };
+
+  const handleSetDisappearTimer = (timer: DisappearTimer) => {
+    if (!activeThread) return;
+    setDisappearTimer(timer);
+    saveDisappearTimer(currentUser.id, activeThread.id, timer);
+    showToast(timer === 0 ? 'Disappearing messages off' : `Messages disappear after ${DISAPPEAR_OPTIONS.find((o) => o.value === timer)?.label}`);
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeThread || (!activeThread.isGroup && !peer) || !draft.trim() || sending) return;
     const rawText = draft.trim();
-    const finalText = replyingTo
-      ? `Replying to "${replyingTo.text.slice(0, 36)}": ${rawText}`
-      : rawText;
+    let payloadText = rawText;
+
+    if (!activeThread.isGroup && dmE2eeEnabled && dmAesKey && dmMyPubB64) {
+      try {
+        payloadText = await encryptDmText(dmAesKey, dmMyPubB64, rawText);
+      } catch {
+        // Fallback to plaintext only if Web Crypto fails
+      }
+    }
+
+    const expiresAtMs = disappearTimer > 0 ? Date.now() + disappearTimer * 1000 : undefined;
+    const finalText = encodeDmText({
+      text: payloadText,
+      replyTo: replyingTo,
+      expiresAtMs,
+    });
+
     setSending(true);
     const ok = await sendMessage(activeThread.id, {
       recipientId: activeThread.isGroup ? undefined : peer?.id,
-      text: finalText,
+      text: finalText.slice(0, 995),
     });
     setSending(false);
     if (ok) {
       setDraft('');
       setReplyingTo(null);
       setShowEmojiPicker(false);
+      if (!activeThread.isGroup && peer) {
+        sendTypingPulse(peer.id, activeThread.id, false);
+      }
       inputRef.current?.focus();
     }
   };
@@ -454,10 +644,21 @@ export const MessagesView: React.FC = () => {
     setUploadingPhoto(true);
     try {
       const res = await uploadMediaFile(file, 'dm');
+      const expiresAtMs = disappearTimer > 0 ? Date.now() + disappearTimer * 1000 : undefined;
+      const metaText = viewOnceMode
+        ? encodeViewOnceText(expiresAtMs)
+        : expiresAtMs
+        ? encodeDmText({ text: '', expiresAtMs })
+        : undefined;
       await sendMessage(activeThread.id, {
         recipientId: activeThread.isGroup ? undefined : peer?.id,
         imageSrc: res.url,
+        ...(metaText ? { text: metaText } : {}),
       });
+      if (viewOnceMode) {
+        setViewOnceMode(false);
+        showToast('Sent as View-Once photo');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not send photo.');
     } finally {
@@ -537,14 +738,15 @@ export const MessagesView: React.FC = () => {
   const activeTitle = activeThread?.isGroup
     ? activeThread.groupName || 'Group Chat'
     : peer?.fullName || peer?.username || 'Messages';
+  const peerIsTyping = Boolean(activeThread && !activeThread.isGroup && typingThreadIds[activeThread.id]);
   const activeMemberSubtitle = activeThread?.isGroup
     ? activeThread.participantIds.length <= 1
       ? 'No other members'
       : `${activeThread.participantIds.length} members`
-    : peer?.isOnline
-    ? 'Active now'
+    : peerIsTyping
+    ? 'typing…'
     : peer
-    ? `@${peer.username}`
+    ? formatPresenceStatus(peer.username, peer.isOnline, peer.lastSeenMs)
     : '';
   const isGroupAdmin = Boolean(
     activeThread?.isGroup &&
@@ -821,16 +1023,24 @@ export const MessagesView: React.FC = () => {
 
                   const title = isGroup ? t.groupName || 'Group Chat' : other!.fullName || other!.username;
                   const callPreview = getCallLogPreview(lastMsg?.text);
-                  const preview = lastMsg?.sharedPostId
-                    ? lastMsg.text
-                      ? `Shared · ${lastMsg.text}`
+                  const decodedLast = decodeDmText(lastMsg?.text);
+                  const isOtherTyping = !isGroup && Boolean(typingThreadIds[t.id]);
+                  const preview = isOtherTyping
+                    ? 'typing…'
+                    : lastMsg?.sharedPostId
+                    ? decodedLast.bodyText
+                      ? `Shared · ${decodedLast.bodyText}`
                       : 'Shared a post'
+                    : decodedLast.isViewOnce
+                    ? 'View-once photo'
                     : lastMsg?.imageSrc
                     ? 'Sent a photo'
                     : callPreview
                     ? callPreview
-                    : lastMsg?.text
-                    ? lastMsg.text
+                    : isDmEncryptedText(decodedLast.bodyText)
+                    ? decryptedMap[lastMsg!.id] || '🔒 Encrypted message'
+                    : decodedLast.bodyText
+                    ? decodedLast.bodyText
                     : isGroup
                     ? `${t.participantIds.length} ${t.participantIds.length === 1 ? 'member' : 'members'}${t.createdByLink ? ' · Invite link' : ''}`
                     : 'Start chatting';
@@ -872,7 +1082,9 @@ export const MessagesView: React.FC = () => {
                         ) : (
                           <div className="msg-avatar-box">
                             <img src={other!.avatar} alt={other!.username} />
-                            {other!.isOnline && <span className="msg-online-dot" />}
+                            {isUserActivelyOnline(other!.isOnline, other!.lastSeenMs) && (
+                              <span className="msg-online-dot" />
+                            )}
                           </div>
                         )}
 
@@ -1359,7 +1571,9 @@ export const MessagesView: React.FC = () => {
                   >
                     <span className="msg-avatar-box is-sm">
                       <img src={peer!.avatar} alt={peer!.username} />
-                      {peer!.isOnline && <span className="msg-online-dot" />}
+                      {isUserActivelyOnline(peer!.isOnline, peer!.lastSeenMs) && (
+                        <span className="msg-online-dot" />
+                      )}
                     </span>
                     <span className="msg-stage-names">
                       <strong>
@@ -1476,24 +1690,61 @@ export const MessagesView: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div className="msg-details-row">
-                    <span>@{peer!.username}</span>
-                    {activeThread.requestState === 'request' && (
-                      <button
-                        type="button"
-                        className="msg-req-accept"
-                        onClick={() => void setThreadRequestState(activeThread.id, 'accepted')}
-                      >
-                        Move to Inbox
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="msg-link-btn"
-                      onClick={() => openProfile(peer!.id)}
-                    >
-                      View profile
-                    </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}>
+                    <div className="msg-details-row">
+                      <span>@{peer!.username}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={`up-e2ee-chip ${dmE2eeEnabled ? 'is-on' : ''}`}
+                          onClick={() => void handleEnableE2eeToggle()}
+                        >
+                          <LockShieldIcon size={12} />
+                          <span>{dmAesKey ? 'E2EE On' : dmE2eeEnabled ? 'E2EE Waiting' : 'Encrypt Chat'}</span>
+                        </button>
+                        {dmSafetyCode && (
+                          <button
+                            type="button"
+                            className="msg-link-btn"
+                            onClick={() => setDmSecurityOpen(true)}
+                          >
+                            Verify key
+                          </button>
+                        )}
+                        {activeThread.requestState === 'request' && (
+                          <button
+                            type="button"
+                            className="msg-req-accept"
+                            onClick={() => void setThreadRequestState(activeThread.id, 'accepted')}
+                          >
+                            Move to Inbox
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="msg-link-btn"
+                          onClick={() => openProfile(peer!.id)}
+                        >
+                          View profile
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--ig-text-secondary)', marginRight: 4 }}>
+                        <TimerIcon size={13} />
+                        <span>Disappearing:</span>
+                      </span>
+                      {DISAPPEAR_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`up-e2ee-chip ${disappearTimer === opt.value ? 'is-on' : ''}`}
+                          onClick={() => handleSetDisappearTimer(opt.value)}
+                        >
+                          {opt.short}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1597,9 +1848,20 @@ export const MessagesView: React.FC = () => {
                 const showReceipt = isMe && m.id === lastMyMessageId;
                 const toolsOpen = activeActionMsgId === m.id;
                 const callLog = parseCallLog(m.text);
+                const decoded = decodeDmText(m.text);
+                const isEncrypted = isDmEncryptedText(decoded.bodyText);
+                const displayText = isEncrypted
+                  ? decryptedMap[m.id] ?? '🔒 Encrypted message (open on paired device)'
+                  : decoded.bodyText;
+                const voOpened = Boolean(decoded.isViewOnce && (isMe ? false : openedViewOnceIds.has(m.id)));
+                const timerBadge = decoded.expiresAtMs ? formatTimeRemaining(decoded.expiresAtMs) : null;
 
                 return (
-                  <div key={m.id} className="msg-bubble-group">
+                  <div
+                    key={m.id}
+                    id={`msg-item-${m.id}`}
+                    className={`msg-bubble-group ${flashMsgId === m.id ? 'is-flash' : ''}`}
+                  >
                     {activeThread.isGroup && !isMe && sender && (
                       <span className="msg-sender-label">{sender.fullName}</span>
                     )}
@@ -1668,8 +1930,29 @@ export const MessagesView: React.FC = () => {
                                 <p className="msg-shared-cap">{sharedPost.caption.slice(0, 72)}</p>
                               )}
                             </button>
-                            {m.text && <div className={`msg-bubble ${isMe ? 'is-me' : ''}`}>{m.text}</div>}
+                            {displayText && (
+                              <div className={`msg-bubble ${isMe ? 'is-me' : ''}`}>{displayText}</div>
+                            )}
                           </div>
+                        ) : m.imageSrc && decoded.isViewOnce ? (
+                          <button
+                            type="button"
+                            className={`up-vo-card ${voOpened ? 'is-opened' : ''}`}
+                            disabled={voOpened}
+                            onClick={() => {
+                              if (voOpened) return;
+                              if (isMe) {
+                                setActiveViewOnce({ msgId: m.id, src: m.imageSrc! });
+                                return;
+                              }
+                              markViewOnceOpenedLocal(currentUser.id, m.id);
+                              setOpenedViewOnceIds((prev) => new Set(prev).add(m.id));
+                              setActiveViewOnce({ msgId: m.id, src: m.imageSrc! });
+                            }}
+                          >
+                            <span className="up-vo-badge">1</span>
+                            <span>{voOpened ? 'Opened' : isMe ? 'View-once photo sent' : 'Tap to view photo'}</span>
+                          </button>
                         ) : m.imageSrc ? (
                           <img src={m.imageSrc} alt="Shared photo" className="msg-photo-bubble" />
                         ) : (
@@ -1678,7 +1961,20 @@ export const MessagesView: React.FC = () => {
                             onClick={() => setActiveActionMsgId((prev) => (prev === m.id ? null : m.id))}
                             onDoubleClick={() => void toggleMessageReaction(activeThread.id, m.id, '❤️')}
                           >
-                            {m.text}
+                            {decoded.replyTo && (
+                              <button
+                                type="button"
+                                className="up-quote-chip"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  jumpToMessage(decoded.replyTo!.id);
+                                }}
+                              >
+                                <strong>{decoded.replyTo.sender}</strong>
+                                <span>{decoded.replyTo.text}</span>
+                              </button>
+                            )}
+                            {displayText}
                           </div>
                         )}
 
@@ -1707,14 +2003,15 @@ export const MessagesView: React.FC = () => {
                               {em}
                             </button>
                           ))}
-                          {m.text && (
+                          {displayText && !decoded.isViewOnce && (
                             <button
                               type="button"
                               aria-label="Reply"
                               onClick={() => {
                                 setReplyingTo({
-                                  text: m.text!,
-                                  sender: isMe ? 'yourself' : sender?.username || 'member',
+                                  id: m.id,
+                                  text: displayText,
+                                  sender: isMe ? 'You' : sender?.username || 'member',
                                 });
                                 setActiveActionMsgId(null);
                                 inputRef.current?.focus();
@@ -1723,12 +2020,12 @@ export const MessagesView: React.FC = () => {
                               <ReplyIcon size={13} />
                             </button>
                           )}
-                          {m.text && (
+                          {displayText && !decoded.isViewOnce && (
                             <button
                               type="button"
                               aria-label="Copy"
                               onClick={() => {
-                                navigator.clipboard?.writeText(m.text!).catch(() => {});
+                                navigator.clipboard?.writeText(displayText).catch(() => {});
                                 showToast('Copied');
                                 setActiveActionMsgId(null);
                               }}
@@ -1753,12 +2050,34 @@ export const MessagesView: React.FC = () => {
                     </div>
 
                     <div className={`msg-meta ${isMe ? 'is-me' : ''}`}>
+                      {isEncrypted && (
+                        <span title="End-to-end encrypted" style={{ display: 'inline-flex', alignItems: 'center', color: '#00a884' }}>
+                          <LockShieldIcon size={10} />
+                        </span>
+                      )}
+                      {timerBadge && (
+                        <span className="up-timer-chip" title="Disappearing message">
+                          <TimerIcon size={10} />
+                          {timerBadge}
+                        </span>
+                      )}
                       <span>{m.createdAt}</span>
                       {showReceipt && <span>· {m.seen ? 'Seen' : 'Sent'}</span>}
                     </div>
                   </div>
                 );
               })}
+
+              {peerIsTyping && peer && (
+                <div className="up-typing-row" aria-live="polite" aria-label={`${peer.username} is typing`}>
+                  <img src={peer.avatar} alt="" className="msg-bubble-avatar" />
+                  <div className="up-typing-bubble">
+                    <span className="up-typing-dot" />
+                    <span className="up-typing-dot" />
+                    <span className="up-typing-dot" />
+                  </div>
+                </div>
+              )}
 
               <div ref={chatEndRef} />
             </div>
@@ -1880,14 +2199,36 @@ export const MessagesView: React.FC = () => {
                 </div>
 
                 {/* Attachable Full-Width Pill Input */}
-                <div className="msg-composer-box">
+                <div className="msg-composer-box up-ac-anchor">
+                  <SmartAutocomplete
+                    value={draft}
+                    users={db.users}
+                    hashtags={allHashtags}
+                    onSelect={(next) => {
+                      setDraft(next);
+                      inputRef.current?.focus();
+                    }}
+                    position="above"
+                  />
                   <input
                     ref={inputRef}
                     id="dm-message-input"
                     type="text"
-                    placeholder={uploadingPhoto ? 'Uploading media…' : 'Message…'}
+                    placeholder={
+                      uploadingPhoto
+                        ? 'Uploading media…'
+                        : dmE2eeEnabled && dmAesKey
+                        ? '🔒 Encrypted message…'
+                        : 'Message…'
+                    }
                     value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraft(val);
+                      if (activeThread && !activeThread.isGroup && peer && val.trim().length > 0) {
+                        sendTypingPulse(peer.id, activeThread.id, true);
+                      }
+                    }}
                     disabled={uploadingPhoto}
                   />
                   <input
@@ -1911,6 +2252,18 @@ export const MessagesView: React.FC = () => {
                     </button>
                   ) : (
                     <div className="msg-composer-icons">
+                      <button
+                        type="button"
+                        className={`up-viewonce-toggle ${viewOnceMode ? 'is-on' : ''}`}
+                        aria-label={viewOnceMode ? 'Disable view-once photo' : 'Send next photo as view-once'}
+                        title={viewOnceMode ? 'View-once ON (tap to turn off)' : 'View-once photo'}
+                        onClick={() => {
+                          setViewOnceMode((v) => !v);
+                          showToast(!viewOnceMode ? 'Next photo will be View-Once' : 'View-once turned off');
+                        }}
+                      >
+                        1
+                      </button>
                       <button
                         type="button"
                         className="msg-icon-btn"
@@ -2146,6 +2499,78 @@ export const MessagesView: React.FC = () => {
                 Not now
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Full-Screen View-Once Photo Viewer */}
+      {activeViewOnce && (
+        <div
+          className="up-vo-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="View-once photo"
+          onClick={() => setActiveViewOnce(null)}
+        >
+          <span className="up-vo-pill">View-once photo · Tap anywhere to close</span>
+          <img
+            src={activeViewOnce.src}
+            alt="View-once photo"
+            onContextMenu={(e) => e.preventDefault()}
+          />
+          <button
+            type="button"
+            className="msg-ghost-btn"
+            style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
+            onClick={() => setActiveViewOnce(null)}
+          >
+            Close
+          </button>
+        </div>
+      )}
+
+      {/* E2EE Private Chat Safety Code Verification Sheet */}
+      {dmSecurityOpen && peer && dmSafetyCode && (
+        <div
+          className="msg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chat encryption verification"
+          onClick={() => setDmSecurityOpen(false)}
+        >
+          <div className="msg-notif-card" onClick={(e) => e.stopPropagation()}>
+            <div className="msg-notif-badge" style={{ color: '#00a884', background: 'rgba(0,168,132,0.14)' }}>
+              <LockShieldIcon size={26} />
+            </div>
+            <h3>End-to-End Encrypted</h3>
+            <p>
+              Messages sent with <strong>{peer.fullName}</strong> while E2EE is ON are encrypted on your
+              device with ECDH P-256 + AES-256-GCM.
+            </p>
+            <div
+              style={{
+                width: '100%',
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: 'var(--ig-bg-secondary)',
+                border: '1px solid var(--ig-border)',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontWeight: 700,
+                fontSize: 15,
+                letterSpacing: '0.08em',
+              }}
+            >
+              {dmSafetyCode}
+            </div>
+            <p style={{ fontSize: 12 }}>
+              Compare this 20-digit code with @{peer.username} to verify your encryption keys match.
+            </p>
+            <button
+              type="button"
+              className="msg-primary-btn msg-primary-btn--wide"
+              onClick={() => setDmSecurityOpen(false)}
+            >
+              Done
+            </button>
           </div>
         </div>
       )}

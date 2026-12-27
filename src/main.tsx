@@ -7,6 +7,7 @@ import './styles/feed-motion.css';
 import './styles/messages.css';
 import './styles/qr.css';
 import './styles/calls.css';
+import './styles/upgrades.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

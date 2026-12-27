@@ -1,16 +1,27 @@
-import React from 'react';
-import { ActivityView } from './components/ActivityView';
+import React, { Suspense, lazy } from 'react';
 import { AuthGateView } from './components/AuthGateView';
-import { CallOverlay } from './components/CallOverlay';
-import { ExploreView } from './components/ExploreView';
 import { FeedAnimatedMark } from './components/FeedBrandMotion';
 import { HomeFeed } from './components/HomeFeed';
-import { MessagesView } from './components/MessagesView';
 import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
-import { ProfileView } from './components/ProfileView';
 import { CallProvider } from './context/CallContext';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
+
+const ActivityView = lazy(() =>
+  import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
+);
+const CallOverlay = lazy(() =>
+  import('./components/CallOverlay').then((m) => ({ default: m.CallOverlay }))
+);
+const ExploreView = lazy(() =>
+  import('./components/ExploreView').then((m) => ({ default: m.ExploreView }))
+);
+const MessagesView = lazy(() =>
+  import('./components/MessagesView').then((m) => ({ default: m.MessagesView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
 
 const AppWorkspace: React.FC = () => {
   const { authUser, authReady, route, drawer, toast, authBannerUrl, dismissAuthBanner } =
@@ -94,16 +105,20 @@ const AppWorkspace: React.FC = () => {
         {authBanner}
 
         <div key={route} className="ig-route-enter">
-          {route === 'home' && <HomeFeed />}
-          {route === 'explore' && <ExploreView />}
-          {route === 'activity' && <ActivityView />}
-          {route === 'messages' && <MessagesView />}
-          {route === 'profile' && <ProfileView />}
+          <Suspense fallback={<div className="up-lazy-fallback">Loading…</div>}>
+            {route === 'home' && <HomeFeed />}
+            {route === 'explore' && <ExploreView />}
+            {route === 'activity' && <ActivityView />}
+            {route === 'messages' && <MessagesView />}
+            {route === 'profile' && <ProfileView />}
+          </Suspense>
         </div>
       </main>
 
       <ModalsRoot />
-      <CallOverlay />
+      <Suspense fallback={null}>
+        <CallOverlay />
+      </Suspense>
 
       {toast && (
         <div className="ig-toast" role="status" aria-live="polite">
