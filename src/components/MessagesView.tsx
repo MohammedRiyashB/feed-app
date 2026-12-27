@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCall } from '../context/CallContext';
 import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
 import { formatCallDuration } from '../services/callAudio';
 import { getCallLogPreview, parseCallLog } from '../services/callSignaling';
 import {
@@ -112,10 +113,13 @@ export const MessagesView: React.FC = () => {
     sendSignalDoc,
     allHashtags,
   } = useInstagram();
+  const { parsed, navigate } = useRouter();
   const { startCall } = useCall();
 
   // Sidebar navigation & filters (NO Live Chat, NO Settings at top)
-  const [section, setSection] = useState<InboxSection>('inbox');
+  const [section, setSection] = useState<InboxSection>(() =>
+    parsed.page === 'chat' ? parsed.section : 'inbox'
+  );
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [inboxQuery, setInboxQuery] = useState('');
@@ -327,6 +331,20 @@ export const MessagesView: React.FC = () => {
       setActiveActionMsgId(null);
     }
   }, [activeThreadNonce]);
+
+  // Keep section and mobile chat pane synchronized with browser URL (/chat, /chat/requests, /chat/:id)
+  useEffect(() => {
+    if (parsed.page !== 'chat') return;
+    if (parsed.threadId) {
+      setMobileShowChat(true);
+      if (parsed.threadId !== activeThreadId) {
+        setActiveThreadId(parsed.threadId);
+      }
+    } else {
+      setSection(parsed.section);
+      setMobileShowChat(false);
+    }
+  }, [parsed, activeThreadId, setActiveThreadId]);
 
   useEffect(() => {
     if (!activeThread || activeThread.unreadCount <= 0) return;
@@ -1066,6 +1084,7 @@ export const MessagesView: React.FC = () => {
                           setReplyingTo(null);
                           setShowEmojiPicker(false);
                           setActiveActionMsgId(null);
+                          navigate(`/chat/${t.id}`);
                         }}
                       >
                         {isGroup ? (
@@ -1537,7 +1556,10 @@ export const MessagesView: React.FC = () => {
                   type="button"
                   className="msg-stage-back"
                   aria-label="Back to messages"
-                  onClick={() => setMobileShowChat(false)}
+                  onClick={() => {
+                    setMobileShowChat(false);
+                    navigate('/chat');
+                  }}
                 >
                   <ArrowLeftIcon size={20} />
                 </button>

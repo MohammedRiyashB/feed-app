@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import type { Post } from '../types/instagram';
 import {
@@ -47,12 +48,10 @@ export const PostCard: React.FC<{
     openExploreTag,
     setModal,
     showToast,
-    setRoute,
   } = useInstagram();
+  const { navigate } = useRouter();
   const {
     settings,
-    setThreadsModal,
-    setSettingsSection,
     hidePost,
     toggleMuteUser,
     toggleBlockUser,
@@ -172,7 +171,7 @@ export const PostCard: React.FC<{
       className={`hy-post ${ghost ? 'tr-ghost-post' : ''}`}
       style={{ '--stagger': Math.min(index, 8) } as React.CSSProperties}
       aria-label={`Post by ${author.username}`}
-      onClick={() => setModal({ type: 'post', postId: post.id })}
+      onClick={() => navigate(`/post/${post.id}`)}
     >
       {ghost && settings.showGhostCountdown && (
         <div className="tr-ghost-badge">
@@ -322,7 +321,7 @@ export const PostCard: React.FC<{
                         role="menuitem"
                         onClick={() => {
                           setMenuOpen(false);
-                          setThreadsModal({ type: 'insights', postId: post.id });
+                          navigate(`/insights/${post.id}`);
                         }}
                       >
                         Post insights
@@ -652,7 +651,7 @@ export const PostCard: React.FC<{
                     role="menuitem"
                     onClick={() => {
                       setRepostMenuOpen(false);
-                      setModal({ type: 'create', initialMode: 'post', quotedPostId: post.id });
+                      navigate(`/create?quote=${post.id}`);
                     }}
                   >
                     <QuoteIcon size={15} />
@@ -690,8 +689,7 @@ export const PostCard: React.FC<{
               className="tr-pending-pill"
               onClick={(e) => {
                 e.stopPropagation();
-                setSettingsSection('privacy');
-                setRoute('settings');
+                navigate('/settings/privacy');
               }}
             >
               {pendingRepliesCount} {pendingRepliesCount === 1 ? 'reply' : 'replies'} awaiting approval
