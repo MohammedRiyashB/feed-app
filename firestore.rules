@@ -63,7 +63,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return hasRequiredFields(['uid', 'username', 'fullName', 'avatar'])
-        && hasOnlyAllowedFields(['uid', 'username', 'fullName', 'avatar', 'bio', 'category', 'website', 'verified', 'followersCount', 'note', 'isOnline', 'updatedAtMs'])
+        && hasOnlyAllowedFields(['uid', 'username', 'fullName', 'avatar', 'bio', 'category', 'website', 'verified', 'followersCount', 'note', 'isOnline', 'updatedAtMs', 'pinnedPostId', 'closeFriendIds'])
         && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
         && data.username is string && data.username.size() > 0 && data.username.size() <= 40
         && data.username.matches('^[a-z0-9._]+$')

@@ -37,6 +37,7 @@ import {
   UploadCloudIcon,
   VerifiedBadge,
 } from './Icons';
+import { SmartAutocomplete } from './SmartAutocomplete';
 
 interface SessionAsset {
   id: string;
@@ -68,7 +69,7 @@ export const CreateStudioModal: React.FC<{
   initialMode?: 'post' | 'story';
   quotedPostId?: string;
 }> = ({ initialMode = 'post', quotedPostId }) => {
-  const { db, currentUser, getUser, createPost, createStory, setModal, showToast } = useInstagram();
+  const { db, currentUser, getUser, createPost, createStory, setModal, showToast, allHashtags } = useInstagram();
 
   const [mode, setMode] = useState<'post' | 'story'>(initialMode);
   const [step, setStep] = useState<1 | 2 | 3>(quotedPostId ? 3 : 1);
@@ -1663,7 +1664,7 @@ export const CreateStudioModal: React.FC<{
                     )}
                   </div>
 
-                  <div>
+                  <div className="up-ac-anchor">
                     <textarea
                       id="create-caption-input"
                       className="ig-input-field"
@@ -1679,6 +1680,13 @@ export const CreateStudioModal: React.FC<{
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
                       autoFocus={!activeAsset}
+                    />
+                    <SmartAutocomplete
+                      value={caption}
+                      users={db.users}
+                      hashtags={allHashtags}
+                      onSelect={(next) => setCaption(next.slice(0, maxCaption))}
+                      position="below"
                     />
                     <div className="ig-create-caption-meta">
                       <div className="ig-create-quick-tags">

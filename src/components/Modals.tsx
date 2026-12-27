@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
-import { CreateStudioModal } from './CreateStudioModal';
 import {
   BookmarkIcon,
+  CheckIcon,
   ChevronIcon,
   CloseIcon,
   CommentIcon,
@@ -12,11 +12,22 @@ import {
   MessagesIcon,
   QuoteIcon,
   RepostIcon,
+  StarIcon,
+  TrashIcon,
   VerifiedBadge,
 } from './Icons';
-import { ProfileQrModal } from './ProfileQrModal';
 import { RichText } from './RichText';
-import { StoryViewer } from './StoryViewer';
+import { SmartAutocomplete } from './SmartAutocomplete';
+
+const CreateStudioModal = lazy(() =>
+  import('./CreateStudioModal').then((m) => ({ default: m.CreateStudioModal }))
+);
+const ProfileQrModal = lazy(() =>
+  import('./ProfileQrModal').then((m) => ({ default: m.ProfileQrModal }))
+);
+const StoryViewer = lazy(() =>
+  import('./StoryViewer').then((m) => ({ default: m.StoryViewer }))
+);
 
 export const ModalsRoot: React.FC = () => {
   const { modal } = useInstagram();
@@ -34,19 +45,23 @@ export const ModalsRoot: React.FC = () => {
   if (modal.type === 'none') return null;
   if (modal.type === 'story') {
     return (
-      <StoryViewer
-        key={`${modal.userId}-${modal.highlight?.id ?? 'stories'}`}
-        initialUserId={modal.userId}
-        highlight={modal.highlight}
-      />
+      <Suspense fallback={null}>
+        <StoryViewer
+          key={`${modal.userId}-${modal.highlight?.id ?? 'stories'}`}
+          initialUserId={modal.userId}
+          highlight={modal.highlight}
+        />
+      </Suspense>
     );
   }
   if (modal.type === 'create') {
     return (
-      <CreateStudioModal
-        initialMode={modal.initialMode}
-        quotedPostId={modal.quotedPostId}
-      />
+      <Suspense fallback={null}>
+        <CreateStudioModal
+          initialMode={modal.initialMode}
+          quotedPostId={modal.quotedPostId}
+        />
+      </Suspense>
     );
   }
   if (modal.type === 'post') {
@@ -80,7 +95,17 @@ export const ModalsRoot: React.FC = () => {
     return <NotificationsModal />;
   }
   if (modal.type === 'profileQr') {
-    return <ProfileQrModal userId={modal.userId} />;
+    return (
+      <Suspense fallback={null}>
+        <ProfileQrModal userId={modal.userId} />
+      </Suspense>
+    );
+  }
+  if (modal.type === 'closeFriends') {
+    return <CloseFriendsModal />;
+  }
+  if (modal.type === 'createHighlight') {
+    return <CreateHighlightModal />;
   }
   return null;
 };
@@ -97,7 +122,9 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
     createCollection,
     addComment,
     toggleLikeComment,
+    deleteComment,
     deletePost,
+    allHashtags,
     openProfile,
     openExploreTag,
     setModal,
@@ -356,13 +383,26 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleLikeComment(post.id, c.id)}
-                      style={{ alignSelf: 'flex-start', paddingTop: 4 }}
-                    >
-                      <HeartIcon active={liked} size={13} />
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                      <button
+                        type="button"
+                        aria-label={liked ? 'Unlike reply' : 'Like reply'}
+                        onClick={() => toggleLikeComment(post.id, c.id)}
+                        style={{ paddingTop: 4 }}
+                      >
+                        <HeartIcon active={liked} size={13} />
+                      </button>
+                      {c.userId === currentUser.id && (
+                        <button
+                          type="button"
+                          aria-label="Delete reply"
+                          onClick={() => void deleteComment(c.id)}
+                          style={{ paddingTop: 4, color: 'var(--ig-text-secondary)' }}
+                        >
+                          <TrashIcon size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -457,6 +497,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
 
             {!post.commentsDisabled && (
               <form
+                className="up-ac-anchor"
                 onSubmit={handleSubmit}
                 style={{
                   display: 'flex',
@@ -465,6 +506,13 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                   paddingTop: 8,
                 }}
               >
+                <SmartAutocomplete
+                  value={commentText}
+                  users={db.users}
+                  hashtags={allHashtags}
+                  onSelect={(next) => setCommentText(next)}
+                  position="above"
+                />
                 <input
                   type="text"
                   className="ig-add-comment-input"
@@ -1389,6 +1437,202 @@ const NotificationsModal: React.FC = () => {
             })
           )}
         </div>
+      </div>
+    </div>
+  );
+};
+
+const CloseFriendsModal: React.FC = () => {
+  const { db, currentUser, closeFriendIds, toggleCloseFriend, setModal } = useInstagram();
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase().replace(/^@/, '');
+  const list = db.users
+    .filter((u) => u.id !== currentUser.id)
+    .filter(
+      (u) =>
+        !q ||
+        u.username.toLowerCase().includes(q) ||
+        u.fullName.toLowerCase().includes(q)
+    )
+    .sort((a, b) => Number(closeFriendIds.includes(b.id)) - Number(closeFriendIds.includes(a.id)));
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <StarIcon size={15} filled /> Close Friends
+          </span>
+          <button type="button" onClick={() => setModal({ type: 'none' })} aria-label="Close">
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <div style={{ padding: '10px 14px 4px' }}>
+          <input
+            type="search"
+            className="ig-input-field"
+            placeholder="Search people..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <p style={{ fontSize: 12, color: 'var(--ig-text-secondary)', margin: '8px 2px 4px' }}>
+            {closeFriendIds.length} selected. People you star appear with a green ring on Close Friends stories.
+          </p>
+        </div>
+        <div style={{ overflowY: 'auto', padding: '6px 10px 14px', maxHeight: 360 }}>
+          {list.map((u) => {
+            const checked = closeFriendIds.includes(u.id);
+            return (
+              <button
+                key={u.id}
+                type="button"
+                className="ig-list-row"
+                style={{ width: '100%', padding: '8px 6px', borderRadius: 10 }}
+                onClick={() => toggleCloseFriend(u.id)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <img
+                    src={u.avatar}
+                    alt={u.username}
+                    style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
+                  />
+                  <div style={{ textAlign: 'left' }}>
+                    <div style={{ fontWeight: 600 }}>{u.fullName}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}>@{u.username}</div>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    border: checked ? 'none' : '1.5px solid var(--ig-border)',
+                    background: checked ? '#10b981' : 'transparent',
+                    color: '#fff',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {checked && <CheckIcon size={13} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CreateHighlightModal: React.FC = () => {
+  const { db, currentUser, createHighlight, setModal } = useInstagram();
+  const myStories = db.stories.filter((s) => s.userId === currentUser.id);
+  const [title, setTitle] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    myStories[0] ? [myStories[0].id] : []
+  );
+
+  const toggleStory = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  return (
+    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+      <div className="ig-modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ig-modal-header">
+          <span />
+          <span>New Highlight</span>
+          <button type="button" onClick={() => setModal({ type: 'none' })} aria-label="Close">
+            <CloseIcon size={18} />
+          </button>
+        </div>
+        <form
+          style={{ padding: 16, display: 'grid', gap: 12 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            createHighlight(title, selectedIds);
+          }}
+        >
+          <input
+            type="text"
+            maxLength={28}
+            className="ig-input-field"
+            placeholder="Highlight name (e.g. Travel, Favorites)"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
+          {myStories.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '18px 8px', color: 'var(--ig-text-secondary)', fontSize: 13 }}>
+              <p>Post a story first so you can save it into a profile Highlight.</p>
+              <button
+                type="button"
+                className="ig-btn ig-btn--primary"
+                style={{ marginTop: 10 }}
+                onClick={() => setModal({ type: 'create', initialMode: 'story' })}
+              >
+                Create Story
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
+              {myStories.map((st) => {
+                const picked = selectedIds.includes(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => toggleStory(st.id)}
+                    style={{
+                      position: 'relative',
+                      aspectRatio: '9 / 14',
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      border: picked ? '2.5px solid var(--hy-blue)' : '1px solid var(--ig-border)',
+                      padding: 0,
+                    }}
+                  >
+                    <img
+                      src={st.mediaSrc}
+                      alt={st.caption || 'Story'}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        width: 22,
+                        height: 22,
+                        borderRadius: '50%',
+                        background: picked ? 'var(--hy-blue)' : 'rgba(0,0,0,0.55)',
+                        color: '#fff',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                      }}
+                    >
+                      {picked ? '✓' : ''}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={!title.trim() || selectedIds.length === 0}
+            className="ig-btn ig-btn--primary"
+            style={{ height: 40, opacity: !title.trim() || selectedIds.length === 0 ? 0.5 : 1 }}
+          >
+            Save Highlight
+          </button>
+        </form>
       </div>
     </div>
   );

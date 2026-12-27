@@ -33,6 +33,7 @@ export interface User {
   followerIds: string[];
   note?: string;
   isOnline?: boolean;
+  lastSeenMs?: number;
 }
 
 export interface Comment {

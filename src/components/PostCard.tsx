@@ -8,6 +8,7 @@ import {
   CommentIcon,
   HeartIcon,
   MoreDotsIcon,
+  PinIcon,
   PlusIcon,
   QuoteIcon,
   RepostIcon,
@@ -33,11 +34,19 @@ export const PostCard: React.FC<{
     votePoll,
     toggleSavePost,
     deletePost,
+    updatePostCaption,
+    pinnedPostId,
+    togglePinPost,
     openProfile,
     openExploreTag,
     setModal,
     showToast,
   } = useInstagram();
+
+  const [editingCaption, setEditingCaption] = useState(false);
+  const [captionDraft, setCaptionDraft] = useState(post.caption);
+  const [savingCaption, setSavingCaption] = useState(false);
+  const isPinned = pinnedPostId === post.id;
 
   const [slideIdx, setSlideIdx] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -145,6 +154,12 @@ export const PostCard: React.FC<{
       aria-label={`Post by ${author.username}`}
       onClick={() => setModal({ type: 'post', postId: post.id })}
     >
+      {isPinned && (
+        <div className="up-pinned-banner">
+          <PinIcon size={12} />
+          <span>Pinned post</span>
+        </div>
+      )}
       {repostedByName && (
         <div className="hy-post-repost-banner">
           <RepostIcon size={13} />
@@ -275,39 +290,103 @@ export const PostCard: React.FC<{
                     Send in Messages
                   </button>
                   {isMe && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="is-danger"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        deletePost(post.id);
-                      }}
-                    >
-                      Delete post
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          togglePinPost(post.id);
+                        }}
+                      >
+                        {isPinned ? 'Unpin from profile' : 'Pin to profile'}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setCaptionDraft(post.caption);
+                          setEditingCaption(true);
+                        }}
+                      >
+                        Edit caption
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="is-danger"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          deletePost(post.id);
+                        }}
+                      >
+                        Delete post
+                      </button>
+                    </>
                   )}
                 </div>
               )}
             </div>
           </div>
 
-          {post.caption && (
-            <div className="hy-post-text">
-              <RichText text={displayedCaption} />
-              {isLongText && (
+          {editingCaption ? (
+            <form
+              style={{ display: 'grid', gap: 8, margin: '4px 0 8px' }}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (savingCaption) return;
+                setSavingCaption(true);
+                void updatePostCaption(post.id, captionDraft).then((ok) => {
+                  setSavingCaption(false);
+                  if (ok) setEditingCaption(false);
+                });
+              }}
+            >
+              <textarea
+                rows={3}
+                maxLength={2200}
+                className="ig-input-field"
+                value={captionDraft}
+                onChange={(e) => setCaptionDraft(e.target.value)}
+                autoFocus
+              />
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 <button
                   type="button"
-                  className="hy-show-more"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setExpanded((v) => !v);
-                  }}
+                  className="hy-pill"
+                  onClick={() => setEditingCaption(false)}
                 >
-                  {expanded ? 'Show less' : 'Show more'}
+                  Cancel
                 </button>
-              )}
-            </div>
+                <button
+                  type="submit"
+                  className="hy-pill-solid"
+                  disabled={savingCaption}
+                >
+                  {savingCaption ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            post.caption && (
+              <div className="hy-post-text">
+                <RichText text={displayedCaption} />
+                {isLongText && (
+                  <button
+                    type="button"
+                    className="hy-show-more"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpanded((v) => !v);
+                    }}
+                  >
+                    {expanded ? 'Show less' : 'Show more'}
+                  </button>
+                )}
+              </div>
+            )
           )}
 
           {activeMedia && (
