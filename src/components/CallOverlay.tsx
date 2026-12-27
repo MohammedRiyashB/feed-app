@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useCall } from '../context/CallContext';
 import { formatCallDuration } from '../services/callAudio';
 import {
@@ -71,6 +71,42 @@ const CallOverlayInner: React.FC = () => {
   const hideTimerRef = useRef<number | null>(null);
 
   // Attach remote stream to video + dedicated audio elements
+  const bindRemoteAudio = useCallback(
+    (el: HTMLAudioElement | null) => {
+      remoteAudioRef.current = el;
+      if (el && remoteStream && el.srcObject !== remoteStream) {
+        el.srcObject = remoteStream;
+        el.volume = speakerOn ? 1 : 0.45;
+        void el.play().catch(() => {});
+      }
+    },
+    [remoteStream, speakerOn]
+  );
+
+  const bindRemoteVideo = useCallback(
+    (el: HTMLVideoElement | null) => {
+      remoteVideoRef.current = el;
+      const targetStream = swappedViews || callState === 'outgoing' ? localStream : remoteStream;
+      if (el && targetStream && el.srcObject !== targetStream) {
+        el.srcObject = targetStream;
+        void el.play().catch(() => {});
+      }
+    },
+    [localStream, remoteStream, swappedViews, callState]
+  );
+
+  const bindLocalVideo = useCallback(
+    (el: HTMLVideoElement | null) => {
+      localVideoRef.current = el;
+      const targetStream = swappedViews ? remoteStream : localStream;
+      if (el && targetStream && el.srcObject !== targetStream) {
+        el.srcObject = targetStream;
+        void el.play().catch(() => {});
+      }
+    },
+    [localStream, remoteStream, swappedViews]
+  );
+
   useEffect(() => {
     if (remoteAudioRef.current) {
       if (remoteAudioRef.current.srcObject !== remoteStream) {
@@ -81,7 +117,7 @@ const CallOverlayInner: React.FC = () => {
       }
     }
     if (remoteVideoRef.current) {
-      const targetStream = swappedViews ? localStream : remoteStream;
+      const targetStream = swappedViews || callState === 'outgoing' ? localStream : remoteStream;
       if (remoteVideoRef.current.srcObject !== targetStream) {
         remoteVideoRef.current.srcObject = targetStream;
       }
@@ -89,7 +125,7 @@ const CallOverlayInner: React.FC = () => {
         void remoteVideoRef.current.play().catch(() => {});
       }
     }
-  }, [remoteStream, localStream, swappedViews, callState, callType, minimized]);
+  }, [remoteStream, localStream, swappedViews, callState, callType, minimized, videoOff, remoteVideoOff]);
 
   // Attach local stream to PiP video element
   useEffect(() => {
@@ -102,7 +138,7 @@ const CallOverlayInner: React.FC = () => {
         void localVideoRef.current.play().catch(() => {});
       }
     }
-  }, [localStream, remoteStream, swappedViews, callState, callType, minimized, videoOff]);
+  }, [localStream, remoteStream, swappedViews, callState, callType, minimized, videoOff, remoteVideoOff]);
 
   // Auto-hide controls on connected video calls after inactivity
   const canAutoHide =
@@ -215,7 +251,7 @@ const CallOverlayInner: React.FC = () => {
   // Hidden persistent audio output element so audio plays smoothly even when minimized or video swapped
   const audioSink = (
     <audio
-      ref={remoteAudioRef}
+      ref={bindRemoteAudio}
       autoPlay
       playsInline
       style={{ display: 'none' }}
@@ -287,7 +323,7 @@ const CallOverlayInner: React.FC = () => {
         {showRemoteVideoSurface ? (
           <>
             <video
-              ref={remoteVideoRef}
+              ref={bindRemoteVideo}
               autoPlay
               playsInline
               muted={mainVideoIsLocal}
@@ -453,7 +489,7 @@ const CallOverlayInner: React.FC = () => {
               </div>
             ) : (
               <video
-                ref={localVideoRef}
+                ref={bindLocalVideo}
                 autoPlay
                 playsInline
                 muted

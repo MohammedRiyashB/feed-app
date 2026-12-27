@@ -147,6 +147,9 @@ export const CreateStudioModal: React.FC<{
   const uploadThingReady = isUploadThingConfigured();
   const acceptTypes = uploadThingReady ? 'image/*,video/*' : 'image/*';
 
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraRetryNonce, setCameraRetryNonce] = useState(0);
+
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -154,6 +157,14 @@ export const CreateStudioModal: React.FC<{
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const attachCameraStream = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (el && streamRef.current && el.srcObject !== streamRef.current) {
+      el.srcObject = streamRef.current;
+      void el.play().catch(() => {});
     }
   }, []);
 
@@ -169,28 +180,64 @@ export const CreateStudioModal: React.FC<{
     let cancelled = false;
     const startCamera = async () => {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        if (!cancelled) setCameraState('unavailable');
+        if (!cancelled) {
+          setCameraError('Live camera requires HTTPS and a supported browser. You can still take or upload a photo below.');
+          setCameraState('unavailable');
+        }
         return;
       }
-      if (!cancelled) setCameraState('idle');
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: cameraFacing, width: { ideal: 1080 }, height: { ideal: 1920 } },
-          audio: false,
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => {});
-        }
-        setCameraState('active');
-      } catch {
-        if (!cancelled) setCameraState('unavailable');
+      if (!cancelled) {
+        setCameraError(null);
+        setCameraState('idle');
       }
+
+      const attempts: MediaStreamConstraints[] = [
+        { video: { facingMode: { ideal: cameraFacing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: { ideal: cameraFacing } }, audio: false },
+        { video: true, audio: false },
+      ];
+
+      let stream: MediaStream | null = null;
+      let lastErr: unknown = null;
+
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          lastErr = err;
+          const name = err instanceof Error ? err.name : '';
+          // Stop retrying immediately if the user/OS denied permission
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') break;
+        }
+      }
+
+      if (cancelled) {
+        stream?.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      if (!stream) {
+        const name = lastErr instanceof Error ? lastErr.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          setCameraError('Camera permission is blocked. Allow Camera access in browser or app settings, then tap Retry.');
+        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+          setCameraError('Camera is busy in another app. Close it and tap Retry.');
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          setCameraError('No camera was detected on this device.');
+        } else {
+          setCameraError('Could not open live camera. Use "Take photo" or upload from gallery.');
+        }
+        setCameraState('unavailable');
+        return;
+      }
+
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        void videoRef.current.play().catch(() => {});
+      }
+      setCameraState('active');
     };
 
     void startCamera();
@@ -199,7 +246,17 @@ export const CreateStudioModal: React.FC<{
       cancelled = true;
       stopCameraStream();
     };
-  }, [mode, step, storyTool, cameraFacing, published, stopCameraStream]);
+  }, [mode, step, storyTool, cameraFacing, published, cameraRetryNonce, stopCameraStream]);
+
+  // Ensure stream always binds even when <video> mounts after cameraState flips to 'active'
+  useEffect(() => {
+    if (cameraState === 'active' && videoRef.current && streamRef.current) {
+      if (videoRef.current.srcObject !== streamRef.current) {
+        videoRef.current.srcObject = streamRef.current;
+      }
+      void videoRef.current.play().catch(() => {});
+    }
+  }, [cameraState]);
 
   useEffect(() => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -868,7 +925,7 @@ export const CreateStudioModal: React.FC<{
                 </div>
               ) : cameraState === 'active' ? (
                 <video
-                  ref={videoRef}
+                  ref={attachCameraStream}
                   autoPlay
                   playsInline
                   muted
@@ -881,11 +938,30 @@ export const CreateStudioModal: React.FC<{
                     <CameraIcon size={32} />
                   </div>
                   <h3>{cameraState === 'idle' ? 'Opening camera...' : 'Camera unavailable'}</h3>
-                  <p>Upload a photo from your device, build a layout collage, or create a text story.</p>
+                  <p>
+                    {cameraError ||
+                      'Take a photo, upload from your device, build a layout collage, or create a text story.'}
+                  </p>
                   <div className="ig-story-cam-fallback__actions">
+                    {cameraState === 'unavailable' && (
+                      <button
+                        type="button"
+                        className="ig-btn ig-btn--primary"
+                        onClick={() => setCameraRetryNonce((n) => n + 1)}
+                      >
+                        Retry camera
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="ig-btn ig-btn--primary"
+                      className="ig-btn ig-btn--secondary"
+                      onClick={() => cameraCaptureInputRef.current?.click()}
+                    >
+                      Take photo
+                    </button>
+                    <button
+                      type="button"
+                      className="ig-btn ig-btn--secondary"
                       onClick={() => fileInputRef.current?.click()}
                     >
                       Upload photo
@@ -1214,6 +1290,13 @@ export const CreateStudioModal: React.FC<{
                     <label htmlFor="create-file-upload" className="ig-btn ig-btn--primary" style={{ cursor: 'pointer' }}>
                       Select photos
                     </label>
+                    <button
+                      type="button"
+                      className="ig-btn ig-btn--secondary"
+                      onClick={() => cameraCaptureInputRef.current?.click()}
+                    >
+                      Take photo
+                    </button>
                     <button
                       type="button"
                       className="ig-btn ig-btn--secondary"

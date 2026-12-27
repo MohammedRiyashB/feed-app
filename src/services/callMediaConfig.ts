@@ -37,19 +37,102 @@ export function getHdAudioConstraints(): MediaTrackConstraints {
     echoCancellation: true,
     noiseSuppression: true,
     autoGainControl: true,
-    channelCount: 1,
-    sampleRate: 48000,
-    sampleSize: 16,
+    sampleRate: { ideal: 48000 },
   };
 }
 
 export function getHdVideoConstraints(facingMode: 'user' | 'environment' = 'user'): MediaTrackConstraints {
   return {
     facingMode: { ideal: facingMode },
-    width: { ideal: 1920, min: 640 },
-    height: { ideal: 1080, min: 360 },
-    frameRate: { ideal: 30, max: 60 },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 30 },
   };
+}
+
+export function describeMediaError(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Camera or microphone permission is blocked. Enable permissions in browser or app settings.';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Camera or microphone is already in use by another app. Close it and try again.';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'No camera or microphone was found on this device.';
+  }
+  if (name === 'OverconstrainedError') {
+    return 'Camera settings were not supported by this device.';
+  }
+  return err instanceof Error ? err.message : 'Could not access microphone or camera.';
+}
+
+/**
+ * Acquires audio/video media with progressive fallback so portrait mobile
+ * cameras, older laptops, and Android WebViews never fail on strict constraints.
+ */
+export async function acquireCallMediaWithFallback(
+  isVideo: boolean,
+  facingMode: 'user' | 'environment'
+): Promise<MediaStream> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Camera and microphone access requires HTTPS and a supported browser.');
+  }
+
+  const attempts: MediaStreamConstraints[] = isVideo
+    ? [
+        { audio: getHdAudioConstraints(), video: getHdVideoConstraints(facingMode) },
+        { audio: true, video: { facingMode: { ideal: facingMode } } },
+        { audio: true, video: true },
+      ]
+    : [
+        { audio: getHdAudioConstraints(), video: false },
+        { audio: true, video: false },
+      ];
+
+  let lastErr: unknown = null;
+  for (const constraints of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err) {
+      lastErr = err;
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        throw new Error(describeMediaError(err));
+      }
+    }
+  }
+  throw new Error(describeMediaError(lastErr));
+}
+
+export async function acquireCameraTrackWithFallback(
+  facingMode: 'user' | 'environment'
+): Promise<MediaStreamTrack> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Camera access requires HTTPS and a supported browser.');
+  }
+
+  const attempts: MediaStreamConstraints[] = [
+    { video: getHdVideoConstraints(facingMode), audio: false },
+    { video: { facingMode: { ideal: facingMode } }, audio: false },
+    { video: true, audio: false },
+  ];
+
+  let lastErr: unknown = null;
+  for (const constraints of attempts) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const track = stream.getVideoTracks()[0];
+      if (track) return track;
+    } catch (err) {
+      lastErr = err;
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        throw new Error(describeMediaError(err));
+      }
+    }
+  }
+  throw new Error(describeMediaError(lastErr));
 }
 
 /**

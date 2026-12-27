@@ -199,15 +199,13 @@ interface EncodedStreamsPair {
 }
 
 /**
- * Checks whether the current browser supports WebRTC Insertable Streams
- * for application-layer AES-256-GCM media frame encryption on top of DTLS-SRTP.
+ * Main-thread `createEncodedStreams()` with a fixed byte offset corrupts H.264/VP8/VP9
+ * video bitstream headers on Android WebView and Chrome hardware decoders, causing black
+ * video frames. Keep mandatory peer-to-peer DTLS-SRTP media encryption + ECDH P-256
+ * AES-256-GCM encrypted signaling active by default for reliable HD video across devices.
  */
 export function supportsEncodedFrameE2ee(): boolean {
-  if (typeof window === 'undefined' || typeof RTCRtpSender === 'undefined') return false;
-  const proto = RTCRtpSender.prototype as unknown as {
-    createEncodedStreams?: () => EncodedStreamsPair;
-  };
-  return typeof proto.createEncodedStreams === 'function';
+  return false;
 }
 
 function unencryptedPrefixLength(data: Uint8Array, kind: 'audio' | 'video'): number {

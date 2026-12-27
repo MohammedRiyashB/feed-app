@@ -12,10 +12,10 @@ import {
   type CallCryptoSession,
 } from '../services/callCrypto';
 import {
+  acquireCallMediaWithFallback,
+  acquireCameraTrackWithFallback,
   applyHdSenderParameters,
   getCallIceServers,
-  getHdAudioConstraints,
-  getHdVideoConstraints,
   readCallQualityStats,
   tuneSdpForHdMedia,
   type CallQualityStats,
@@ -392,14 +392,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const acquireLocalMedia = useCallback(async (type: CallType, facing: 'user' | 'environment') => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera and microphone access is not supported in this browser.');
-    }
-    const constraints: MediaStreamConstraints = {
-      audio: getHdAudioConstraints(),
-      video: type === 'video' ? getHdVideoConstraints(facing) : false,
-    };
-    return navigator.mediaDevices.getUserMedia(constraints);
+    return acquireCallMediaWithFallback(type === 'video', facing);
   }, []);
 
   const createPeerConnection = useCallback(
@@ -740,11 +733,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!localStreamRef.current || !activePeer || !cid) return;
 
     try {
-      const vidStream = await navigator.mediaDevices.getUserMedia({
-        video: getHdVideoConstraints(facingModeRef.current),
-      });
-      const newTrack = vidStream.getVideoTracks()[0];
-      if (!newTrack) return;
+      const newTrack = await acquireCameraTrackWithFallback(facingModeRef.current);
 
       localStreamRef.current.addTrack(newTrack);
       setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
@@ -775,8 +764,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
       void sendMediaState({ videoOff: false, upgradedToVideo: true });
-    } catch {
-      showToast('Camera permission is needed to switch to video.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Camera permission is needed to switch to video.');
     }
   }, [sendEnvelope, sendMediaState, showToast]);
 
@@ -797,11 +786,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (callTypeRef.current !== 'video') return;
     const nextFacing = facingModeRef.current === 'user' ? 'environment' : 'user';
     try {
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: getHdVideoConstraints(nextFacing),
-      });
-      const newTrack = nextStream.getVideoTracks()[0];
-      if (!newTrack) return;
+      const newTrack = await acquireCameraTrackWithFallback(nextFacing);
       newTrack.enabled = !videoOffRef.current;
 
       const pc = pcRef.current;
@@ -821,8 +806,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLocalStream(new MediaStream(oldStream.getTracks()));
       }
       setFacingMode(nextFacing);
-    } catch {
-      showToast('Could not switch camera on this device.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not switch camera on this device.');
     }
   }, [showToast]);
 
