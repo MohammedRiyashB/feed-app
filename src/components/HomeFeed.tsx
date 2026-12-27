@@ -14,24 +14,17 @@ import {
   matchesCustomFeed,
   useSettings,
 } from '../context/SettingsContext';
-import { uploadMediaFile } from '../services/mediaStorage';
 import {
   ChartIcon,
-  CloseIcon,
   DraftsIcon,
   GalleryIcon,
   GhostIcon,
-  MusicNoteIcon,
   PlusIcon,
-  PollIcon,
   SearchIcon,
   SettingsGearIcon,
   VerifiedBadge,
 } from './Icons';
-import { MusicPickerModal } from './MusicPickerModal';
 import { PostCard } from './PostCard';
-import { SongPill } from './SongPill';
-import { attachSongToCaption, type SongTrack } from '../services/musicService';
 import { StoriesTray } from './StoriesTray';
 
 export const HomeFeed: React.FC = () => {
@@ -43,55 +36,27 @@ export const HomeFeed: React.FC = () => {
     toggleFollow,
     openProfile,
     openExploreTag,
-    createPost,
     setRoute,
     setModal,
-    showToast,
   } = useInstagram();
   const { parsed, navigate } = useRouter();
   const {
     settings,
     updateSettings,
     setThreadsModal,
-    pendingDraftToLoad,
-    consumePendingDraft,
-    saveDraft,
-    deleteDraft,
     isPostHiddenForMe,
     todaySeconds,
   } = useSettings();
 
   const urlTab = parsed.page === 'home' ? parsed.tab : settings.defaultFeed || 'for_you';
   const [feedTab, setFeedTabState] = useState<string>(() => urlTab);
-  const setFeedTab = (tab: string) => {
-    setFeedTabState(tab);
-    if (tab === 'for_you') navigate('/');
-    else if (tab === 'following') navigate('/following');
-    else if (tab === 'ghost') navigate('/ghost');
-    else navigate(`/feed/${tab}`);
-  };
   useEffect(() => {
     if (parsed.page === 'home' && parsed.tab !== feedTab) {
       setFeedTabState(parsed.tab);
     }
   }, [parsed, feedTab]);
 
-  // Expandable Threads / X inline "What's new?" composer
-  const [composerExpanded, setComposerExpanded] = useState(false);
-  const [composerText, setComposerText] = useState('');
-  const [composerTopic, setComposerTopic] = useState('');
-  const [composerIsGhost, setComposerIsGhost] = useState(false);
-  const [editingDraftId, setEditingDraftId] = useState<string | undefined>(undefined);
-  const [showTopicInput, setShowTopicInput] = useState(false);
-  const [composerPhotos, setComposerPhotos] = useState<string[]>([]);
-  const [composerSong, setComposerSong] = useState<SongTrack | null>(null);
-  const [musicOpen, setMusicOpen] = useState(false);
-  const [showPoll, setShowPoll] = useState(false);
-  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
-  const [posting, setPosting] = useState(false);
-  const [uploadingImg, setUploadingImg] = useState(false);
   const [railSearch, setRailSearch] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
 
   // Pull-to-refresh & synchronized Feed reload settle
   const [pullDist, setPullDist] = useState(0);
@@ -102,22 +67,6 @@ export const HomeFeed: React.FC = () => {
   const feedColRef = useRef<HTMLDivElement | null>(null);
   const feedRefreshingRef = useRef(false);
   const pullDistRef = useRef(0);
-
-  // Load any draft sent from Settings or DraftsModal into the inline composer
-  useEffect(() => {
-    if (!pendingDraftToLoad) return;
-    setComposerExpanded(true);
-    setComposerText(pendingDraftToLoad.caption);
-    setComposerTopic(pendingDraftToLoad.topic);
-    setComposerIsGhost(pendingDraftToLoad.isGhost);
-    setShowTopicInput(Boolean(pendingDraftToLoad.topic));
-    if (pendingDraftToLoad.pollOptions.length >= 2) {
-      setShowPoll(true);
-      setPollOptions(pendingDraftToLoad.pollOptions);
-    }
-    setEditingDraftId(pendingDraftToLoad.id);
-    consumePendingDraft();
-  }, [pendingDraftToLoad, consumePendingDraft]);
 
   useEffect(() => {
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -225,11 +174,6 @@ export const HomeFeed: React.FC = () => {
     };
   }, []);
 
-  const pinnedCustomFeeds = useMemo(
-    () => settings.customFeeds.filter((f) => f.pinned),
-    [settings.customFeeds]
-  );
-
   const activeCustomFeed = useMemo(
     () => settings.customFeeds.find((f) => f.id === feedTab),
     [settings.customFeeds, feedTab]
@@ -306,82 +250,6 @@ export const HomeFeed: React.FC = () => {
     [db.users, currentUser.id, isFollowing]
   );
 
-  const handleQuickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []).slice(0, 4 - composerPhotos.length);
-    e.target.value = '';
-    if (files.length === 0) return;
-    setComposerExpanded(true);
-    setUploadingImg(true);
-    try {
-      const purpose = files.length + composerPhotos.length > 1 ? 'carousel' : 'post';
-      const uploaded = await Promise.all(files.map((f) => uploadMediaFile(f, purpose)));
-      setComposerPhotos((prev) => [...prev, ...uploaded.map((u) => u.url)].slice(0, 4));
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not attach photo.');
-    } finally {
-      setUploadingImg(false);
-    }
-  };
-
-  const canPost =
-    !posting &&
-    !uploadingImg &&
-    (composerText.trim().length > 0 ||
-      composerPhotos.length > 0 ||
-      Boolean(composerSong) ||
-      (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
-
-  const submitPost = async () => {
-    if (!canPost) return;
-    setPosting(true);
-    try {
-      const resolvedTopic = composerIsGhost ? 'Ghost' : composerTopic;
-      await createPost({
-        kind: composerPhotos.length > 1 ? 'carousel' : composerPhotos.length === 0 ? 'thread' : 'post',
-        images: composerPhotos,
-        aspect: '4/5',
-        filter: 'normal',
-        brightness: 1,
-        contrast: 1,
-        saturate: 1,
-        caption: attachSongToCaption(composerText, composerSong, 2200),
-        topic: resolvedTopic,
-        location: '',
-        category: resolvedTopic || 'General',
-        pollOptions: showPoll ? pollOptions.filter((o) => o.trim()) : undefined,
-        commentsDisabled: false,
-      });
-      if (editingDraftId) deleteDraft(editingDraftId);
-      setEditingDraftId(undefined);
-      setComposerText('');
-      setComposerTopic('');
-      setComposerIsGhost(false);
-      setShowTopicInput(false);
-      setComposerPhotos([]);
-      setComposerSong(null);
-      setShowPoll(false);
-      setPollOptions(['', '']);
-      setComposerExpanded(false);
-    } catch {
-      // toast handled by createPost
-    } finally {
-      setPosting(false);
-    }
-  };
-
-  const handleQuickPost = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await submitPost();
-  };
-
-  const showExpandedControls =
-    composerExpanded ||
-    composerText.length > 0 ||
-    composerPhotos.length > 0 ||
-    Boolean(composerSong) ||
-    showPoll ||
-    showTopicInput;
-
   const hasLiveStories = db.stories.length > 0;
 
   return (
@@ -389,105 +257,39 @@ export const HomeFeed: React.FC = () => {
       <div ref={feedColRef} className="hy-feed-column hy-feed-column--home">
         <h1 className="sr-only">Feed Home</h1>
 
-        {/* Sticky Threads-style Feed Switcher: For you / Following / Ghost / Custom Feeds */}
-        <div className="tr-feed-tabs-bar" role="navigation" aria-label="Home feed tabs">
-          <div className="tr-feed-tabs-scroll">
-            <button
-              type="button"
-              className={`tr-feed-tab ${effectiveTab === 'for_you' ? 'is-active' : ''}`}
-              onClick={() => setFeedTab('for_you')}
-            >
-              For you
-            </button>
-            <button
-              type="button"
-              className={`tr-feed-tab ${effectiveTab === 'following' ? 'is-active' : ''}`}
-              onClick={() => setFeedTab('following')}
-            >
-              Following
-            </button>
-            <button
-              type="button"
-              className={`tr-feed-tab ${effectiveTab === 'ghost' ? 'is-active' : ''}`}
-              onClick={() => setFeedTab('ghost')}
-            >
-              <GhostIcon size={14} />
-              <span>Ghost</span>
-            </button>
-            {pinnedCustomFeeds.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`tr-feed-tab ${effectiveTab === f.id ? 'is-active' : ''}`}
-                onClick={() => setFeedTab(f.id)}
-              >
-                {f.name}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="tr-feed-add-btn"
-            aria-label="Create custom feed"
-            title="Create custom feed"
-            onClick={() => setThreadsModal({ type: 'customFeed' })}
-          >
-            <PlusIcon size={15} />
-          </button>
-        </div>
-
-        {effectiveTab === 'following' && (
+        {/* Minimal non-default feed indicator (upper For you / Following / Ghost bar moved into Menu) */}
+        {effectiveTab !== 'for_you' && (
           <div className="tr-feed-subbar">
-            <span>Posts from accounts you follow</span>
-            <div className="tr-sort-group" role="group" aria-label="Sort Following feed">
-              <button
-                type="button"
-                className={`tr-sort-btn ${settings.followingSort === 'recent' ? 'is-active' : ''}`}
-                onClick={() => updateSettings({ followingSort: 'recent' })}
-              >
-                Recent
-              </button>
-              <button
-                type="button"
-                className={`tr-sort-btn ${settings.followingSort === 'top' ? 'is-active' : ''}`}
-                onClick={() => updateSettings({ followingSort: 'top' })}
-              >
-                Top
-              </button>
-            </div>
-          </div>
-        )}
-
-        {effectiveTab === 'ghost' && (
-          <div className="tr-feed-subbar">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <GhostIcon size={13} /> Disappearing posts auto-hide after 24 hours
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {effectiveTab === 'ghost' && <GhostIcon size={13} />}
+              <strong>
+                {effectiveTab === 'following'
+                  ? 'Following'
+                  : effectiveTab === 'ghost'
+                  ? 'Ghost 24h'
+                  : activeCustomFeed?.name ?? 'Feed'}
+              </strong>
+              {effectiveTab === 'following' && (
+                <span className="tr-sort-group" style={{ marginLeft: 6 }}>
+                  <button
+                    type="button"
+                    className={`tr-sort-btn ${settings.followingSort === 'recent' ? 'is-active' : ''}`}
+                    onClick={() => updateSettings({ followingSort: 'recent' })}
+                  >
+                    Recent
+                  </button>
+                  <button
+                    type="button"
+                    className={`tr-sort-btn ${settings.followingSort === 'top' ? 'is-active' : ''}`}
+                    onClick={() => updateSettings({ followingSort: 'top' })}
+                  >
+                    Top
+                  </button>
+                </span>
+              )}
             </span>
-            <button
-              type="button"
-              className="hy-link-btn"
-              onClick={() => {
-                setComposerIsGhost(true);
-                setComposerExpanded(true);
-                setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
-              }}
-            >
-              + Post Ghost
-            </button>
-          </div>
-        )}
-
-        {activeCustomFeed && (
-          <div className="tr-feed-subbar">
-            <span>
-              Custom feed: <strong>{activeCustomFeed.name}</strong>
-            </span>
-            <button
-              type="button"
-              className="hy-link-btn"
-              onClick={() => setThreadsModal({ type: 'customFeed', feedId: activeCustomFeed.id })}
-            >
-              Edit feed
+            <button type="button" className="hy-link-btn" onClick={() => navigate('/')}>
+              All posts
             </button>
           </div>
         )}
@@ -524,285 +326,42 @@ export const HomeFeed: React.FC = () => {
           </div>
         )}
 
-        {/* Compact Threads-exact Inline "What's new?" Prompt Row */}
-        <form
-          className={`hy-composer hy-composer--compact ${showExpandedControls ? 'is-expanded' : ''}`}
-          onSubmit={(e) => void handleQuickPost(e)}
+        {/* Minimal Threads-style "What's new?" prompt — opens dedicated /create composer */}
+        <div
+          className="hy-composer hy-composer--compact hy-composer--launch"
+          role="button"
+          tabIndex={0}
+          aria-label="Create new post"
+          onClick={() => navigate('/create')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              navigate('/create');
+            }
+          }}
         >
           <button
             type="button"
             className="hy-composer-avatar"
             aria-label={hasLiveStories ? 'Open your profile' : 'Add story'}
-            onClick={() =>
-              hasLiveStories
-                ? openProfile(currentUser.id)
-                : setModal({ type: 'create', initialMode: 'story' })
-            }
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasLiveStories) openProfile(currentUser.id);
+              else navigate('/compose/story');
+            }}
           >
             <img src={currentUser.avatar} alt={currentUser.username} />
           </button>
 
           <div className="hy-composer-body">
-            <div className="hy-composer-head">
-              <strong className="hy-composer-user">{currentUser.username}</strong>
-              {showExpandedControls &&
-                (showTopicInput ? (
-                  <div className="hy-topic-chip">
-                    <span className="hy-muted">›</span>
-                    <input
-                      type="text"
-                      maxLength={32}
-                      placeholder="Topic (e.g. Tech)"
-                      value={composerTopic}
-                      onChange={(e) => setComposerTopic(e.target.value)}
-                      autoFocus
-                    />
-                    <button
-                      type="button"
-                      aria-label="Clear topic"
-                      onClick={() => {
-                        setComposerTopic('');
-                        setShowTopicInput(false);
-                      }}
-                    >
-                      <CloseIcon size={11} />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="hy-topic-add"
-                    onClick={() => setShowTopicInput(true)}
-                  >
-                    › Add topic
-                  </button>
-                ))}
-            </div>
-
-            <div className="hy-composer-input-row">
-              <textarea
-                id="inline-composer-input"
-                rows={showExpandedControls ? Math.min(6, Math.max(2, composerText.split('\n').length)) : 1}
-                maxLength={2200}
-                className="hy-composer-textarea"
-                placeholder="What's new?"
-                value={composerText}
-                onFocus={() => setComposerExpanded(true)}
-                onChange={(e) => setComposerText(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canPost) {
-                    e.preventDefault();
-                    void submitPost();
-                  }
-                }}
-              />
-            </div>
-
-            {composerPhotos.length > 0 && (
-              <div className="hy-composer-media hy-reveal">
-                {composerPhotos.map((src, i) => (
-                  <div key={`${i}-${src.slice(-10)}`} className="hy-composer-media-item">
-                    <img src={src} alt={`Attachment ${i + 1}`} />
-                    <button
-                      type="button"
-                      aria-label="Remove attachment"
-                      onClick={() => setComposerPhotos((prev) => prev.filter((_, idx) => idx !== i))}
-                    >
-                      <CloseIcon size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {composerSong && (
-              <SongPill song={composerSong} onRemove={() => setComposerSong(null)} />
-            )}
-
-            {showPoll && (
-              <div className="hy-composer-poll hy-reveal">
-                {pollOptions.map((opt, idx) => (
-                  <div key={idx} className="hy-composer-poll-row">
-                    <input
-                      type="text"
-                      maxLength={60}
-                      placeholder={`Option ${idx + 1}`}
-                      value={opt}
-                      onChange={(e) =>
-                        setPollOptions((prev) =>
-                          prev.map((v, i) => (i === idx ? e.target.value : v))
-                        )
-                      }
-                    />
-                    {pollOptions.length > 2 && (
-                      <button
-                        type="button"
-                        aria-label="Remove option"
-                        onClick={() =>
-                          setPollOptions((prev) => prev.filter((_, i) => idx !== i))
-                        }
-                      >
-                        <CloseIcon size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <div className="hy-composer-poll-foot">
-                  {pollOptions.length < 4 ? (
-                    <button
-                      type="button"
-                      className="hy-link-btn"
-                      onClick={() => setPollOptions((prev) => [...prev, ''])}
-                    >
-                      + Add option
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                  <button
-                    type="button"
-                    className="hy-muted-btn"
-                    onClick={() => {
-                      setShowPoll(false);
-                      setPollOptions(['', '']);
-                    }}
-                  >
-                    Remove poll
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => void handleQuickPhoto(e)}
-              style={{ display: 'none' }}
-            />
-
-            {showExpandedControls && (
-              <div className="hy-composer-toolbar hy-reveal">
-                <div className="hy-composer-tools">
-                  <button
-                    type="button"
-                    className="hy-icon-halo hy-halo-blue"
-                    aria-label="Attach photos"
-                    title="Attach photos"
-                    disabled={uploadingImg || composerPhotos.length >= 4}
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    <GalleryIcon size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`hy-icon-halo hy-halo-blue ${showPoll ? 'is-active' : ''}`}
-                    aria-label="Create poll"
-                    title="Create poll"
-                    onClick={() => setShowPoll((v) => !v)}
-                  >
-                    <PollIcon size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`tr-composer-chip ${composerSong ? 'is-active' : ''}`}
-                    aria-label="Add song"
-                    title="Attach a 30s song preview"
-                    onClick={() => setMusicOpen(true)}
-                  >
-                    <MusicNoteIcon size={13} />
-                    <span>{composerSong ? 'Song' : 'Music'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`tr-composer-chip ${composerIsGhost ? 'is-active' : ''}`}
-                    aria-label="Toggle 24h Ghost post"
-                    title="Auto-hides after 24 hours"
-                    onClick={() => setComposerIsGhost((v) => !v)}
-                  >
-                    <GhostIcon size={13} />
-                    <span>{composerIsGhost ? 'Ghost 24h' : 'Ghost'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="tr-composer-chip"
-                    aria-label="Insert spoiler tags"
-                    title="Wrap hidden text with ||spoiler||"
-                    onClick={() => {
-                      setComposerText((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}||spoiler||`);
-                      document.getElementById('inline-composer-input')?.focus();
-                    }}
-                  >
-                    <span>|| Spoiler</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="tr-composer-chip"
-                    aria-label="Save draft"
-                    disabled={!composerText.trim() && pollOptions.every((o) => !o.trim())}
-                    onClick={() => {
-                      saveDraft(
-                        {
-                          caption: composerText,
-                          topic: composerTopic,
-                          isGhost: composerIsGhost,
-                          pollOptions: showPoll ? pollOptions : [],
-                        },
-                        editingDraftId
-                      );
-                      setEditingDraftId(undefined);
-                      setComposerText('');
-                      setComposerTopic('');
-                      setComposerIsGhost(false);
-                      setShowTopicInput(false);
-                      setShowPoll(false);
-                      setPollOptions(['', '']);
-                      setComposerExpanded(false);
-                    }}
-                  >
-                    <DraftsIcon size={13} />
-                    <span>Save draft</span>
-                  </button>
-                  {settings.drafts.length > 0 && (
-                    <button
-                      type="button"
-                      className="hy-tool-chip"
-                      onClick={() => setThreadsModal({ type: 'drafts' })}
-                    >
-                      Drafts ({settings.drafts.length})
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="hy-tool-chip"
-                    onClick={() => setModal({ type: 'create', initialMode: 'post' })}
-                  >
-                    Studio
-                  </button>
-                  {composerText.length > 0 && (
-                    <span className="hy-char-count">{2200 - composerText.length}</span>
-                  )}
-                </div>
-
-                <button
-                  id="inline-composer-submit"
-                  type="submit"
-                  className="hy-post-pill"
-                  disabled={!canPost}
-                >
-                  {posting ? 'Posting…' : uploadingImg ? 'Uploading…' : composerIsGhost ? 'Post Ghost' : 'Post'}
-                </button>
-              </div>
-            )}
+            <strong className="hy-composer-user">{currentUser.username}</strong>
+            <span className="hy-composer-placeholder">What&apos;s new?</span>
           </div>
-        </form>
 
-        <MusicPickerModal
-          open={musicOpen}
-          onClose={() => setMusicOpen(false)}
-          onSelect={setComposerSong}
-        />
+          <span className="hy-composer-launch-icon" aria-hidden="true">
+            <GalleryIcon size={18} />
+          </span>
+        </div>
 
         {/* Unified Live Feed Stream */}
         <div className={`hy-stream ${feedJustRefreshed ? 'is-refreshed' : ''}`} key={feedRefreshedKey}>
@@ -831,13 +390,11 @@ export const HomeFeed: React.FC = () => {
                 className="hy-pill-solid"
                 onClick={() => {
                   if (effectiveTab === 'following') {
-                    setFeedTab('for_you');
+                    navigate('/');
                   } else if (activeCustomFeed) {
                     setThreadsModal({ type: 'customFeed', feedId: activeCustomFeed.id });
                   } else {
-                    if (effectiveTab === 'ghost') setComposerIsGhost(true);
-                    setComposerExpanded(true);
-                    setTimeout(() => document.getElementById('inline-composer-input')?.focus(), 40);
+                    navigate('/create');
                   }
                 }}
               >

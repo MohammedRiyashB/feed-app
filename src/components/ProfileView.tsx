@@ -214,6 +214,41 @@ export const ProfileView: React.FC = () => {
 
         {user.bio && <p className="hy-prof-bio">{user.bio}</p>}
 
+        {isMe && settings.privateProfile && (
+          <span className="hy-prof-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 6 }}>
+            <LockShieldIcon size={11} /> Private profile
+          </span>
+        )}
+
+        {isMe && settings.profileInterests.length > 0 && (
+          <div className="tr-chip-row" style={{ marginTop: 8 }}>
+            {settings.profileInterests.map((tag) => (
+              <span key={tag} className="tr-chip" style={{ fontSize: 12, padding: '3px 9px' }}>
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {isMe && settings.featuredLinkLabel && (
+          <a
+            href={
+              settings.featuredLinkUrl
+                ? settings.featuredLinkUrl.startsWith('http')
+                  ? settings.featuredLinkUrl
+                  : `https://${settings.featuredLinkUrl}`
+                : undefined
+            }
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hy-prof-link"
+            style={{ marginTop: 6 }}
+          >
+            <LinkChainIcon size={13} />
+            <span>{settings.featuredLinkLabel}</span>
+          </a>
+        )}
+
         {user.website && (
           <a
             href={user.website.startsWith('http') ? user.website : `https://${user.website}`}

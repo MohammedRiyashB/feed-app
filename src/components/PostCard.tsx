@@ -309,7 +309,11 @@ export const PostCard: React.FC<{
                           type="button"
                           className="tr-action-row"
                           onClick={() => {
-                            navigator.clipboard?.writeText(`${window.location.origin}/post/${post.id}`).catch(() => {});
+                            const url =
+                              settings.shareLinkStyle === 'full'
+                                ? `${window.location.origin}/post/${post.id}?ref=share`
+                                : `${window.location.origin}/post/${post.id}`;
+                            navigator.clipboard?.writeText(url).catch(() => {});
                             showToast('Link copied');
                             setMenuOpen(false);
                           }}
@@ -691,29 +695,42 @@ export const PostCard: React.FC<{
               </button>
 
               {repostMenuOpen && (
-                <div className="hy-popover hy-popover--left" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setRepostMenuOpen(false);
-                      triggerRepost();
-                    }}
-                  >
-                    <RepostIcon active={isReposted} size={15} />
-                    <span>{isReposted ? 'Undo repost' : 'Repost'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setRepostMenuOpen(false);
-                      navigate(`/create?quote=${post.id}`);
-                    }}
-                  >
-                    <QuoteIcon size={15} />
-                    <span>Quote</span>
-                  </button>
+                <div
+                  className="rb-sheet-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Repost options"
+                  onClick={() => setRepostMenuOpen(false)}
+                >
+                  <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
+                    <div className="rb-sheet-handle" />
+                    <div className="tr-action-sheet">
+                      <div className="tr-action-group">
+                        <button
+                          type="button"
+                          className="tr-action-row"
+                          onClick={() => {
+                            setRepostMenuOpen(false);
+                            triggerRepost();
+                          }}
+                        >
+                          <span>{isReposted ? 'Undo repost' : 'Repost'}</span>
+                          <RepostIcon active={isReposted} size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          className="tr-action-row"
+                          onClick={() => {
+                            setRepostMenuOpen(false);
+                            navigate(`/create?quote=${post.id}`);
+                          }}
+                        >
+                          <span>Quote</span>
+                          <QuoteIcon size={17} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

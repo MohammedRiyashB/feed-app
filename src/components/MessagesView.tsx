@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCall } from '../context/CallContext';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
+import { useSettings } from '../context/SettingsContext';
 import { formatCallDuration } from '../services/callAudio';
 import { getCallLogPreview, parseCallLog } from '../services/callSignaling';
 import {
@@ -41,7 +42,6 @@ import {
   CopyIcon,
   EmojiSmileIcon,
   EyeOffIcon,
-  FilterSlidersIcon,
   GalleryIcon,
   GifBadgeIcon,
   LinkChainIcon,
@@ -78,12 +78,6 @@ type InboxSection = 'inbox' | 'requests' | 'hidden';
 type InboxFilter = 'all' | 'unread' | 'unverified';
 type ComposeView = 'none' | 'menu' | 'new_dm' | 'group' | 'group_link';
 
-const FILTER_OPTIONS: { id: InboxFilter; label: string; desc: string }[] = [
-  { id: 'all', label: 'All', desc: 'Every chat in this folder' },
-  { id: 'unread', label: 'Unread', desc: 'Waiting for your reply' },
-  { id: 'unverified', label: 'Unverified', desc: 'Accounts without a badge' },
-];
-
 export const MessagesView: React.FC = () => {
   const {
     db,
@@ -114,6 +108,7 @@ export const MessagesView: React.FC = () => {
     allHashtags,
   } = useInstagram();
   const { parsed, navigate } = useRouter();
+  const { settings } = useSettings();
   const { startCall } = useCall();
 
   // Sidebar navigation & filters (NO Live Chat, NO Settings at top)
@@ -232,10 +227,6 @@ export const MessagesView: React.FC = () => {
     [db.threads, currentUser.id]
   );
 
-  const inboxCount = useMemo(
-    () => myThreads.filter((t) => (t.requestState ?? 'inbox') === 'inbox' && t.unreadCount > 0).length,
-    [myThreads]
-  );
   const requestThreads = useMemo(
     () => myThreads.filter((t) => t.requestState === 'request'),
     [myThreads]
@@ -267,7 +258,8 @@ export const MessagesView: React.FC = () => {
       }
 
       if (!q) return true;
-      const lastText = t.messages[t.messages.length - 1]?.text ?? '';
+      const lastMsg = t.messages[t.messages.length - 1];
+      const lastText = (lastMsg && decryptedMap[lastMsg.id]) || lastMsg?.text || '';
       if (t.isGroup) {
         return (
           (t.groupName ?? '').toLowerCase().includes(q) ||
@@ -281,7 +273,7 @@ export const MessagesView: React.FC = () => {
         lastText.toLowerCase().includes(q)
       );
     });
-  }, [myThreads, section, filter, inboxQuery, currentUser.id, db.users]);
+  }, [myThreads, section, filter, inboxQuery, currentUser.id, db.users, decryptedMap]);
 
   // Active thread resolution (supports existing DMs, Groups, and virtual new 1:1 threads)
   const activeThread = useMemo<MessageThread | undefined>(() => {
@@ -441,6 +433,49 @@ export const MessagesView: React.FC = () => {
     };
   }, [activeThread, dmAesKey]);
 
+  // Decrypt latest encrypted message preview across all 1:1 threads in the inbox
+  useEffect(() => {
+    if (!currentUser.id || dmKeyControlDocs.length === 0) return;
+    let cancelled = false;
+    const runPreviews = async () => {
+      const updates: Record<string, string> = {};
+      for (const t of myThreads) {
+        if (t.isGroup) continue;
+        const lastMsg = t.messages[t.messages.length - 1];
+        if (!lastMsg || decryptedMap[lastMsg.id]) continue;
+        const decoded = decodeDmText(lastMsg.text);
+        if (!isDmEncryptedText(decoded.bodyText)) continue;
+        const otherId = t.participantIds.find((id) => id !== currentUser.id);
+        if (!otherId) continue;
+        const peerKeyDoc = dmKeyControlDocs
+          .filter((d) => d.threadId === t.id && d.senderId === otherId)
+          .sort((a, b) => b.createdAtMs - a.createdAtMs)[0];
+        const peerPub = parseDmKeyControl(peerKeyDoc?.text);
+        if (!peerPub) continue;
+        try {
+          const identity = await getOrCreateThreadIdentity(currentUser.id, t.id);
+          const derived = await deriveThreadAesKey(
+            identity.privateKey,
+            identity.pubB64,
+            peerPub,
+            t.id
+          );
+          const plain = await decryptDmText(derived.aesKey, decoded.bodyText);
+          if (plain !== null) updates[lastMsg.id] = plain;
+        } catch {
+          // leave encrypted placeholder if key derivation fails
+        }
+      }
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setDecryptedMap((prev) => ({ ...prev, ...updates }));
+      }
+    };
+    void runPreviews();
+    return () => {
+      cancelled = true;
+    };
+  }, [myThreads, currentUser.id, dmKeyControlDocs, decryptedMap]);
+
   // Platform-wide users for New Message (anyone on Feed, not just friends)
   const dmDirectory = useMemo(() => {
     const q = dmSearch.trim().toLowerCase().replace(/^@/, '');
@@ -482,15 +517,6 @@ export const MessagesView: React.FC = () => {
     setGroupSearch('');
     setSelectedMemberIds([]);
     setLinkGroupName('');
-  };
-
-  const handleOpenNotificationsPrompt = () => {
-    if (typeof Notification !== 'undefined') {
-      setNotifPermission(Notification.permission);
-    } else {
-      setNotifPermission('unsupported');
-    }
-    setNotifPromptOpen(true);
   };
 
   const handleTurnOnNotifications = async () => {
@@ -781,20 +807,10 @@ export const MessagesView: React.FC = () => {
       <aside className={`msg-pane ${mobileShowChat ? 'is-hidden-mobile' : ''}`}>
         {composeView === 'none' ? (
           <>
-            {/* Top Bar: Bold Messages + Mute Bell + Pencil Compose (NO dropdown, NO settings) */}
+            {/* Clean Threads-style Top Bar: Messages + Compose icon */}
             <header className="msg-topbar">
               <div className="msg-topbar-left">
                 <h2 className="msg-heading">Messages</h2>
-                <button
-                  id="msg-mute-btn"
-                  type="button"
-                  className={`msg-bell-btn ${notificationsMuted ? 'is-muted' : 'is-on'}`}
-                  aria-label={notificationsMuted ? 'Turn on message notifications' : 'Message notifications settings'}
-                  title={notificationsMuted ? 'Turn on notifications' : 'Notifications on'}
-                  onClick={handleOpenNotificationsPrompt}
-                >
-                  {notificationsMuted ? <BellOffIcon size={18} /> : <BellIcon size={18} />}
-                </button>
               </div>
 
               <button
@@ -805,7 +821,7 @@ export const MessagesView: React.FC = () => {
                 title="New message"
                 onClick={() => setComposeView('menu')}
               >
-                <PencilSquareIcon size={19} />
+                <PencilSquareIcon size={20} />
               </button>
             </header>
 
@@ -818,7 +834,7 @@ export const MessagesView: React.FC = () => {
                   type="search"
                   value={inboxQuery}
                   onChange={(e) => setInboxQuery(e.target.value)}
-                  placeholder="Search chats or messages…"
+                  placeholder="Search"
                   aria-label="Search chats or messages"
                 />
                 {inboxQuery && (
@@ -834,124 +850,37 @@ export const MessagesView: React.FC = () => {
               </div>
             </div>
 
-            {/* Distinct Modern Segmented Switch (Inbox | Requests ONLY — NO Live Chat) + Filter Trigger */}
-            <div className="msg-controls-row">
-              {section === 'hidden' ? (
-                <div className="msg-subbar">
-                  <button
-                    id="msg-hidden-back-btn"
-                    type="button"
-                    className="msg-back-chip"
-                    onClick={() => setSection('requests')}
-                  >
-                    <ArrowLeftIcon size={16} />
-                    <span>Back</span>
-                  </button>
-                  <span className="msg-subbar-title">Hidden Requests</span>
-                </div>
-              ) : (
-                <div
-                  className="msg-segmented"
-                  role="tablist"
-                  aria-label="Message folders"
-                  style={{ '--seg-idx': section === 'requests' ? 1 : 0 } as React.CSSProperties}
-                >
-                  <span className="msg-seg-thumb" aria-hidden="true" />
-                  <button
-                    id="msg-tab-inbox"
-                    type="button"
-                    role="tab"
-                    aria-selected={section === 'inbox'}
-                    className={`msg-seg-btn ${section === 'inbox' ? 'is-active' : ''}`}
-                    onClick={() => setSection('inbox')}
-                  >
-                    <span>Inbox</span>
-                    {inboxCount > 0 && <span className="msg-seg-badge">{inboxCount}</span>}
-                  </button>
-                  <button
-                    id="msg-tab-requests"
-                    type="button"
-                    role="tab"
-                    aria-selected={section === 'requests'}
-                    className={`msg-seg-btn ${section === 'requests' ? 'is-active' : ''}`}
-                    onClick={() => setSection('requests')}
-                  >
-                    <span>Requests</span>
-                    {requestThreads.length > 0 && (
-                      <span className="msg-seg-badge is-accent">{requestThreads.length}</span>
-                    )}
-                  </button>
-                </div>
-              )}
-
-              <div className="msg-filter-anchor" ref={filterRef}>
+            {/* Minimal Requests Link (shown ONLY when requests exist or inside Requests/Hidden) */}
+            {section === 'inbox' && requestThreads.length > 0 && (
+              <div className="msg-minimal-subrow">
+                <span />
                 <button
-                  id="msg-filter-btn"
+                  id="msg-tab-requests"
                   type="button"
-                  className={`msg-filter-trigger ${filter !== 'all' ? 'is-filtered' : ''}`}
-                  aria-label="Filter messages"
-                  aria-expanded={filterOpen}
-                  onClick={() => setFilterOpen((v) => !v)}
+                  className="msg-minimal-link"
+                  onClick={() => setSection('requests')}
                 >
-                  <FilterSlidersIcon size={17} />
-                  {filter !== 'all' && <span className="msg-filter-dot" />}
+                  Requests ({requestThreads.length})
                 </button>
-
-                {filterOpen && (
-                  <div className="msg-filter-card" role="menu" aria-label="Filter options">
-                    <div className="msg-filter-card-head">
-                      <span>Filter view</span>
-                      {filter !== 'all' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFilter('all');
-                            setFilterOpen(false);
-                          }}
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                    {FILTER_OPTIONS.map((opt) => {
-                      const active = filter === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          id={`msg-filter-${opt.id}`}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={active}
-                          className={`msg-filter-opt ${active ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setFilter(opt.id);
-                            setFilterOpen(false);
-                          }}
-                        >
-                          <div className="msg-filter-opt-copy">
-                            <strong>{opt.label}</strong>
-                            <small>{opt.desc}</small>
-                          </div>
-                          <span className={`msg-filter-check ${active ? 'is-on' : ''}`}>
-                            {active && <CheckIcon size={12} />}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Active Filter Chip Pill when not "All" */}
-            {filter !== 'all' && (
-              <div className="msg-active-filter">
-                <span>Showing: <strong>{filter === 'unread' ? 'Unread' : 'Unverified'}</strong></span>
-                <button type="button" onClick={() => setFilter('all')}>Clear</button>
               </div>
             )}
 
-            {/* Requests Action Bar: Back + Hidden Requests (NO Settings) */}
+            {section === 'hidden' && (
+              <div className="msg-requests-bar">
+                <button
+                  id="msg-hidden-back-btn"
+                  type="button"
+                  className="msg-back-chip"
+                  onClick={() => setSection('requests')}
+                >
+                  <ArrowLeftIcon size={16} />
+                  <span>Back</span>
+                </button>
+                <span className="msg-subbar-title">Hidden Requests</span>
+              </div>
+            )}
+
+            {/* Requests Action Bar: Back + Hidden Requests */}
             {section === 'requests' && (
               <div className="msg-requests-bar">
                 <button
@@ -1101,9 +1030,10 @@ export const MessagesView: React.FC = () => {
                         ) : (
                           <div className="msg-avatar-box">
                             <img src={other!.avatar} alt={other!.username} />
-                            {isUserActivelyOnline(other!.isOnline, other!.lastSeenMs) && (
-                              <span className="msg-online-dot" />
-                            )}
+                            {settings.showActivityStatus &&
+                              isUserActivelyOnline(other!.isOnline, other!.lastSeenMs) && (
+                                <span className="msg-online-dot" />
+                              )}
                           </div>
                         )}
 
