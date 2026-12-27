@@ -736,7 +736,7 @@ const FollowersModal: React.FC<{ userId: string; initialTab: 'followers' | 'foll
 };
 
 const EditProfileModal: React.FC = () => {
-  const { currentUser, updateProfile, setModal, showToast } = useInstagram();
+  const { currentUser, authUser, updateProfile, setModal, showToast } = useInstagram();
   const [fullName, setFullName] = useState(currentUser.fullName);
   const [username, setUsername] = useState(currentUser.username);
   const [bio, setBio] = useState(currentUser.bio);
@@ -744,62 +744,152 @@ const EditProfileModal: React.FC = () => {
   const [category, setCategory] = useState(currentUser.category ?? '');
   const [avatar, setAvatar] = useState(currentUser.avatar);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const hydratedUidRef = React.useRef<string>(currentUser.id);
+
+  // Sync form if Firestore user profile finishes hydrating right after modal opens
+  useEffect(() => {
+    if (dirty) return;
+    if (
+      hydratedUidRef.current !== currentUser.id ||
+      (authUser && currentUser.id === authUser.uid && fullName === 'Feed User' && currentUser.fullName !== 'Feed User')
+    ) {
+      hydratedUidRef.current = currentUser.id;
+      setFullName(currentUser.fullName);
+      setUsername(currentUser.username);
+      setBio(currentUser.bio);
+      setWebsite(currentUser.website ?? '');
+      setCategory(currentUser.category ?? '');
+      setAvatar(currentUser.avatar);
+    }
+  }, [currentUser, authUser, dirty, fullName]);
+
+  const normalizedHandle = username
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, '')
+    .slice(0, 40);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setErrorMsg(null);
     setUploadingAvatar(true);
     try {
       const res = await uploadMediaFile(file, 'avatar');
       setAvatar(res.url);
+      setDirty(true);
+      showToast('Photo ready — tap Save changes');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not process profile photo.');
+      const msg = err instanceof Error ? err.message : 'Could not process profile photo.';
+      setErrorMsg(msg);
+      showToast(msg);
     } finally {
       setUploadingAvatar(false);
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (uploadingAvatar || saving) return;
+    setErrorMsg(null);
+
+    const trimmedName = fullName.trim();
+    if (!trimmedName) {
+      setErrorMsg('Please enter your display name.');
+      return;
+    }
+    if (!normalizedHandle) {
+      setErrorMsg('Username must contain letters, numbers, dots, or underscores.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateProfile({
+        fullName: trimmedName,
+        username: normalizedHandle,
+        bio: bio.trim(),
+        website: website.trim(),
+        category: category.trim(),
+        avatar,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not save profile changes. Please try again.';
+      setErrorMsg(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
-    <div className="ig-modal-backdrop" onClick={() => setModal({ type: 'none' })}>
+    <div className="ig-modal-backdrop" onClick={() => !saving && setModal({ type: 'none' })}>
       <div className="ig-modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div className="ig-modal-header">
           <span />
           <span>Edit profile</span>
-          <button type="button" onClick={() => setModal({ type: 'none' })}>
+          <button type="button" disabled={saving} onClick={() => setModal({ type: 'none' })} aria-label="Close edit profile">
             <CloseIcon size={18} />
           </button>
         </div>
 
         <form
           style={{ padding: 18, display: 'grid', gap: 12, overflowY: 'auto' }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void updateProfile({ fullName, username, bio, website, category, avatar });
-          }}
+          onSubmit={(e) => void handleSubmit(e)}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <img
-              src={avatar}
-              alt={username}
-              style={{ width: 60, height: 60, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--ig-border)' }}
-            />
-            <div style={{ display: 'grid', gap: 4 }}>
-              <div style={{ fontWeight: 600 }}>{username}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <label className="ig-link-blue" style={{ cursor: 'pointer', fontSize: 13 }}>
-                  {uploadingAvatar ? 'Uploading...' : 'Change profile photo'}
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <img
+                src={avatar}
+                alt={normalizedHandle || username}
+                style={{
+                  width: 68,
+                  height: 68,
+                  borderRadius: '50%',
+                  objectFit: 'cover',
+                  border: '1px solid var(--ig-border)',
+                  opacity: uploadingAvatar ? 0.55 : 1,
+                }}
+              />
+            </div>
+            <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                @{normalizedHandle || currentUser.username}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <label className="ig-link-blue" style={{ cursor: uploadingAvatar ? 'wait' : 'pointer', fontSize: 13, fontWeight: 600 }}>
+                  {uploadingAvatar ? 'Processing…' : 'Choose photo'}
+                  <input
+                    id="edit-profile-avatar-input"
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingAvatar || saving}
+                    onChange={(e) => void handleAvatarUpload(e)}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+                <label className="ig-link-blue" style={{ cursor: uploadingAvatar ? 'wait' : 'pointer', fontSize: 13 }}>
+                  Take photo
                   <input
                     type="file"
                     accept="image/*"
+                    capture="user"
+                    disabled={uploadingAvatar || saving}
                     onChange={(e) => void handleAvatarUpload(e)}
                     style={{ display: 'none' }}
                   />
                 </label>
                 <button
                   type="button"
+                  disabled={uploadingAvatar || saving}
                   style={{ fontSize: 12, color: 'var(--ig-text-secondary)' }}
-                  onClick={() => setAvatar(getInitialsAvatarDataUrl(fullName || username))}
+                  onClick={() => {
+                    setAvatar(getInitialsAvatarDataUrl(fullName || normalizedHandle || currentUser.username));
+                    setDirty(true);
+                  }}
                 >
                   Remove
                 </button>
@@ -807,26 +897,57 @@ const EditProfileModal: React.FC = () => {
             </div>
           </div>
 
+          {errorMsg && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                fontSize: 13,
+                color: '#fecaca',
+                background: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
           <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
             Name
             <input
+              id="edit-profile-name-input"
               type="text"
               maxLength={80}
+              required
               className="ig-input-field"
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                setDirty(true);
+              }}
             />
           </label>
 
           <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
             Username
             <input
+              id="edit-profile-username-input"
               type="text"
               maxLength={40}
+              required
               className="ig-input-field"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setDirty(true);
+              }}
             />
+            {username.trim() && username.trim().toLowerCase() !== normalizedHandle && (
+              <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--ig-text-secondary)' }}>
+                Saved as @{normalizedHandle || 'invalid'}
+              </span>
+            )}
           </label>
 
           <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
@@ -836,18 +957,27 @@ const EditProfileModal: React.FC = () => {
               maxLength={50}
               className="ig-input-field"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setDirty(true);
+              }}
             />
           </label>
 
           <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
-            Bio
+            <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>Bio</span>
+              <span style={{ fontWeight: 400, color: 'var(--ig-text-secondary)' }}>{bio.length}/300</span>
+            </span>
             <textarea
               rows={3}
               maxLength={300}
               className="ig-input-field"
               value={bio}
-              onChange={(e) => setBio(e.target.value)}
+              onChange={(e) => {
+                setBio(e.target.value);
+                setDirty(true);
+              }}
             />
           </label>
 
@@ -856,14 +986,24 @@ const EditProfileModal: React.FC = () => {
             <input
               type="text"
               maxLength={120}
+              placeholder="https://example.com"
               className="ig-input-field"
               value={website}
-              onChange={(e) => setWebsite(e.target.value)}
+              onChange={(e) => {
+                setWebsite(e.target.value);
+                setDirty(true);
+              }}
             />
           </label>
 
-          <button type="submit" className="ig-btn ig-btn--primary" style={{ height: 38 }}>
-            Save changes
+          <button
+            id="edit-profile-save-btn"
+            type="submit"
+            disabled={uploadingAvatar || saving}
+            className="ig-btn ig-btn--primary"
+            style={{ height: 40, opacity: uploadingAvatar || saving ? 0.6 : 1 }}
+          >
+            {saving ? 'Saving…' : uploadingAvatar ? 'Processing photo…' : 'Save changes'}
           </button>
         </form>
       </div>

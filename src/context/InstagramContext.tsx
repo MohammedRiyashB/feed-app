@@ -26,7 +26,13 @@ import {
 } from 'firebase/firestore';
 import { auth, firestoreDb, googleProvider } from '../firebase';
 import { formatRelativeTime } from '../services/instagramApi';
-import { getInitialsAvatarDataUrl } from '../services/mediaStorage';
+import {
+  encodeCallLog,
+  getCallLogPreview,
+  isSignalText,
+  type CallLogEntry,
+} from '../services/callSignaling';
+import { ensureAvatarDataUrlFits, getInitialsAvatarDataUrl } from '../services/mediaStorage';
 import type {
   AppDatabase,
   AspectChoice,
@@ -182,6 +188,12 @@ interface InstagramContextValue {
   addRecentSearch: (term: string) => void;
   removeRecentSearch: (term: string) => void;
   clearRecentSearches: () => void;
+  registerSignalHandler: (
+    handler: (msg: { id: string; senderId: string; recipientId: string; text: string; createdAtMs: number }) => void
+  ) => () => void;
+  sendSignalDoc: (recipientId: string, text: string) => Promise<string | null>;
+  deleteSignalDocs: (docIds: string[]) => Promise<void>;
+  sendCallLog: (recipientId: string, entry: CallLogEntry) => Promise<void>;
 }
 
 const InstagramContext = createContext<InstagramContextValue | null>(null);
@@ -364,6 +376,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const dmMutedRef = useRef(dmMuted);
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
   const msgListenerPrimedRef = useRef(false);
+  const processedSigIdsRef = useRef<Set<string>>(new Set());
+  const signalHandlerRef = useRef<
+    ((msg: { id: string; senderId: string; recipientId: string; text: string; createdAtMs: number }) => void) | null
+  >(null);
   const usersRef = useRef<User[]>([]);
   const groupSubMapRef = useRef<Map<string, Unsubscribe>>(new Map());
   useEffect(() => { activeThreadIdRef.current = activeThreadId; }, [activeThreadId]);
@@ -445,6 +461,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFsGroupMessages({});
       setFsChatPrefs({});
       seenMsgIdsRef.current.clear();
+      processedSigIdsRef.current.clear();
       msgListenerPrimedRef.current = false;
       setFsNotifications([]);
     };
@@ -764,7 +781,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             where('participants', 'array-contains', user.uid)
           ),
           (snap) => {
-            const parsed = snap.docs.map((d) => {
+            const allDocs = snap.docs.map((d) => {
               const data = d.data();
               return {
                 id: d.id,
@@ -780,6 +797,35 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               };
             });
 
+            const parsed = allDocs.filter((m) => !isSignalText(m.text));
+
+            // Dispatch ephemeral WebRTC signaling docs cleanly without polluting chat UI
+            for (const change of snap.docChanges()) {
+              if (change.type !== 'added') continue;
+              const data = change.doc.data();
+              const text = data.text ? String(data.text) : '';
+              if (!isSignalText(text)) continue;
+              const senderId = String(data.senderId || '');
+              const recipientId = String(data.recipientId || '');
+              const createdAtMs = Number(data.createdAtMs || Date.now());
+
+              if (senderId === user.uid && Date.now() - createdAtMs > 120_000) {
+                void deleteDoc(doc(firestoreDb, 'messages', change.doc.id)).catch(() => {});
+                continue;
+              }
+              if (processedSigIdsRef.current.has(change.doc.id)) continue;
+              processedSigIdsRef.current.add(change.doc.id);
+              if (senderId !== user.uid && signalHandlerRef.current) {
+                signalHandlerRef.current({
+                  id: change.doc.id,
+                  senderId,
+                  recipientId,
+                  text,
+                  createdAtMs,
+                });
+              }
+            }
+
             if (msgListenerPrimedRef.current) {
               for (const m of parsed) {
                 if (seenMsgIdsRef.current.has(m.id)) continue;
@@ -793,9 +839,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     activeThreadIdRef.current !== canonicalThreadId(m.senderId, m.recipientId))
                 ) {
                   const sender = usersRef.current.find((u) => u.id === m.senderId);
+                  const callPreview = getCallLogPreview(m.text);
                   try {
                     new Notification(sender?.fullName || sender?.username || 'New message on Feed', {
-                      body: m.text || (m.imageSrc ? 'Sent a photo' : 'Sent a post'),
+                      body: callPreview || m.text || (m.imageSrc ? 'Sent a photo' : 'Sent a post'),
                       icon: '/favicon-192.png',
                     });
                   } catch {
@@ -2202,42 +2249,146 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updates: Partial<Pick<User, 'fullName' | 'username' | 'bio' | 'website' | 'category' | 'avatar'>>
     ) => {
       const user = auth.currentUser;
-      if (!user) return;
-      const cleanUsername = updates.username
-        ? updates.username.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 40)
-        : currentUser.username;
-      const nextFullName = (updates.fullName ?? currentUser.fullName).slice(0, 80);
-      const nextAvatar = (updates.avatar ?? currentUser.avatar).slice(0, 200000);
+      if (!user) {
+        throw new Error('Please sign in to update your profile.');
+      }
+
+      const fallbackHandle = normalizeUsername(currentUser.username, user.email, user.uid);
+      const cleanUsername = (updates.username ?? currentUser.username)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9._]/g, '')
+        .slice(0, 40) || fallbackHandle;
+
+      const rawFullName = (updates.fullName ?? currentUser.fullName).trim().slice(0, 80);
+      const nextFullName = rawFullName || cleanUsername;
+      const nextBio = (updates.bio ?? currentUser.bio).slice(0, 300);
+      const nextCategory = (updates.category ?? currentUser.category ?? '').slice(0, 50);
+      const nextWebsite = (updates.website ?? currentUser.website ?? '').slice(0, 120);
+
+      let nextAvatar: string;
       try {
-        await setDoc(
-          doc(firestoreDb, 'users', user.uid),
-          {
+        nextAvatar = await ensureAvatarDataUrlFits(
+          updates.avatar ?? currentUser.avatar,
+          180000
+        );
+      } catch (avatarErr) {
+        const msg = avatarErr instanceof Error ? avatarErr.message : 'Profile photo could not be processed.';
+        showToast(msg);
+        throw new Error(msg);
+      }
+
+      const mutableFields = {
+        username: cleanUsername,
+        fullName: nextFullName,
+        avatar: nextAvatar,
+        bio: nextBio,
+        category: nextCategory,
+        website: nextWebsite,
+        isOnline: true,
+        updatedAtMs: Math.floor(Date.now()),
+      };
+
+      const userRef = doc(firestoreDb, 'users', user.uid);
+      try {
+        // NEVER include immutable fields (uid, verified, followersCount) on update:
+        // firestore.rules rejects updates if followersCount differs from the stored value.
+        let exists: boolean | null = null;
+        try {
+          const snap = await getDocFromServer(userRef);
+          exists = snap.exists();
+        } catch {
+          exists = null;
+        }
+
+        if (exists === false) {
+          await setDoc(userRef, {
             uid: user.uid,
-            username: cleanUsername || currentUser.username,
+            ...mutableFields,
+            verified: false,
+            followersCount: 0,
+            note: '',
+          });
+        } else {
+          try {
+            await updateDoc(userRef, mutableFields);
+          } catch (updateErr) {
+            const code =
+              typeof updateErr === 'object' && updateErr !== null && 'code' in updateErr
+                ? String((updateErr as { code: string }).code)
+                : '';
+            if (code === 'not-found') {
+              await setDoc(userRef, {
+                uid: user.uid,
+                ...mutableFields,
+                verified: false,
+                followersCount: 0,
+                note: '',
+              });
+            } else {
+              throw updateErr;
+            }
+          }
+        }
+
+        // Immediately reflect updated profile in local state so UI never lags
+        setFsUsers((prev) => {
+          const idx = prev.findIndex((u) => u.id === user.uid);
+          if (idx === -1) {
+            return [
+              ...prev,
+              {
+                id: user.uid,
+                username: cleanUsername,
+                fullName: nextFullName,
+                avatar: nextAvatar,
+                bio: nextBio,
+                category: nextCategory || undefined,
+                website: nextWebsite || undefined,
+                verified: false,
+                followersCount: 0,
+                followingIds: [],
+                followerIds: [],
+                isOnline: true,
+              },
+            ];
+          }
+          const copy = [...prev];
+          copy[idx] = {
+            ...copy[idx],
+            username: cleanUsername,
             fullName: nextFullName,
             avatar: nextAvatar,
-            bio: (updates.bio ?? currentUser.bio).slice(0, 300),
-            category: (updates.category ?? currentUser.category ?? '').slice(0, 50),
-            website: (updates.website ?? currentUser.website ?? '').slice(0, 120),
-            verified: currentUser.verified,
-            followersCount: currentUser.followersCount,
-            note: currentUser.note ?? '',
+            bio: nextBio,
+            category: nextCategory || undefined,
+            website: nextWebsite || undefined,
             isOnline: true,
-            updatedAtMs: Date.now(),
-          },
-          { merge: true }
-        );
+          };
+          return copy;
+        });
+
         try {
-          await updateFirebaseProfile(user, { displayName: nextFullName });
+          const authUpdates: { displayName: string; photoURL?: string } = {
+            displayName: nextFullName,
+          };
+          if (/^https?:\/\//i.test(nextAvatar) && nextAvatar.length <= 2000) {
+            authUpdates.photoURL = nextAvatar;
+          }
+          await updateFirebaseProfile(user, authUpdates);
         } catch {
-          // non-fatal
+          // Non-fatal Firebase Auth profile sync
         }
+
         setModal({ type: 'none' });
         showToast('Profile saved');
       } catch (err) {
         console.error('Update profile error:', err);
-        showToast('Could not save profile changes.');
-        throw err;
+        const msg =
+          err instanceof Error && err.message.includes('permission')
+            ? 'Permission denied while saving profile. Please sign in again.'
+            : 'Could not save profile changes. Please try again.';
+        showToast(msg);
+        throw new Error(msg);
       }
     },
     [currentUser, showToast]
@@ -2251,8 +2402,11 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       try {
         await updateDoc(doc(firestoreDb, 'users', user.uid), {
           note: cleanNote,
-          updatedAtMs: Date.now(),
+          updatedAtMs: Math.floor(Date.now()),
         });
+        setFsUsers((prev) =>
+          prev.map((u) => (u.id === user.uid ? { ...u, note: cleanNote || undefined } : u))
+        );
         setModal({ type: 'none' });
         showToast(cleanNote ? 'Note shared' : 'Note cleared');
       } catch (err) {
@@ -2275,6 +2429,67 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const clearRecentSearches = useCallback(() => {
     setRecentSearches([]);
+  }, []);
+
+  const registerSignalHandler = useCallback(
+    (
+      handler: (msg: { id: string; senderId: string; recipientId: string; text: string; createdAtMs: number }) => void
+    ) => {
+      signalHandlerRef.current = handler;
+      return () => {
+        if (signalHandlerRef.current === handler) {
+          signalHandlerRef.current = null;
+        }
+      };
+    },
+    []
+  );
+
+  const sendSignalDoc = useCallback(async (recipientId: string, text: string): Promise<string | null> => {
+    const user = auth.currentUser;
+    if (!user || !recipientId || recipientId === user.uid || !text || text.length > 1000) {
+      return null;
+    }
+    try {
+      const ref = await addDoc(collection(firestoreDb, 'messages'), {
+        threadId: canonicalThreadId(user.uid, recipientId),
+        senderId: user.uid,
+        recipientId,
+        participants: [user.uid, recipientId],
+        text,
+        seen: false,
+        createdAtMs: Math.floor(Date.now()),
+      });
+      return ref.id;
+    } catch (err) {
+      console.error('Signal doc error:', err);
+      return null;
+    }
+  }, []);
+
+  const deleteSignalDocs = useCallback(async (docIds: string[]): Promise<void> => {
+    const unique = Array.from(new Set(docIds.filter(Boolean)));
+    await Promise.all(
+      unique.map((id) => deleteDoc(doc(firestoreDb, 'messages', id)).catch(() => {}))
+    );
+  }, []);
+
+  const sendCallLog = useCallback(async (recipientId: string, entry: CallLogEntry): Promise<void> => {
+    const user = auth.currentUser;
+    if (!user || !recipientId || recipientId === user.uid) return;
+    try {
+      await addDoc(collection(firestoreDb, 'messages'), {
+        threadId: canonicalThreadId(user.uid, recipientId),
+        senderId: user.uid,
+        recipientId,
+        participants: [user.uid, recipientId],
+        text: encodeCallLog(entry),
+        seen: false,
+        createdAtMs: Math.floor(Date.now()),
+      });
+    } catch (err) {
+      console.warn('Call log write skipped:', err);
+    }
   }, []);
 
   const value: InstagramContextValue = {
@@ -2348,6 +2563,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     addRecentSearch,
     removeRecentSearch,
     clearRecentSearches,
+    registerSignalHandler,
+    sendSignalDoc,
+    deleteSignalDocs,
+    sendCallLog,
   };
 
   return <InstagramContext.Provider value={value}>{children}</InstagramContext.Provider>;

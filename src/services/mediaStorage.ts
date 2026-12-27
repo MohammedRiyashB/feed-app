@@ -36,63 +36,145 @@ export function getInitialsAvatarDataUrl(nameOrHandle: string): string {
 }
 
 /**
+ * Loads an image file respecting mobile EXIF orientation when supported.
+ */
+async function loadDrawableImage(
+  source: File | string
+): Promise<{ width: number; height: number; draw: (ctx: CanvasRenderingContext2D, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void; close?: () => void }> {
+  if (typeof source !== 'string' && typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        draw: (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => ctx.drawImage(bitmap, sx, sy, sw, sh, dx, dy, dw, dh),
+        close: () => bitmap.close(),
+      };
+    } catch {
+      // Fallback to HTMLImageElement below
+    }
+  }
+
+  const dataUrl =
+    typeof source === 'string'
+      ? source
+      : await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read image file'));
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(source);
+        });
+
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onerror = () => reject(new Error('Unsupported or corrupted image file. Please try a JPG, PNG, or WebP photo.'));
+    img.onload = () =>
+      resolve({
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        draw: (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh),
+      });
+    img.src = dataUrl;
+  });
+}
+
+function encodeCanvasToBudget(
+  img: { width: number; height: number; draw: (ctx: CanvasRenderingContext2D, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void },
+  maxDim: number,
+  maxChars: number,
+  cropSquare: boolean
+): string {
+  const srcW = img.width;
+  const srcH = img.height;
+  const side = Math.min(srcW, srcH);
+  const sx = cropSquare ? Math.round((srcW - side) / 2) : 0;
+  const sy = cropSquare ? Math.round((srcH - side) / 2) : 0;
+  const sw = cropSquare ? side : srcW;
+  const sh = cropSquare ? side : srcH;
+
+  const attempts = cropSquare
+    ? [
+        { dim: Math.min(maxDim, 420), q: 0.84 },
+        { dim: Math.min(maxDim, 360), q: 0.78 },
+        { dim: Math.min(maxDim, 300), q: 0.7 },
+        { dim: Math.min(maxDim, 256), q: 0.62 },
+        { dim: 220, q: 0.54 },
+        { dim: 180, q: 0.45 },
+        { dim: 140, q: 0.36 },
+        { dim: 112, q: 0.3 },
+      ]
+    : [
+        { dim: maxDim, q: 0.82 },
+        { dim: Math.min(maxDim, 900), q: 0.72 },
+        { dim: Math.min(maxDim, 760), q: 0.6 },
+        { dim: Math.min(maxDim, 640), q: 0.48 },
+        { dim: Math.min(maxDim, 520), q: 0.38 },
+        { dim: 420, q: 0.34 },
+        { dim: 320, q: 0.28 },
+        { dim: 240, q: 0.24 },
+      ];
+
+  for (const step of attempts) {
+    const scale = Math.min(1, step.dim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    // Fill background so transparent PNG/WebP avatars never turn solid black in JPEG
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    img.draw(ctx, sx, sy, sw, sh, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', step.q);
+    if (dataUrl.length <= maxChars) {
+      return dataUrl;
+    }
+  }
+
+  throw new Error('Image is too complex to fit inside the upload limit. Please try another photo.');
+}
+
+/**
  * Smart image compression that stays safely inside Firestore document limits
  * when UploadThing backend endpoint is not yet connected.
  */
-export function compressImageToBudget(
+export async function compressImageToBudget(
   file: File,
   maxDim = 1080,
-  maxChars = 340000
+  maxChars = 340000,
+  cropSquare = false
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read image file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
-        const attempts = [
-          { dim: maxDim, q: 0.82 },
-          { dim: Math.min(maxDim, 900), q: 0.72 },
-          { dim: Math.min(maxDim, 760), q: 0.6 },
-          { dim: Math.min(maxDim, 640), q: 0.48 },
-          { dim: Math.min(maxDim, 520), q: 0.38 },
-        ];
-        for (const step of attempts) {
-          const scale = Math.min(1, step.dim / Math.max(img.width, img.height));
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) continue;
-          ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', step.q);
-          if (dataUrl.length <= maxChars) {
-            resolve(dataUrl);
-            return;
-          }
-        }
-        // Final compact fallback
-        const scale = Math.min(1, 420 / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas compression unavailable'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.34));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+  const img = await loadDrawableImage(file);
+  try {
+    return encodeCanvasToBudget(img, maxDim, maxChars, cropSquare);
+  } finally {
+    img.close?.();
+  }
+}
+
+/**
+ * Guarantees an avatar data URL stays strictly within Firestore's 200k character
+ * limit without ever corrupting base64 by truncating it with `.slice()`.
+ */
+export async function ensureAvatarDataUrlFits(
+  avatar: string,
+  maxChars = 180000
+): Promise<string> {
+  const trimmed = avatar.trim();
+  if (!trimmed) return getInitialsAvatarDataUrl('F');
+  if (trimmed.length <= maxChars) return trimmed;
+  if (!trimmed.startsWith('data:image/')) {
+    throw new Error('Avatar URL is too long to save.');
+  }
+  const img = await loadDrawableImage(trimmed);
+  try {
+    return encodeCanvasToBudget(img, 360, maxChars, true);
+  } finally {
+    img.close?.();
+  }
 }
 
 /**
@@ -106,6 +188,10 @@ export async function uploadMediaFile(
   purpose: 'avatar' | 'post' | 'carousel' | 'story' | 'dm'
 ): Promise<UploadedMediaResult> {
   const isVideo = file.type.startsWith('video/');
+
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error('File is too large. Please select a photo under 25 MB.');
+  }
 
   if (isUploadThingConfigured()) {
     const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
@@ -138,9 +224,13 @@ export async function uploadMediaFile(
     );
   }
 
+  if (file.type && !file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+  }
+
   const maxChars =
-    purpose === 'avatar' ? 160000 : purpose === 'carousel' ? 160000 : 340000;
+    purpose === 'avatar' ? 150000 : purpose === 'carousel' ? 160000 : 340000;
   const maxDim = purpose === 'avatar' ? 420 : purpose === 'carousel' ? 880 : 1080;
-  const dataUrl = await compressImageToBudget(file, maxDim, maxChars);
+  const dataUrl = await compressImageToBudget(file, maxDim, maxChars, purpose === 'avatar');
   return { url: dataUrl, provider: 'firestore-inline', isVideo: false };
 }

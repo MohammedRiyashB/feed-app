@@ -6,6 +6,7 @@ import './styles/hybrid.css';
 import './styles/feed-motion.css';
 import './styles/messages.css';
 import './styles/qr.css';
+import './styles/calls.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(
