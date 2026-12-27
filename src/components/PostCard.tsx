@@ -16,6 +16,7 @@ import {
   HeartIcon,
   LinkChainIcon,
   MoreDotsIcon,
+  MusicNoteIcon,
   PinIcon,
   PlusIcon,
   QuoteIcon,
@@ -23,10 +24,19 @@ import {
   ShareArrowIcon,
   TrashIcon,
   VerifiedBadge,
+  VolumeIcon,
 } from './Icons';
 import { RichText } from './RichText';
 import { SongPill } from './SongPill';
-import { extractSongFromCaption } from '../services/musicService';
+import { getLocationSlug } from '../services/locationService';
+import {
+  extractSongFromCaption,
+  getSongSlug,
+  isMusicMuted,
+  playSongForSource,
+  setMusicMuted,
+  subscribeSongPlayer,
+} from '../services/musicService';
 import {
   formatGhostRemaining,
   isGhostPost,
@@ -84,9 +94,47 @@ export const PostCard: React.FC<{
   const [repostAnim, setRepostAnim] = useState(false);
   const [showBigHeart, setShowBigHeart] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(() => isMusicMuted());
+  const [showSongSubline, setShowSongSubline] = useState(false);
 
+  const cardRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const repostRef = useRef<HTMLDivElement>(null);
+
+  const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
+  const hasLocation = Boolean(post.location && post.location.trim());
+  const hasBothSublines = hasLocation && Boolean(attachedSong);
+
+  useEffect(() => {
+    return subscribeSongPlayer((snap) => setAudioMuted(snap.muted));
+  }, []);
+
+  // Alternate smoothly between Location and Song in header (matches Instagram)
+  useEffect(() => {
+    if (!hasBothSublines) return;
+    const id = window.setInterval(() => {
+      setShowSongSubline((prev) => !prev);
+    }, 3500);
+    return () => window.clearInterval(id);
+  }, [hasBothSublines]);
+
+  // Automatically switch active song as user scrolls posts (ONLY when unmuted!)
+  useEffect(() => {
+    if (!attachedSong || !cardRef.current || typeof IntersectionObserver === 'undefined') return;
+    const el = cardRef.current;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.65 && !isMusicMuted()) {
+          playSongForSource(attachedSong, `post:${post.id}`);
+        }
+      },
+      { threshold: [0, 0.65, 0.9] }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [attachedSong, post.id]);
 
   useEffect(() => {
     if (!menuOpen && !repostMenuOpen && !lightboxOpen) return;
@@ -141,7 +189,6 @@ export const PostCard: React.FC<{
         })`
       : undefined;
 
-  const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
   const isLongText = cleanCaption.length > 260;
   const displayedCaption =
     isLongText && !expanded ? `${cleanCaption.slice(0, 260).replace(/\s+\S*$/, '')}…` : cleanCaption;
@@ -180,6 +227,7 @@ export const PostCard: React.FC<{
 
   return (
     <article
+      ref={cardRef}
       className={`hy-post ${ghost ? 'tr-ghost-post' : ''}`}
       style={{ '--stagger': Math.min(index, 8) } as React.CSSProperties}
       aria-label={`Post by ${author.username}`}
@@ -245,41 +293,70 @@ export const PostCard: React.FC<{
         {/* Right Body */}
         <div className="hy-post-body">
           <div className="hy-post-head">
-            <div className="hy-post-meta">
-              <button
-                type="button"
-                className="hy-post-name"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openProfile(author.id);
-                }}
-              >
-                {author.fullName}
-              </button>
-              {author.verified && <VerifiedBadge size={14} />}
-              <button
-                type="button"
-                className="hy-post-handle"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openProfile(author.id);
-                }}
-              >
-                @{author.username}
-              </button>
-              {post.topic && (
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="hy-post-meta">
                 <button
                   type="button"
-                  className="hy-post-topic"
+                  className="hy-post-name"
                   onClick={(e) => {
                     e.stopPropagation();
-                    openExploreTag(post.topic!);
+                    openProfile(author.id);
                   }}
                 >
-                  <span>›</span> {post.topic}
+                  {author.fullName}
                 </button>
+                {author.verified && <VerifiedBadge size={14} />}
+                <button
+                  type="button"
+                  className="hy-post-handle"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openProfile(author.id);
+                  }}
+                >
+                  @{author.username}
+                </button>
+                {post.topic && (
+                  <button
+                    type="button"
+                    className="hy-post-topic"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openExploreTag(post.topic!);
+                    }}
+                  >
+                    <span>›</span> {post.topic}
+                  </button>
+                )}
+                <span className="hy-post-time">· {post.createdAt}</span>
+              </div>
+
+              {(hasLocation || attachedSong) && (
+                <div className="tr-post-subline-wrap" onClick={(e) => e.stopPropagation()}>
+                  {attachedSong && (!hasLocation || showSongSubline) ? (
+                    <button
+                      key="song"
+                      type="button"
+                      className="tr-post-subline tr-subline-swap"
+                      onClick={() => navigate(`/audio/${getSongSlug(attachedSong)}`)}
+                    >
+                      <MusicNoteIcon size={11} />
+                      <span>
+                        {attachedSong.artist} · {attachedSong.title}
+                      </span>
+                    </button>
+                  ) : hasLocation ? (
+                    <button
+                      key="loc"
+                      type="button"
+                      className="tr-post-subline tr-subline-swap"
+                      onClick={() => navigate(`/location/${getLocationSlug(post.location!)}`)}
+                    >
+                      <span>{post.location}</span>
+                    </button>
+                  ) : null}
+                </div>
               )}
-              <span className="hy-post-time">· {post.createdAt}</span>
             </div>
 
             <div className="hy-popover-anchor" ref={menuRef} onClick={(e) => e.stopPropagation()}>
@@ -512,7 +589,7 @@ export const PostCard: React.FC<{
                   )}
                 </div>
               )}
-              {attachedSong && <SongPill song={attachedSong} />}
+              {!activeMedia && attachedSong && <SongPill song={attachedSong} />}
             </>
           )}
 
@@ -550,6 +627,20 @@ export const PostCard: React.FC<{
                 <span className="hy-double-heart" aria-hidden="true">
                   <HeartIcon active size={76} color="#ffffff" />
                 </span>
+              )}
+
+              {attachedSong && (
+                <button
+                  type="button"
+                  className={`tr-media-mute-btn ${activeMedia.type === 'video' ? 'is-above-controls' : ''}`}
+                  aria-label={audioMuted ? `Unmute ${attachedSong.title}` : `Mute ${attachedSong.title}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMusicMuted(!audioMuted, attachedSong, `post:${post.id}`);
+                  }}
+                >
+                  <VolumeIcon muted={audioMuted} size={15} />
+                </button>
               )}
 
               {post.media.length > 1 && (
@@ -646,8 +737,6 @@ export const PostCard: React.FC<{
             </div>
           )}
 
-          {post.location && <div className="hy-post-location">{post.location}</div>}
-
           {/* Threads Exact Action Bar: Like · Reply · Repost · Share · Bookmark */}
           <div className="hy-actions" onClick={(e) => e.stopPropagation()}>
             <button
@@ -704,19 +793,9 @@ export const PostCard: React.FC<{
                 >
                   <div className="rb-sheet" onClick={(e) => e.stopPropagation()}>
                     <div className="rb-sheet-handle" />
+                    <h3 className="tr-sheet-title">Repost options</h3>
                     <div className="tr-action-sheet">
                       <div className="tr-action-group">
-                        <button
-                          type="button"
-                          className="tr-action-row"
-                          onClick={() => {
-                            setRepostMenuOpen(false);
-                            triggerRepost();
-                          }}
-                        >
-                          <span>{isReposted ? 'Undo repost' : 'Repost'}</span>
-                          <RepostIcon active={isReposted} size={18} />
-                        </button>
                         <button
                           type="button"
                           className="tr-action-row"
@@ -727,6 +806,17 @@ export const PostCard: React.FC<{
                         >
                           <span>Quote</span>
                           <QuoteIcon size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          className="tr-action-row"
+                          onClick={() => {
+                            setRepostMenuOpen(false);
+                            triggerRepost();
+                          }}
+                        >
+                          <span>{isReposted ? 'Undo repost' : 'Repost only'}</span>
+                          <RepostIcon active={isReposted} size={18} />
                         </button>
                       </div>
                     </div>
@@ -844,6 +934,19 @@ export const PostCard: React.FC<{
               className={filterClass}
               style={{ filter: customFilterStyle }}
             />
+            {attachedSong && (
+              <button
+                type="button"
+                className="tr-media-mute-btn is-lightbox"
+                aria-label={audioMuted ? `Unmute ${attachedSong.title}` : `Mute ${attachedSong.title}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMusicMuted(!audioMuted, attachedSong, `post:${post.id}`);
+                }}
+              >
+                <VolumeIcon muted={audioMuted} size={16} />
+              </button>
+            )}
             {post.media.length > 1 && slideIdx < post.media.length - 1 && (
               <button
                 type="button"
@@ -883,8 +986,11 @@ export const PostCard: React.FC<{
             <button
               type="button"
               className="tr-lightbox-act"
-              aria-label={isReposted ? 'Undo repost' : 'Repost'}
-              onClick={() => triggerRepost()}
+              aria-label="Repost options"
+              onClick={() => {
+                setLightboxOpen(false);
+                setRepostMenuOpen(true);
+              }}
             >
               <RepostIcon active={isReposted} size={20} />
               {post.repostedByIds.length > 0 && (

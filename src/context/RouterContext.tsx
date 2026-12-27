@@ -9,8 +9,10 @@ export type ParsedRoute =
   | { page: 'explore'; query: string }
   | { page: 'activity'; filter: ActivityFilter }
   | { page: 'chat'; threadId?: string; section: 'inbox' | 'requests' | 'hidden' }
-  | { page: 'create'; mode: 'post' | 'story'; quotedPostId?: string }
+  | { page: 'create'; mode: 'post' | 'story'; quotedPostId?: string; songSlug?: string; locationName?: string }
   | { page: 'post'; postId: string }
+  | { page: 'audio'; slug: string }
+  | { page: 'location'; slug: string }
   | { page: 'insights'; postId?: string }
   | { page: 'drafts' }
   | { page: 'saved' }
@@ -98,9 +100,17 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
 
   if (firstLow === 'create' || firstLow === 'compose') {
     const mode = second?.toLowerCase() === 'story' ? 'story' : 'post';
-    return { page: 'create', mode, quotedPostId: params.get('quote') || undefined };
+    return {
+      page: 'create',
+      mode,
+      quotedPostId: params.get('quote') || undefined,
+      songSlug: params.get('song') || undefined,
+      locationName: params.get('location') || undefined,
+    };
   }
 
+  if (firstLow === 'audio' && second) return { page: 'audio', slug: second };
+  if (firstLow === 'location' && second) return { page: 'location', slug: second };
   if (firstLow === 'post' && second) return { page: 'post', postId: second };
   if (firstLow === 'insights') return { page: 'insights', postId: second || undefined };
   if (firstLow === 'drafts') return { page: 'drafts' };

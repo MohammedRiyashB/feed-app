@@ -59,6 +59,7 @@ import {
   VerifiedBadge,
   VideoCallIcon,
 } from './Icons';
+import { GifPickerModal } from './GifPickerModal';
 import { SmartAutocomplete } from './SmartAutocomplete';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
@@ -140,6 +141,7 @@ export const MessagesView: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<ReplyMeta | null>(null);
   const [flashMsgId, setFlashMsgId] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -2113,10 +2115,10 @@ export const MessagesView: React.FC = () => {
                         className="msg-attach-item"
                         onClick={() => {
                           setAttachMenuOpen(false);
-                          setShowEmojiPicker(true);
+                          setGifOpen(true);
                         }}
                       >
-                        <span>GIFs and stickers</span>
+                        <span>GIFs</span>
                         <GifBadgeIcon size={21} />
                       </button>
 
@@ -2526,6 +2528,18 @@ export const MessagesView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <GifPickerModal
+        open={gifOpen}
+        onClose={() => setGifOpen(false)}
+        onSelect={(gifUrl) => {
+          if (!activeThread) return;
+          void sendMessage(activeThread.id, {
+            recipientId: activeThread.isGroup ? undefined : peer?.id,
+            imageSrc: gifUrl,
+          });
+        }}
+      />
     </div>
   );
 };

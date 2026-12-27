@@ -16,24 +16,29 @@ import {
   DraftsIcon,
   GalleryIcon,
   GhostIcon,
+  GifBadgeIcon,
   HeartIcon,
   LinkChainIcon,
   LockShieldIcon,
+  MapPinIcon,
   MusicNoteIcon,
   PollIcon,
   StarIcon,
   TrashIcon,
   VerifiedBadge,
 } from './Icons';
+import { GifPickerModal } from './GifPickerModal';
 import { MusicPickerModal } from './MusicPickerModal';
 import { PageHeader } from './NavigationShell';
 import { PostCard } from './PostCard';
 import { RichText } from './RichText';
 import { SmartAutocomplete } from './SmartAutocomplete';
 import { SongPill } from './SongPill';
+import { detectCurrentLocationName } from '../services/locationService';
 import {
   attachSongToCaption,
   extractSongFromCaption,
+  getCachedSongBySlug,
   type SongTrack,
 } from '../services/musicService';
 
@@ -543,9 +548,16 @@ export const CloseFriendsPage: React.FC = () => {
 };
 
 /* ======================== /create & /compose/story ======================== */
-export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?: string }> = ({
+export const CreatePage: React.FC<{
+  initialMode: 'post' | 'story';
+  quotedPostId?: string;
+  initialSongSlug?: string;
+  initialLocation?: string;
+}> = ({
   initialMode,
   quotedPostId,
+  initialSongSlug,
+  initialLocation,
 }) => {
   const { db, currentUser, createPost, createStory, setModal, showToast, allHashtags } = useInstagram();
   const { navigate } = useRouter();
@@ -554,7 +566,9 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
   const [mode, setMode] = useState<'post' | 'story'>(initialMode);
   const [caption, setCaption] = useState(() => pendingDraftToLoad?.caption ?? '');
   const [topic, setTopic] = useState(() => pendingDraftToLoad?.topic ?? '');
-  const [location, setLocation] = useState('');
+  const [location, setLocation] = useState(() => initialLocation ?? '');
+  const [showLocationInput, setShowLocationInput] = useState(() => Boolean(initialLocation));
+  const [locating, setLocating] = useState(false);
   const [isGhost, setIsGhost] = useState(() => pendingDraftToLoad?.isGhost ?? false);
   const [isCloseFriends, setIsCloseFriends] = useState(false);
   const [stickerText, setStickerText] = useState('');
@@ -564,8 +578,11 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
     pendingDraftToLoad && pendingDraftToLoad.pollOptions.length >= 2 ? pendingDraftToLoad.pollOptions : ['', '']
   );
   const [draftId, setDraftId] = useState<string | undefined>(() => pendingDraftToLoad?.id);
-  const [selectedSong, setSelectedSong] = useState<SongTrack | null>(null);
+  const [selectedSong, setSelectedSong] = useState<SongTrack | null>(() =>
+    initialSongSlug ? getCachedSongBySlug(initialSongSlug) : null
+  );
   const [musicOpen, setMusicOpen] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -575,6 +592,21 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
   }, [pendingDraftToLoad, consumePendingDraft]);
 
   const quotedPost = quotedPostId ? db.posts.find((p) => p.id === quotedPostId) : undefined;
+
+  const handleDetectLocation = async () => {
+    if (locating) return;
+    setShowLocationInput(true);
+    setLocating(true);
+    try {
+      const geo = await detectCurrentLocationName();
+      setLocation(geo.displayName);
+      showToast(`Location set: ${geo.displayName}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not detect location.');
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const pickFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []).slice(0, mode === 'story' ? 1 : 4 - photos.length);
@@ -608,10 +640,11 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
     setPosting(true);
     try {
       if (mode === 'story') {
+        const cleanLoc = location.trim();
         await createStory({
           mediaSrc: photos[0],
           caption: attachSongToCaption(caption.trim(), selectedSong, 300),
-          stickerText: stickerText.trim(),
+          stickerText: cleanLoc ? `📍 ${cleanLoc.slice(0, 76)}` : stickerText.trim(),
           filter: 'normal',
           isCloseFriends,
         });
@@ -703,6 +736,20 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
             <SongPill song={selectedSong} onRemove={() => setSelectedSong(null)} />
           )}
 
+          {location && (
+            <div className="tr-loc-draft-pill">
+              <MapPinIcon size={13} />
+              <span>{location}</span>
+              <button
+                type="button"
+                aria-label="Remove location"
+                onClick={() => setLocation('')}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           {photos.length > 0 && (
             <div className="hy-composer-media">
               {photos.map((src, idx) => (
@@ -716,13 +763,36 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
             </div>
           )}
 
+          {(showLocationInput || mode === 'post') && (
+            <div className="tr-loc-input-row">
+              <input
+                type="text"
+                className="ig-input-field"
+                placeholder={locating ? 'Detecting location…' : 'Location (optional)'}
+                maxLength={76}
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+              />
+              <button
+                type="button"
+                className="rb-ghost-btn"
+                style={{ height: 38, flexShrink: 0, fontSize: 12.5, padding: '0 10px' }}
+                disabled={locating}
+                onClick={() => void handleDetectLocation()}
+              >
+                <MapPinIcon size={14} /> {locating ? 'Finding…' : 'Detect'}
+              </button>
+            </div>
+          )}
+
           {mode === 'story' && (
             <div style={{ display: 'grid', gap: 8 }}>
               <input
                 type="text"
                 className="ig-input-field"
-                placeholder="Optional sticker text (e.g. Weekend vibes)"
+                placeholder={location.trim() ? 'Location badge will appear on story' : 'Optional sticker text (e.g. Weekend vibes)'}
                 value={stickerText}
+                disabled={Boolean(location.trim())}
                 maxLength={60}
                 onChange={(e) => setStickerText(e.target.value)}
               />
@@ -755,17 +825,6 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
                 </button>
               </div>
             </div>
-          )}
-
-          {mode === 'post' && (
-            <input
-              type="text"
-              className="ig-input-field"
-              placeholder="Location (optional)"
-              maxLength={80}
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-            />
           )}
 
           {quotedPost && (
@@ -805,12 +864,30 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
             </button>
             <button
               type="button"
+              className="tr-compose-icon-btn"
+              aria-label="Add GIF"
+              title="GIF"
+              onClick={() => setGifOpen(true)}
+            >
+              <GifBadgeIcon size={20} />
+            </button>
+            <button
+              type="button"
               className={`tr-compose-icon-btn ${selectedSong ? 'is-active' : ''}`}
               aria-label="Add song"
               title="Add song"
               onClick={() => setMusicOpen(true)}
             >
               <MusicNoteIcon size={19} />
+            </button>
+            <button
+              type="button"
+              className={`tr-compose-icon-btn ${location || locating ? 'is-active' : ''}`}
+              aria-label="Detect current location"
+              title="Location"
+              onClick={() => void handleDetectLocation()}
+            >
+              <MapPinIcon size={19} />
             </button>
             {mode === 'post' && (
               <>
@@ -880,6 +957,13 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
         open={musicOpen}
         onClose={() => setMusicOpen(false)}
         onSelect={setSelectedSong}
+      />
+      <GifPickerModal
+        open={gifOpen}
+        onClose={() => setGifOpen(false)}
+        onSelect={(gifUrl) => {
+          setPhotos((prev) => (mode === 'story' ? [gifUrl] : [...prev, gifUrl].slice(0, 4)));
+        }}
       />
     </div>
   );

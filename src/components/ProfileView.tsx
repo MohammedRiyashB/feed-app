@@ -249,6 +249,21 @@ export const ProfileView: React.FC = () => {
           </a>
         )}
 
+        {(() => {
+          const latestLoc = userPosts.find((p) => p.location?.trim())?.location?.trim();
+          if (!latestLoc) return null;
+          return (
+            <button
+              type="button"
+              className="hy-prof-link"
+              style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', marginTop: 5 }}
+              onClick={() => navigate(`/location/${encodeURIComponent(latestLoc)}`)}
+            >
+              <span>📍 {latestLoc}</span>
+            </button>
+          );
+        })()}
+
         {user.website && (
           <a
             href={user.website.startsWith('http') ? user.website : `https://${user.website}`}
