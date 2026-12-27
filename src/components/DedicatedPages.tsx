@@ -645,7 +645,7 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
   };
 
   return (
-    <div className="rb-page-col" style={{ display: 'flex', flexDirection: 'column' }}>
+    <div className="rb-page-col rb-compose-page" style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
       <PageHeader
         title={mode === 'story' ? 'New story' : isGhost ? 'New Ghost post' : 'New post'}
         backTo="/"
@@ -889,12 +889,18 @@ export const CreatePage: React.FC<{ initialMode: 'post' | 'story'; quotedPostId?
 export const EditProfilePage: React.FC = () => {
   const { currentUser, updateProfile, showToast } = useInstagram();
   const { navigate } = useRouter();
+  const { settings, updateSettings } = useSettings();
 
   const [fullName, setFullName] = useState(currentUser.fullName);
   const [username, setUsername] = useState(currentUser.username);
   const [bio, setBio] = useState(currentUser.bio);
   const [category, setCategory] = useState(currentUser.category ?? '');
   const [website, setWebsite] = useState(currentUser.website ?? '');
+  const [featuredLabel, setFeaturedLabel] = useState(settings.featuredLinkLabel);
+  const [featuredUrl, setFeaturedUrl] = useState(settings.featuredLinkUrl);
+  const [interestDraft, setInterestDraft] = useState('');
+  const [showInterestsEditor, setShowInterestsEditor] = useState(false);
+  const [showFeaturedEditor, setShowFeaturedEditor] = useState(false);
   const [avatar, setAvatar] = useState(currentUser.avatar);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -915,10 +921,31 @@ export const EditProfilePage: React.FC = () => {
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const addInterest = () => {
+    const clean = interestDraft.trim().slice(0, 24);
+    if (!clean) return;
+    if (!settings.profileInterests.includes(clean)) {
+      updateSettings({
+        profileInterests: [...settings.profileInterests, clean].slice(0, 8),
+      });
+    }
+    setInterestDraft('');
+  };
+
+  const removeInterest = (item: string) => {
+    updateSettings({
+      profileInterests: settings.profileInterests.filter((v) => v !== item),
+    });
+  };
+
+  const handleSave = async () => {
+    if (saving || uploading) return;
     setSaving(true);
     try {
+      updateSettings({
+        featuredLinkLabel: featuredLabel.trim().slice(0, 40),
+        featuredLinkUrl: featuredUrl.trim().slice(0, 160),
+      });
       await updateProfile({ fullName, username, bio, category, website, avatar });
       navigate(`/@${username.trim().toLowerCase() || currentUser.username}`);
     } catch {
@@ -929,63 +956,259 @@ export const EditProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="rb-page-col">
-      <PageHeader title="Edit profile" backTo={`/@${currentUser.username}`} />
-      <form className="rb-pad" onSubmit={(e) => void handleSave(e)}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <img
-            src={avatar}
-            alt={username}
-            style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--rb-line)' }}
-          />
-          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void pickAvatar(e)} />
-          <button type="button" className="rb-ghost-btn" onClick={() => fileRef.current?.click()} disabled={uploading}>
-            {uploading ? 'Uploading…' : 'Change photo'}
+    <div className="rb-page-col tr-edit-page">
+      <header className="tr-edit-head">
+        <button
+          type="button"
+          className="rb-icon-btn"
+          aria-label="Close"
+          onClick={() => navigate(`/@${currentUser.username}`)}
+        >
+          <CloseIcon size={21} />
+        </button>
+        <h1>Edit profile</h1>
+        <button
+          type="button"
+          className="tr-edit-done"
+          disabled={saving || uploading}
+          onClick={() => void handleSave()}
+        >
+          {saving ? 'Saving…' : 'Done'}
+        </button>
+      </header>
+
+      <div className="tr-edit-wrap">
+        <div className="tr-edit-card">
+          {/* Name + Avatar Row */}
+          <div className="tr-edit-row tr-edit-row--name">
+            <div className="tr-edit-field">
+              <label htmlFor="edit-name">Name</label>
+              <input
+                id="edit-name"
+                type="text"
+                value={fullName}
+                maxLength={80}
+                placeholder="Your name"
+                onChange={(e) => setFullName(e.target.value)}
+              />
+            </div>
+            <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void pickAvatar(e)} />
+            <button
+              type="button"
+              className="tr-edit-avatar-btn"
+              aria-label="Change profile photo"
+              title="Tap to change photo"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+            >
+              <img src={avatar} alt={username} />
+              {uploading && <span className="tr-edit-avatar-busy">…</span>}
+            </button>
+          </div>
+
+          {/* Username Row */}
+          <div className="tr-edit-row">
+            <div className="tr-edit-field">
+              <label htmlFor="edit-username">Username</label>
+              <input
+                id="edit-username"
+                type="text"
+                value={username}
+                maxLength={30}
+                placeholder="username"
+                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ''))}
+              />
+            </div>
+          </div>
+
+          {/* Bio Row */}
+          <div className="tr-edit-row">
+            <div className="tr-edit-field">
+              <label htmlFor="edit-bio">Bio</label>
+              <textarea
+                id="edit-bio"
+                rows={2}
+                value={bio}
+                maxLength={300}
+                placeholder="+ Write bio"
+                onChange={(e) => setBio(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Interests Row */}
+          <div className="tr-edit-row">
+            <div className="tr-edit-field" style={{ width: '100%' }}>
+              <label>Interests</label>
+              {settings.profileInterests.length > 0 && (
+                <div className="tr-chip-row" style={{ marginBottom: showInterestsEditor ? 8 : 2 }}>
+                  {settings.profileInterests.map((item) => (
+                    <span key={item} className="tr-chip">
+                      {item}
+                      <button type="button" aria-label={`Remove ${item}`} onClick={() => removeInterest(item)}>
+                        <CloseIcon size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {showInterestsEditor ? (
+                <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                  <input
+                    type="text"
+                    value={interestDraft}
+                    maxLength={24}
+                    placeholder="e.g. Design, Music, Tech"
+                    onChange={(e) => setInterestDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addInterest();
+                      }
+                    }}
+                    autoFocus
+                  />
+                  <button type="button" className="tr-seg-btn" onClick={addInterest}>
+                    Add
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="tr-edit-link-trigger"
+                  onClick={() => setShowInterestsEditor(true)}
+                >
+                  + Add interests
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Links Row */}
+          <button
+            type="button"
+            className="tr-edit-row tr-edit-row--nav"
+            onClick={() => navigate('/settings/links')}
+          >
+            <div className="tr-edit-field">
+              <label>Links</label>
+              <span className="tr-edit-nav-val">
+                {website ? website.replace(/^https?:\/\//i, '') : settings.profileLinks.length > 0 ? `${settings.profileLinks.length} links` : 'Add links'}
+              </span>
+            </div>
+            <span className="tr-edit-chevron">
+              {settings.profileLinks.length} &rsaquo;
+            </span>
+          </button>
+
+          {/* Featured / Category Row */}
+          <div className="tr-edit-row">
+            <div className="tr-edit-field" style={{ width: '100%' }}>
+              <label>Featured</label>
+              {showFeaturedEditor ? (
+                <div style={{ display: 'grid', gap: 6, marginTop: 4 }}>
+                  <input
+                    type="text"
+                    value={category}
+                    maxLength={50}
+                    placeholder="Role or badge (e.g. Creator, Developer)"
+                    onChange={(e) => setCategory(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    value={featuredLabel}
+                    maxLength={40}
+                    placeholder="Newsletter / podcast label (optional)"
+                    onChange={(e) => setFeaturedLabel(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    value={featuredUrl}
+                    maxLength={160}
+                    placeholder="https://featured-link…"
+                    onChange={(e) => setFeaturedUrl(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    value={website}
+                    maxLength={120}
+                    placeholder="Primary website (https://…)"
+                    onChange={(e) => setWebsite(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="tr-edit-link-trigger"
+                  onClick={() => setShowFeaturedEditor(true)}
+                >
+                  {featuredLabel || category ? `${category || featuredLabel} · Edit` : '+ Link your podcast, newsletter or role'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Show Feed badge Toggle */}
+          <div className="tr-edit-row tr-edit-row--toggle">
+            <div className="tr-edit-field">
+              <strong className="tr-edit-strong">Show Feed badge</strong>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.showFeedBadge}
+              aria-label="Show Feed badge"
+              className="tr-switch"
+              onClick={() => updateSettings({ showFeedBadge: !settings.showFeedBadge })}
+            />
+          </div>
+
+          {/* Show recent views Toggle */}
+          <div className="tr-edit-row tr-edit-row--toggle">
+            <div className="tr-edit-field">
+              <strong className="tr-edit-strong">Show recent views</strong>
+              <small>Visible on your profile when you reach 1K+ recent views.</small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.showRecentViews}
+              aria-label="Show recent views"
+              className="tr-switch"
+              onClick={() => updateSettings({ showRecentViews: !settings.showRecentViews })}
+            />
+          </div>
+
+          {/* Profile Privacy Row */}
+          <button
+            type="button"
+            className="tr-edit-row tr-edit-row--nav"
+            onClick={() => navigate('/settings/privacy')}
+          >
+            <div className="tr-edit-field">
+              <strong className="tr-edit-strong">Profile privacy</strong>
+              <small>
+                If you switch to private, only approved followers can see your threads and replies.
+              </small>
+            </div>
+            <span className="tr-edit-chevron">
+              {settings.privateProfile ? 'Private' : 'Public'} &rsaquo;
+            </span>
           </button>
         </div>
-
-        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
-          Name
-          <input type="text" className="ig-input-field" value={fullName} maxLength={80} onChange={(e) => setFullName(e.target.value)} required />
-        </label>
-        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
-          Username (unique)
-          <input type="text" className="ig-input-field" value={username} maxLength={30} onChange={(e) => setUsername(e.target.value.toLowerCase())} required />
-        </label>
-        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
-          Bio
-          <textarea rows={3} className="ig-input-field" value={bio} maxLength={300} onChange={(e) => setBio(e.target.value)} />
-        </label>
-        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
-          Category / Role
-          <input type="text" className="ig-input-field" value={category} maxLength={50} placeholder="Creator, Designer, Developer…" onChange={(e) => setCategory(e.target.value)} />
-        </label>
-        <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>
-          Primary Website
-          <input type="text" className="ig-input-field" value={website} maxLength={120} placeholder="https://…" onChange={(e) => setWebsite(e.target.value)} />
-        </label>
 
         <button
           type="button"
           className="tr-list-card"
-          style={{ width: '100%', cursor: 'pointer', textAlign: 'left' }}
+          style={{ width: '100%', cursor: 'pointer', textAlign: 'left', marginTop: 12 }}
           onClick={() => navigate('/settings/links')}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
-            <LinkChainIcon size={15} /> Manage multiple bio links
+            <LinkChainIcon size={15} /> Manage bio links ({settings.profileLinks.length}/4)
           </span>
-          <small style={{ color: 'var(--rb-ink-2)' }}>→</small>
+          <small style={{ color: 'var(--rb-ink-2)' }}>&rsaquo;</small>
         </button>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-          <button type="button" className="rb-ghost-btn" onClick={() => navigate(`/@${currentUser.username}`)}>
-            Cancel
-          </button>
-          <button type="submit" className="rb-primary-btn" disabled={saving || uploading}>
-            {saving ? 'Saving…' : 'Save changes'}
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
   );
 };

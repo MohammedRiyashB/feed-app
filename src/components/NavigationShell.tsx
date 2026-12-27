@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
-import { useSettings } from '../context/SettingsContext';
+import { isInSleepHours, useSettings } from '../context/SettingsContext';
 import {
   FeedAnimatedMark,
   FeedBrandLockup,
@@ -44,10 +44,16 @@ export const NavigationShell: React.FC = () => {
   const [sheetOpen, setSheetOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
 
-  const unreadMessages = db.threads
-    .filter((t) => t.participantIds.includes(currentUser.id))
-    .reduce((sum, t) => sum + t.unreadCount, 0);
-  const unreadNotifs = db.notifications.filter((n) => !n.read).length;
+  const quietNow =
+    settings.notificationPrefs.pauseAll ||
+    (settings.notificationPrefs.quietInSleepMode && isInSleepHours(settings));
+  const unreadMessages =
+    quietNow || !settings.notificationPrefs.messages
+      ? 0
+      : db.threads
+          .filter((t) => t.participantIds.includes(currentUser.id))
+          .reduce((sum, t) => sum + t.unreadCount, 0);
+  const unreadNotifs = quietNow ? 0 : db.notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -112,6 +118,34 @@ export const NavigationShell: React.FC = () => {
 
   const menuContent = (
     <>
+      <div className="rb-menu-label">Feeds</div>
+      <button type="button" className="rb-menu-item" onClick={() => go('/')}>
+        <span className="rb-menu-item-left">
+          <HomeIcon active={isHome && parsed.tab === 'for_you'} size={18} />
+          <span>For you</span>
+        </span>
+      </button>
+      <button type="button" className="rb-menu-item" onClick={() => go('/following')}>
+        <span className="rb-menu-item-left">
+          <StarIcon size={17} filled={isHome && parsed.tab === 'following'} />
+          <span>Following</span>
+        </span>
+      </button>
+      <button type="button" className="rb-menu-item" onClick={() => go('/ghost')}>
+        <span className="rb-menu-item-left">
+          <PlusIcon size={17} />
+          <span>Ghost 24h</span>
+        </span>
+      </button>
+      {settings.customFeeds.map((f) => (
+        <button key={f.id} type="button" className="rb-menu-item" onClick={() => go(`/feed/${f.id}`)}>
+          <span className="rb-menu-item-left">
+            <SearchIcon size={16} />
+            <span>{f.name}</span>
+          </span>
+        </button>
+      ))}
+      <div className="rb-menu-sep" />
       <button type="button" className="rb-menu-item" onClick={() => go('/insights')}>
         <span className="rb-menu-item-left">
           <ChartIcon size={18} />
@@ -429,9 +463,10 @@ export const NavigationShell: React.FC = () => {
         <PlusIcon size={22} />
       </button>
 
-      {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock */}
+      {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock (hidden on /create full-screen composer) */}
+      {!isCreate && (
       <nav
-        className={`rb-mob-dock ${scrollCollapsed && !isChat && !isCreate ? 'is-hidden' : ''}`}
+        className={`rb-mob-dock ${scrollCollapsed && !isChat ? 'is-hidden' : ''}`}
         aria-label="Mobile navigation"
       >
         <button
@@ -487,6 +522,7 @@ export const NavigationShell: React.FC = () => {
           <img src={currentUser.avatar} alt={currentUser.username} className="rb-dock-avatar" />
         </button>
       </nav>
+      )}
     </>
   );
 };

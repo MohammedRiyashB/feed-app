@@ -1,19 +1,32 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Post, User } from '../types/instagram';
 import { useInstagram } from './InstagramContext';
+import { useRouter } from './RouterContext';
 
 export type FeedDensity = 'comfortable' | 'compact';
 export type TextScale = 'sm' | 'md' | 'lg';
 export type AccentTheme = 'mono' | 'blue' | 'emerald' | 'violet' | 'rose';
 export type FollowingSort = 'recent' | 'top';
 export type ReplyApprovalMode = 'off' | 'non_followers' | 'everyone';
+export type MentionsPolicy = 'everyone' | 'following' | 'none';
+export type SensitiveContentLevel = 'less' | 'standard' | 'more';
+export type MediaUploadQuality = 'high' | 'standard';
+export type ShareLinkStyle = 'short' | 'full';
 export type SettingsSectionId =
-  | 'appearance'
-  | 'feeds'
-  | 'privacy'
-  | 'links'
-  | 'notifications'
+  | 'account'
   | 'time'
+  | 'invite'
+  | 'notifications'
+  | 'archive'
+  | 'privacy'
+  | 'feeds'
+  | 'status'
+  | 'sharing'
+  | 'more'
+  | 'links'
+  | 'help'
+  | 'about'
+  | 'appearance'
   | 'drafts'
   | 'data';
 
@@ -48,6 +61,8 @@ export interface NotificationPrefs {
   reposts: boolean;
   follows: boolean;
   mentions: boolean;
+  messages: boolean;
+  quietInSleepMode: boolean;
 }
 
 export interface FeedSettings {
@@ -60,6 +75,11 @@ export interface FeedSettings {
   followingSort: FollowingSort;
   hideLikeCounts: boolean;
   privateLikes: boolean;
+  privateProfile: boolean;
+  showActivityStatus: boolean;
+  readReceipts: boolean;
+  mentionsPolicy: MentionsPolicy;
+  sensitiveContent: SensitiveContentLevel;
   autoBlurSpoilers: boolean;
   showGhostCountdown: boolean;
   replyApprovalMode: ReplyApprovalMode;
@@ -70,11 +90,25 @@ export interface FeedSettings {
   blockedUserIds: string[];
   hiddenPostIds: string[];
   profileLinks: ProfileLink[];
+  profileInterests: string[];
+  featuredLinkLabel: string;
+  featuredLinkUrl: string;
+  showFeedBadge: boolean;
+  showRecentViews: boolean;
   customFeeds: CustomFeed[];
   drafts: PostDraft[];
   notificationPrefs: NotificationPrefs;
   dailyGoalMin: number; // 0 = off
   breakReminderMin: number; // 0 = off
+  sleepModeEnabled: boolean;
+  sleepStartHour: number; // 0..23
+  sleepEndHour: number; // 0..23
+  shareLinkStyle: ShareLinkStyle;
+  allowRepostsQuotes: boolean;
+  fediverseEnabled: boolean;
+  includeSongCreditsOnShare: boolean;
+  dataSaver: boolean;
+  mediaUploadQuality: MediaUploadQuality;
 }
 
 export const DEFAULT_SETTINGS: FeedSettings = {
@@ -87,6 +121,11 @@ export const DEFAULT_SETTINGS: FeedSettings = {
   followingSort: 'recent',
   hideLikeCounts: false,
   privateLikes: false,
+  privateProfile: false,
+  showActivityStatus: true,
+  readReceipts: true,
+  mentionsPolicy: 'everyone',
+  sensitiveContent: 'standard',
   autoBlurSpoilers: true,
   showGhostCountdown: true,
   replyApprovalMode: 'off',
@@ -97,6 +136,11 @@ export const DEFAULT_SETTINGS: FeedSettings = {
   blockedUserIds: [],
   hiddenPostIds: [],
   profileLinks: [],
+  profileInterests: [],
+  featuredLinkLabel: '',
+  featuredLinkUrl: '',
+  showFeedBadge: true,
+  showRecentViews: true,
   customFeeds: [],
   drafts: [],
   notificationPrefs: {
@@ -106,10 +150,34 @@ export const DEFAULT_SETTINGS: FeedSettings = {
     reposts: true,
     follows: true,
     mentions: true,
+    messages: true,
+    quietInSleepMode: true,
   },
   dailyGoalMin: 0,
   breakReminderMin: 0,
+  sleepModeEnabled: false,
+  sleepStartHour: 22,
+  sleepEndHour: 7,
+  shareLinkStyle: 'short',
+  allowRepostsQuotes: true,
+  fediverseEnabled: false,
+  includeSongCreditsOnShare: true,
+  dataSaver: false,
+  mediaUploadQuality: 'high',
 };
+
+export function isInSleepHours(
+  settings: Pick<FeedSettings, 'sleepModeEnabled' | 'sleepStartHour' | 'sleepEndHour'>,
+  now = new Date()
+): boolean {
+  if (!settings.sleepModeEnabled) return false;
+  const h = now.getHours();
+  const start = settings.sleepStartHour;
+  const end = settings.sleepEndHour;
+  if (start === end) return true;
+  if (start < end) return h >= start && h < end;
+  return h >= start || h < end;
+}
 
 export const GHOST_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -192,6 +260,7 @@ function readSettings(uid: string): FeedSettings {
       blockedUserIds: Array.isArray(parsed.blockedUserIds) ? parsed.blockedUserIds : [],
       hiddenPostIds: Array.isArray(parsed.hiddenPostIds) ? parsed.hiddenPostIds : [],
       profileLinks: Array.isArray(parsed.profileLinks) ? parsed.profileLinks : [],
+      profileInterests: Array.isArray(parsed.profileInterests) ? parsed.profileInterests : [],
       customFeeds: Array.isArray(parsed.customFeeds) ? parsed.customFeeds : [],
       drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
     };
@@ -245,7 +314,8 @@ interface SettingsContextValue {
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { authUser, currentUser, db, showToast, setRoute } = useInstagram();
+  const { authUser, currentUser, db, showToast } = useInstagram();
+  const { navigate } = useRouter();
   const uid = authUser?.uid ?? currentUser.id ?? 'anon';
 
   const [settingsState, setSettingsState] = useState<{ uid: string; data: FeedSettings }>(() => ({
@@ -254,7 +324,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }));
   const settings = settingsState.uid === uid ? settingsState.data : readSettings(uid);
 
-  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('appearance');
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('account');
   const [threadsModal, setThreadsModal] = useState<ThreadsModalState>({ type: 'none' });
   const [pendingDraftToLoad, setPendingDraftToLoad] = useState<PostDraft | null>(null);
 
@@ -579,9 +649,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (draft: PostDraft) => {
       setPendingDraftToLoad(draft);
       setThreadsModal({ type: 'none' });
-      setRoute('home');
+      navigate('/create');
     },
-    [setRoute]
+    [navigate]
   );
 
   const consumePendingDraft = useCallback(() => {
@@ -608,6 +678,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         followersCount: currentUser.followersCount,
         followingCount: currentUser.followingIds.length,
         links: settings.profileLinks,
+        interests: settings.profileInterests,
       },
       posts: myPosts.map((p) => ({
         id: p.id,

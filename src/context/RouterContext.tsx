@@ -27,12 +27,20 @@ export type ParsedRoute =
   | { page: 'auth'; mode: 'login' | 'signup' | 'forgot' };
 
 const SETTINGS_SECTIONS: SettingsSectionId[] = [
-  'appearance',
-  'feeds',
-  'privacy',
-  'links',
-  'notifications',
+  'account',
   'time',
+  'invite',
+  'notifications',
+  'archive',
+  'privacy',
+  'feeds',
+  'status',
+  'sharing',
+  'more',
+  'links',
+  'help',
+  'about',
+  'appearance',
   'drafts',
   'data',
 ];
@@ -103,15 +111,20 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
   if (firstLow === 'settings') {
     if (!second) return { page: 'settings', section: undefined };
     const sl = second.toLowerCase();
+    if (sl === 'data') return { page: 'settings', section: 'account' };
+    if (sl === 'appearance') return { page: 'settings', section: 'more' };
+    if (sl === 'drafts') return { page: 'settings', section: 'archive' };
+    if (sl === 'reply-approvals' || sl === 'muted' || sl === 'blocked' || sl === 'hidden-words') {
+      return { page: 'settings', section: 'privacy' };
+    }
+    if (sl === 'content' || sl === 'content-preferences') {
+      return { page: 'settings', section: 'feeds' };
+    }
+    if (sl === 'supervision') return { page: 'settings', section: 'time' };
     if (SETTINGS_SECTIONS.includes(sl as SettingsSectionId)) {
       return { page: 'settings', section: sl as SettingsSectionId };
     }
-    if (sl === 'account') return { page: 'settings', section: 'data' };
-    if (sl === 'reply-approvals' || sl === 'muted' || sl === 'blocked') {
-      return { page: 'settings', section: 'privacy' };
-    }
-    if (sl === 'hidden-words') return { page: 'settings', section: 'feeds' };
-    return { page: 'settings', section: 'appearance' };
+    return { page: 'settings', section: undefined };
   }
 
   if (first.startsWith('@') && first.length > 1) {
