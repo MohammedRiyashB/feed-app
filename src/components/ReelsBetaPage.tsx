@@ -132,7 +132,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
-  const [videoReady, setVideoReady] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
   const [bufferedPercent, setBufferedPercent] = useState(0);
@@ -219,7 +218,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     if (!video) return;
     video.muted = muted;
     if (active && videoUrl) {
-      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) setVideoReady(false);
       video.play()
         .then(() => setPaused(false))
         .catch(() => {
@@ -263,7 +261,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   };
 
   const handlePlaybackError = () => {
-    setVideoReady(false);
     setPaused(true);
     if (playbackRetryRef.current) return;
     playbackRetryRef.current = true;
@@ -347,24 +344,17 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           width={reel.width || 360}
           height={reel.height || 640}
           onClick={handleVideoTap}
-          onLoadedData={() => { setVideoReady(true); syncPlaybackMetrics(); }}
+          onLoadedData={syncPlaybackMetrics}
           onLoadedMetadata={syncPlaybackMetrics}
           onDurationChange={syncPlaybackMetrics}
           onTimeUpdate={syncPlaybackMetrics}
           onProgress={syncPlaybackMetrics}
-          onCanPlay={() => { setVideoReady(true); syncPlaybackMetrics(); }}
-          onPlaying={() => setVideoReady(true)}
-          onWaiting={() => { if (active) setVideoReady(false); }}
+          onCanPlay={syncPlaybackMetrics}
           onPlay={() => setPaused(false)}
           onPause={() => setPaused(true)}
           onError={handlePlaybackError}
           aria-label="FEED player. Tap to pause or play; double-tap to like."
         />
-        {!videoReady && (
-          <div className="fr-video-cover" aria-hidden="true">
-            {posterUrl && <img src={posterUrl} alt="" />}
-          </div>
-        )}
 
         {paused && videoUrl && (
           <button type="button" className="fr-play-overlay" onClick={togglePlayback} aria-label="Play Reel">
