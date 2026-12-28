@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "2.0.1",
-  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.1-release.apk",
-  "notes": "Fixes startup crash on launch (Android 11–16 / ColorOS / RealmeUI), removes forced WebView hardware layer, adds real splash drawable, isolates API 29–34 helpers, and adds CrashActivity diagnostics.",
+  "versionCode": 4,
+  "versionName": "2.0.2",
+  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.2-release.apk",
+  "notes": "Dedicated About, Founder, Help, Privacy, Terms, Storage & Verified pages, plus native Android Google account picker and WebView OAuth cookie fixes.",
   "mandatory": false
 }
