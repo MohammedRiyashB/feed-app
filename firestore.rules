@@ -537,6 +537,64 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
+    // Per-user Reel actions are private to the owner. Likes, reposts and saves
+    // are stored separately so public Reel metadata remains immutable.
+    match /reelInteractions/{interactionId} {
+      allow get: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasAll([
+          'reelId', 'ownerId', 'liked', 'reposted', 'saved', 'updatedAtMs'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'reelId', 'ownerId', 'liked', 'reposted', 'saved', 'updatedAtMs'
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.reelId is string
+        && request.resource.data.reelId.size() > 0
+        && request.resource.data.liked is bool
+        && request.resource.data.reposted is bool
+        && request.resource.data.saved is bool
+        && request.resource.data.updatedAtMs is int;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.reelId == resource.data.reelId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['liked', 'reposted', 'saved', 'updatedAtMs'])
+        && request.resource.data.liked is bool
+        && request.resource.data.reposted is bool
+        && request.resource.data.saved is bool
+        && request.resource.data.updatedAtMs is int;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Public authenticated Reel comments; only the author may delete their own comment.
+    match /reelComments/{commentId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasAll([
+          'reelId', 'ownerId', 'ownerUsername', 'ownerName', 'ownerAvatar', 'text', 'createdAtMs'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'reelId', 'ownerId', 'ownerUsername', 'ownerName', 'ownerAvatar', 'text', 'createdAtMs'
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.reelId is string
+        && request.resource.data.ownerUsername is string
+        && request.resource.data.ownerUsername.size() <= 30
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.ownerAvatar is string
+        && request.resource.data.ownerAvatar.size() <= 2048
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAtMs is int;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
     match /usernames/{username} {
       allow get: if true;
       allow list: if false;

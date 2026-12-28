@@ -425,7 +425,7 @@ export const NavigationShell: React.FC = () => {
 
       {/* Mobile Solid Opaque Top Bar (Home only — sub-pages show their own Back header) */}
       {isHome && (
-        <header className={`rb-mob-top ${isScrolled ? 'is-scrolled' : ''}`}>
+        <header className={`rb-mob-top ${isScrolled ? 'is-scrolled' : ''} ${scrollCollapsed && isHome ? 'is-hidden' : ''}`}>
           <button
             id="mobile-menu-btn"
             type="button"
