@@ -63,24 +63,32 @@ class CallAudioEngine {
   startRingback() {
     this.stopAll();
     const burst = () => {
-      // Soft dual-tone ringback similar to WhatsApp outgoing call tone
-      this.playTone(440, 0.85, 0, 0.045, 'sine');
-      this.playTone(480, 0.85, 0, 0.04, 'sine');
+      // Original FEED call signature: a warm five-note rising/falling motif.
+      const notes = [659.25, 783.99, 987.77, 880, 783.99];
+      notes.forEach((freq, index) => {
+        this.playTone(freq, 0.19, index * 0.22, 0.042, 'sine');
+        this.playTone(freq / 2, 0.2, index * 0.22, 0.018, 'triangle');
+      });
+      this.playTone(659.25, 0.58, 1.35, 0.038, 'sine');
+      this.playTone(783.99, 0.58, 1.35, 0.032, 'sine');
     };
     burst();
-    this.loopTimer = window.setInterval(burst, 3400);
+    this.loopTimer = window.setInterval(burst, 3600);
   }
 
   startIncomingRingtone() {
     this.stopAll();
     const chime = () => {
-      this.playTone(587.33, 0.24, 0, 0.08, 'triangle'); // D5
-      this.playTone(880, 0.28, 0.16, 0.075, 'triangle'); // A5
-      this.playTone(659.25, 0.22, 0.42, 0.07, 'triangle'); // E5
-      this.playTone(987.77, 0.34, 0.56, 0.08, 'triangle'); // B5
+      // Gentle three-pulse "brr-brr" identity tone for an incoming FEED call.
+      [0, 0.48, 0.96].forEach((offset, index) => {
+        const base = index === 1 ? 698.46 : 659.25;
+        this.playTone(base, 0.16, offset, 0.058, 'triangle');
+        this.playTone(base * 1.25, 0.18, offset + 0.11, 0.046, 'sine');
+      });
+      this.playTone(523.25, 0.3, 1.42, 0.035, 'sine');
     };
     chime();
-    this.loopTimer = window.setInterval(chime, 2600);
+    this.loopTimer = window.setInterval(chime, 2900);
   }
 
   playConnectedChime() {

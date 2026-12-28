@@ -75,23 +75,27 @@ export function seededShuffle<T>(items: T[], getKey: (item: T) => string, seed: 
 /** Spreads consecutive posts by the same author apart (Instagram creator diversity). */
 function interleaveByCreator(items: Post[]): Post[] {
   if (items.length <= 2) return items;
-  const remaining = [...items];
-  const out: Post[] = [];
-  let lastAuthor = '';
-  let prevAuthor = '';
 
-  while (remaining.length > 0) {
-    let pickIdx = remaining.findIndex(
-      (p) => p.userId !== lastAuthor && p.userId !== prevAuthor
-    );
-    if (pickIdx === -1) {
-      pickIdx = remaining.findIndex((p) => p.userId !== lastAuthor);
+  // Buckets keep each creator's score order intact while round-robin selection
+  // avoids repeated Array.findIndex + splice work on large feeds.
+  const queues = new Map<string, { posts: Post[]; cursor: number }>();
+  for (const post of items) {
+    const queue = queues.get(post.userId);
+    if (queue) queue.posts.push(post);
+    else queues.set(post.userId, { posts: [post], cursor: 0 });
+  }
+
+  const out: Post[] = [];
+  let activeCreators = Array.from(queues.keys());
+  while (activeCreators.length > 0) {
+    const nextCreators: string[] = [];
+    for (const creatorId of activeCreators) {
+      const queue = queues.get(creatorId);
+      if (!queue || queue.cursor >= queue.posts.length) continue;
+      out.push(queue.posts[queue.cursor++]);
+      if (queue.cursor < queue.posts.length) nextCreators.push(creatorId);
     }
-    if (pickIdx === -1) pickIdx = 0;
-    const [picked] = remaining.splice(pickIdx, 1);
-    out.push(picked);
-    prevAuthor = lastAuthor;
-    lastAuthor = picked.userId;
+    activeCreators = nextCreators;
   }
   return out;
 }
@@ -122,10 +126,16 @@ export interface PostRankContext {
  * and interleaves creators so the feed stays diverse and genuinely fresh on every refresh.
  */
 export function rankPostsInstagramStyle(posts: Post[], ctx: PostRankContext): Post[] {
-  if (posts.length <= 1) return posts;
+  const seenPostIds = new Set<string>();
+  const candidates = posts.filter((post) => {
+    if (!post.id || seenPostIds.has(post.id)) return false;
+    seenPostIds.add(post.id);
+    return true;
+  });
+  if (candidates.length <= 1) return candidates;
   const nowMs = ctx.nowMs ?? Date.now();
 
-  const scored = posts.map((post) => {
+  const scored = candidates.map((post) => {
     const noise = seededUnitRandom(`post:${ctx.mode}:${post.id}`, ctx.seed);
     const engagement = getEngagementScore(post);
     const recency = getRecencyFactor(post.timestampMs, nowMs, ctx.mode === 'ghost' ? 12 : 56);

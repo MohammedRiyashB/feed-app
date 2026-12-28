@@ -32,8 +32,6 @@ interface StoryViewerProps {
   highlight?: StoryHighlight;
 }
 
-const STORY_DURATION_MS = 5000;
-
 export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlight }) => {
   const {
     db,
@@ -260,11 +258,14 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     const stepMs = 50;
     const timer = window.setInterval(() => {
       elapsedRef.current += stepMs;
-      if (elapsedRef.current >= STORY_DURATION_MS) {
+      const storyDurationMs = [5000, 10000, 15000, 30000].includes(Number(activeStory.durationMs))
+        ? Number(activeStory.durationMs)
+        : 5000;
+      if (elapsedRef.current >= storyDurationMs) {
         elapsedRef.current = 0;
         goNext();
       } else {
-        setProgress((elapsedRef.current / STORY_DURATION_MS) * 100);
+        setProgress((elapsedRef.current / storyDurationMs) * 100);
       }
     }, stepMs);
     return () => window.clearInterval(timer);
@@ -670,23 +671,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
               <span className="hy-double-heart" aria-hidden="true">
                 <HeartIcon active size={88} color="#ffffff" />
               </span>
-            )}
-
-            {/* Middle Audio Mute/Unmute Toggle (preserves story & song position continuously) */}
-            {parsedStory.song && !typing && !menuOpen && (
-              <button
-                type="button"
-                className={`tr-story-mid-audio ${muted ? 'is-muted' : ''} ${audioPulse ? 'is-pulse' : ''}`}
-                aria-label={muted ? 'Unmute story music' : 'Mute story music'}
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleMute();
-                }}
-              >
-                <VolumeIcon muted={muted} size={22} />
-              </button>
             )}
 
             {/* Instagram Exact Bottom Bar: Send message pill + Heart + Share (NO EMOJIS) */}

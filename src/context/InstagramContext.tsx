@@ -93,6 +93,7 @@ export interface CreateStoryPayload {
   stickerText: string;
   filter: PhotoFilter;
   isCloseFriends: boolean;
+  durationMs: number;
 }
 
 export type ActiveModal =
@@ -408,20 +409,6 @@ function bucketForTimestamp(tsMs: number): NotificationItem['bucket'] {
   if (ageHrs < 24) return 'Today';
   if (ageHrs < 24 * 7) return 'This Week';
   return 'Earlier';
-}
-
-function readLocalVerifiedExpiry(uid: string): number | null {
-  try {
-    const raw = localStorage.getItem(`feed_verified_badge_v1:${uid}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { expiresAtMs?: number };
-    const exp = Number(parsed?.expiresAtMs || 0);
-    if (exp > Date.now()) return exp;
-    localStorage.removeItem(`feed_verified_badge_v1:${uid}`);
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -816,6 +803,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 const data = d.data();
                 const fullName = String(data.fullName || data.username || 'Feed Member');
                 const username = String(data.username || 'user');
+                const verifiedUntilMs = Number(data.verifiedUntilMs || 0) || undefined;
+                if (d.id === auth.currentUser?.uid) {
+                  setVerificationExpiresAtMs(verifiedUntilMs && verifiedUntilMs > Date.now() ? verifiedUntilMs : null);
+                }
                 return {
                   id: d.id,
                   username,
@@ -824,7 +815,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   bio: String(data.bio || ''),
                   category: data.category ? String(data.category) : undefined,
                   website: data.website ? String(data.website) : undefined,
-                  verified: Boolean(data.verified) || Boolean(readLocalVerifiedExpiry(d.id)),
+                  verified: Boolean(data.verified),
+                  verifiedUntilMs,
                   followersCount: 0,
                   followingIds: [],
                   followerIds: [],
@@ -1027,6 +1019,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 stickerText: data.stickerText ? String(data.stickerText) : undefined,
                 filter: (data.filter as PhotoFilter) || 'normal',
                 isCloseFriends: Boolean(data.isCloseFriends),
+                durationMs: [5000, 10000, 15000, 30000].includes(Number(data.durationMs)) ? Number(data.durationMs) : 5000,
                 createdAt: formatRelativeTime(ts),
                 viewedByIds: [],
                 likedByIds: [],
@@ -1725,6 +1718,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const followerIds = followersByUser.get(u.id) ?? [];
       userMap.set(u.id, {
         ...u,
+        verified: Boolean(u.verified) && (!u.verifiedUntilMs || u.verifiedUntilMs > clockMs),
         followingIds,
         followerIds,
         followersCount: followerIds.length,
@@ -1946,47 +1940,43 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const currentUser: User = useMemo(() => {
     const found = db.users.find((u) => u.id === db.currentUserId);
-    const localVerified = Boolean(verificationExpiresAtMs && verificationExpiresAtMs > clockMs);
-    if (found) {
-      return localVerified && !found.verified ? { ...found, verified: true } : found;
-    }
+    if (found) return found;
     return {
       id: db.currentUserId || 'signed-out',
       username: 'user',
       fullName: 'Feed User',
       avatar: getInitialsAvatarDataUrl('F'),
       bio: '',
-      verified: localVerified,
+      verified: false,
+      verifiedUntilMs: 0,
       followersCount: 0,
       followingIds: [],
       followerIds: [],
     };
-  }, [db.users, db.currentUserId, verificationExpiresAtMs, clockMs]);
+  }, [db.users, db.currentUserId]);
 
   const claimFreeVerification = useCallback(async (): Promise<number> => {
-    const uid = auth.currentUser?.uid || db.currentUserId;
+    const user = auth.currentUser;
+    const uid = user?.uid || db.currentUserId;
+    if (!user || !uid || user.uid !== uid) {
+      throw new Error('Sign in again before activating verification.');
+    }
     const expiresAtMs = Date.now() + 365 * 24 * 60 * 60 * 1000;
-    if (!uid) return expiresAtMs;
     try {
-      localStorage.setItem(
-        `feed_verified_badge_v1:${uid}`,
-        JSON.stringify({ verified: true, grantedAtMs: Date.now(), expiresAtMs })
-      );
-    } catch {
-      // ignore storage quota errors
-    }
-    setVerificationExpiresAtMs(expiresAtMs);
-    setFsUsers((prev) =>
-      prev.map((u) => (u.id === uid ? { ...u, verified: true } : u))
-    );
-    showToast('Blue verification badge activated for 1 year!');
-    if (auth.currentUser?.uid === uid) {
-      updateDoc(doc(firestoreDb, 'users', uid), { verified: true }).catch(() => {
-        // firestore.rules keeps verified immutable on client writes unless admin-enabled;
-        // optimistic local 1-year state remains active cleanly.
+      await updateDoc(doc(firestoreDb, 'users', uid), {
+        verified: true,
+        verifiedUntilMs: expiresAtMs,
       });
+      setVerificationExpiresAtMs(expiresAtMs);
+      setFsUsers((prev) => prev.map((u) => (
+        u.id === uid ? { ...u, verified: true, verifiedUntilMs: expiresAtMs } : u
+      )));
+      showToast('Your one-year Feed verification is now synced.');
+      return expiresAtMs;
+    } catch (err) {
+      showToast('Could not sync your badge. Please try again.');
+      throw err;
     }
-    return expiresAtMs;
   }, [db.currentUserId, showToast]);
 
   const getUser = useCallback(
@@ -3005,6 +2995,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           stickerText: payload.stickerText.trim().slice(0, 80),
           filter: payload.filter,
           isCloseFriends: payload.isCloseFriends,
+          durationMs: [5000, 10000, 15000, 30000].includes(payload.durationMs) ? payload.durationMs : 5000,
           isPublic: true,
           createdAtMs: Date.now(),
         });

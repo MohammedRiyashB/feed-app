@@ -1,15 +1,28 @@
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
   onSnapshot,
+  query,
   setDoc,
+  where,
   updateDoc,
 } from 'firebase/firestore';
 import { firestoreDb } from '../firebase';
 
 export type SpaceStatus = 'live' | 'scheduled' | 'ended';
 export type SpaceRole = 'host' | 'speaker' | 'listener';
+
+export interface SpaceSignal {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  kind: 'offer' | 'answer' | 'ice';
+  description?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  createdAtMs: number;
+}
 
 export interface SpaceParticipant {
   userId: string;
@@ -270,6 +283,52 @@ export function subscribeSpaceParticipants(
     unsub();
     bc?.close();
   };
+}
+
+export function subscribeSpaceSignals(
+  spaceId: string,
+  recipientId: string,
+  onSignal: (signal: SpaceSignal) => void
+): () => void {
+  const signals = query(
+    collection(firestoreDb, 'spaces', spaceId, 'signals'),
+    where('recipientId', '==', recipientId)
+  );
+  return onSnapshot(signals, (snap) => {
+    snap.docChanges().forEach((change) => {
+      if (change.type !== 'added') return;
+      const data = change.doc.data();
+      if (data.kind !== 'offer' && data.kind !== 'answer' && data.kind !== 'ice') return;
+      onSignal({
+        id: change.doc.id,
+        senderId: String(data.senderId || ''),
+        recipientId: String(data.recipientId || ''),
+        kind: data.kind,
+        ...(data.description ? { description: data.description as RTCSessionDescriptionInit } : {}),
+        ...(data.candidate ? { candidate: data.candidate as RTCIceCandidateInit } : {}),
+        createdAtMs: Number(data.createdAtMs || Date.now()),
+      });
+    });
+  });
+}
+
+export async function sendSpaceSignal(
+  spaceId: string,
+  senderId: string,
+  recipientId: string,
+  payload: Omit<SpaceSignal, 'id' | 'senderId' | 'recipientId' | 'createdAtMs'>
+): Promise<void> {
+  if (!senderId || !recipientId || senderId === recipientId) return;
+  await addDoc(collection(firestoreDb, 'spaces', spaceId, 'signals'), {
+    senderId,
+    recipientId,
+    ...payload,
+    createdAtMs: Date.now(),
+  });
+}
+
+export async function deleteSpaceSignal(spaceId: string, signalId: string): Promise<void> {
+  await deleteDoc(doc(firestoreDb, 'spaces', spaceId, 'signals', signalId));
 }
 
 export async function createSpace(input: {

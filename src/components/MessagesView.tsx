@@ -2832,6 +2832,13 @@ export const MessagesView: React.FC = () => {
               return { ...n, reactions };
             })
           );
+          setActiveNote((prev) => {
+            if (!prev || prev.userId !== targetNote.userId) return prev;
+            const reactions = { ...(prev.reactions ?? {}) };
+            if (emoji) reactions[currentUser.id] = emoji;
+            else delete reactions[currentUser.id];
+            return { ...prev, reactions };
+          });
           if (emoji) showToast(`Reacted ${emoji} to @${targetNote.username}’s note`);
         }}
         onReplyToDm={async (targetNote, replyText) => {

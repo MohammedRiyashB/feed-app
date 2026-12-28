@@ -249,6 +249,7 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
   const [selectedSong, setSelectedSong] = useState<SongTrack | null>(() =>
     initialSongSlug ? getCachedSongBySlug(initialSongSlug) : null
   );
+  const [storyDurationMs, setStoryDurationMs] = useState<5000 | 10000 | 15000 | 30000>(5000);
   const [isCloseFriends, setIsCloseFriends] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -591,6 +592,7 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
         stickerText: stickerParts.join(' '),
         filter: activeEffect.firestoreFilter,
         isCloseFriends,
+        durationMs: storyDurationMs,
       });
       navigate('/');
     } catch (err) {
@@ -1100,6 +1102,22 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
             <div className="rb-sheet-handle" />
             <h3>Story Controls</h3>
             <div className="nf-opt-card">
+              <div className="sc-duration-control">
+                <span>Photo story duration</span>
+                <div className="sc-duration-options" role="group" aria-label="Photo story duration">
+                  {([5000, 10000, 15000, 30000] as const).map((duration) => (
+                    <button
+                      key={duration}
+                      type="button"
+                      className={storyDurationMs === duration ? 'is-active' : ''}
+                      aria-pressed={storyDurationMs === duration}
+                      onClick={() => setStoryDurationMs(duration)}
+                    >
+                      {duration / 1000}s
+                    </button>
+                  ))}
+                </div>
+              </div>
               <button
                 type="button"
                 className="nf-opt-toggle-row"

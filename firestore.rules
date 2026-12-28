@@ -63,7 +63,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return hasRequiredFields(['uid', 'username', 'fullName', 'avatar'])
-        && hasOnlyAllowedFields(['uid', 'username', 'fullName', 'avatar', 'bio', 'category', 'website', 'verified', 'followersCount', 'note', 'isOnline', 'updatedAtMs'])
+        && hasOnlyAllowedFields(['uid', 'username', 'fullName', 'avatar', 'bio', 'category', 'website', 'verified', 'verifiedUntilMs', 'followersCount', 'note', 'isOnline', 'updatedAtMs'])
         && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
         && data.username is string && data.username.size() >= 3 && data.username.size() <= 30
         && data.username.matches('^[a-z0-9._]+$')
@@ -76,6 +76,7 @@ service cloud.firestore {
         && (!('category' in data) || (data.category is string && data.category.size() <= 50))
         && (!('website' in data) || (data.website is string && data.website.size() <= 120))
         && (!('verified' in data) || data.verified is bool)
+        && (!('verifiedUntilMs' in data) || (data.verifiedUntilMs is int && data.verifiedUntilMs >= 0))
         && (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0))
         && (!('note' in data) || (data.note is string && data.note.size() <= 60))
         && (!('isOnline' in data) || data.isOnline is bool)
@@ -222,7 +223,7 @@ service cloud.firestore {
 
     function isValidStory(data) {
       return hasRequiredFields(['authorId', 'authorUsername', 'mediaSrc', 'isPublic', 'createdAtMs'])
-        && hasOnlyAllowedFields(['authorId', 'authorUsername', 'authorAvatar', 'mediaSrc', 'caption', 'stickerText', 'filter', 'isCloseFriends', 'isPublic', 'createdAtMs'])
+        && hasOnlyAllowedFields(['authorId', 'authorUsername', 'authorAvatar', 'mediaSrc', 'caption', 'stickerText', 'filter', 'isCloseFriends', 'durationMs', 'isPublic', 'createdAtMs'])
         && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
         && data.authorUsername is string && data.authorUsername.size() > 0 && data.authorUsername.size() <= 40
         && data.authorUsername.matches('^[a-z0-9._]+$')
@@ -232,6 +233,7 @@ service cloud.firestore {
         && (!('stickerText' in data) || (data.stickerText is string && data.stickerText.size() <= 80))
         && (!('filter' in data) || (data.filter in ['normal', 'clarendon', 'gingham', 'moon', 'lark', 'reyes', 'juno', 'slumber']))
         && (!('isCloseFriends' in data) || data.isCloseFriends is bool)
+        && (!('durationMs' in data) || (data.durationMs in [5000, 10000, 15000, 30000]))
         && data.isPublic is bool
         && data.createdAtMs is int && data.createdAtMs > 0;
     }
@@ -460,11 +462,22 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
         && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('verifiedUntilMs', 0) == 0
         && request.resource.data.get('followersCount', 0) == 0
         && isValidUserProfile(request.resource.data);
       allow update: if isOwner(userId)
         && isValidUserProfile(request.resource.data)
-        && areImmutableFieldsUnchanged(['uid', 'verified', 'followersCount']);
+        && (
+          areImmutableFieldsUnchanged(['uid', 'verified', 'verifiedUntilMs', 'followersCount'])
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verified', 'verifiedUntilMs'])
+            && request.resource.data.verified == true
+            && resource.data.get('verifiedUntilMs', 0) <= request.time.toMillis()
+            && request.resource.data.verifiedUntilMs is int
+            && request.resource.data.verifiedUntilMs > request.time.toMillis()
+            && request.resource.data.verifiedUntilMs <= request.time.toMillis() + 31536000000
+          )
+        );
       allow delete: if isOwner(userId);
     }
 
@@ -961,6 +974,41 @@ service cloud.firestore {
               ]))
           );
         allow delete: if isAuthenticated() && (request.auth.uid == participantUid || isSpaceHost(spaceId));
+      }
+
+      // WebRTC room media is carried directly peer-to-peer. Firestore transports
+      // only short-lived SDP/ICE setup messages addressed to one room participant.
+      match /signals/{signalId} {
+        allow get, list: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+        allow create: if isAuthenticated()
+          && request.resource.data.keys().hasAll(['senderId','recipientId','kind','createdAtMs'])
+          && request.resource.data.keys().hasOnly(['senderId','recipientId','kind','description','candidate','createdAtMs'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.recipientId is string
+          && request.resource.data.recipientId != request.auth.uid
+          && exists(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.resource.data.recipientId))
+          && request.resource.data.kind in ['offer','answer','ice']
+          && request.resource.data.createdAtMs is int
+          && request.resource.data.createdAtMs > 0
+          && (
+            (request.resource.data.kind in ['offer','answer']
+              && request.resource.data.keys().hasAll(['description'])
+              && request.resource.data.description is map
+              && request.resource.data.description.type in ['offer','answer']
+              && request.resource.data.description.sdp is string
+              && request.resource.data.description.sdp.size() > 0
+              && request.resource.data.description.sdp.size() <= 30000
+              && !('candidate' in request.resource.data))
+            || (request.resource.data.kind == 'ice'
+              && request.resource.data.keys().hasAll(['candidate'])
+              && request.resource.data.candidate is map
+              && request.resource.data.candidate.candidate is string
+              && request.resource.data.candidate.candidate.size() <= 3000
+              && !('description' in request.resource.data))
+          );
+        allow update: if false;
+        allow delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
       }
     }
 
