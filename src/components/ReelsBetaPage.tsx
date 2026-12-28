@@ -491,6 +491,7 @@ export const ReelsBetaPage: React.FC = () => {
   const { navigate } = useRouter();
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
+  const reelTouchStartRef = useRef<{ y: number; time: number; top: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [reels, setReels] = useState<ReelRecord[]>([]);
@@ -930,7 +931,37 @@ export const ReelsBetaPage: React.FC = () => {
         </div>
       )}
 
-      <div ref={scrollRef} className="fr-feed-scroll" onScroll={onScroll}>
+      <div
+        ref={scrollRef}
+        className="fr-feed-scroll"
+        onScroll={onScroll}
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          if (!touch || !scrollRef.current) return;
+          reelTouchStartRef.current = {
+            y: touch.clientY,
+            time: performance.now(),
+            top: scrollRef.current.scrollTop,
+          };
+        }}
+        onTouchEnd={(event) => {
+          const start = reelTouchStartRef.current;
+          const touch = event.changedTouches[0];
+          const root = scrollRef.current;
+          reelTouchStartRef.current = null;
+          if (!start || !touch || !root || root.clientHeight <= 0) return;
+          const distance = start.y - touch.clientY;
+          const elapsed = Math.max(1, performance.now() - start.time);
+          const speed = Math.abs(distance) / elapsed;
+          if (Math.abs(distance) < 55 || speed < 0.35) return;
+          const direction = distance > 0 ? 1 : -1;
+          const steps = speed > 2.2 && Math.abs(distance) > 180 ? 3 : speed > 1.15 && Math.abs(distance) > 110 ? 2 : 1;
+          const startIndex = Math.round(start.top / root.clientHeight);
+          const targetIndex = Math.max(0, Math.min(visibleReels.length - 1, startIndex + direction * steps));
+          if (targetIndex === startIndex) return;
+          root.scrollTo({ top: targetIndex * root.clientHeight, behavior: 'smooth' });
+        }}
+      >
         {loading ? (
           <div className="fr-feed-state fr-instant-state" aria-hidden="true" />
         ) : visibleReels.length === 0 ? (
