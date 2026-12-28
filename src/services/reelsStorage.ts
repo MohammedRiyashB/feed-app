@@ -104,13 +104,18 @@ export async function uploadReelToDistributedNetwork(
     throw new Error('This storage network currently accepts videos up to ' + (status.maxFileBytes / (1024 * 1024)).toFixed(0) + ' MB.');
   }
   const token = await getToken();
+  const userId = auth.currentUser?.uid;
+  if (!userId) throw new Error('Your sign-in expired. Sign in again before uploading.');
+  const uploadIdentity = new TextEncoder().encode(userId + '\\n' + file.name + '\\n' + file.size + '\\n' + file.lastModified);
+  const identityHash = await crypto.subtle.digest('SHA-256', uploadIdentity);
+  const clientUploadKey = 'feed-reels-' + Array.from(new Uint8Array(identityHash)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const initResponse = await fetch(endpointUrl('/v1/uploads/initiate'), {
     method: 'POST',
     headers: { ...authHeaders(token), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       fileName: file.name, contentType: file.type || 'video/mp4', totalBytes: file.size,
       chunkSizeBytes: 8 * 1024 * 1024, requestedReplicas: 3,
-      contentHashAlgorithm: 'sha256', visibility: 'public',
+      contentHashAlgorithm: 'sha256', visibility: 'public', clientUploadKey,
     }),
   });
   if (!initResponse.ok) throw new Error('Could not start distributed upload (' + initResponse.status + ').');

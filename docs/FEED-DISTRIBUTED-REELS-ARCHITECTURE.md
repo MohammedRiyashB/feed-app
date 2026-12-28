@@ -36,7 +36,7 @@ Authenticated with a Firebase ID token. Request fields:
 - contentHashAlgorithm (sha256)
 - visibility (public)
 
-Response: uploadId, chunkSizeBytes, and optionally receivedChunks for resumable uploads.
+Response: uploadId, chunkSizeBytes, and optionally receivedChunks for resumable uploads. The client sends a stable clientUploadKey derived from the signed-in user and file identity; the coordinator must return the same in-progress upload session for repeated initiate calls with the same authenticated user and key, so already-acknowledged chunks can be skipped after reconnecting.
 
 ### PUT /v1/uploads/{uploadId}/chunks/{index}
 
