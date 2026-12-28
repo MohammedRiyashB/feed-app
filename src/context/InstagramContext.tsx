@@ -2315,19 +2315,39 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (targetUid: string) => {
       const uid = auth.currentUser?.uid;
       if (!uid || !targetUid || targetUid === uid) return;
-      setCloseFriendIds((prev) => {
-        const exists = prev.includes(targetUid);
-        const next = exists ? prev.filter((id) => id !== targetUid) : [...prev, targetUid];
-        try {
-          localStorage.setItem(`feed_close_friends_v1:${uid}`, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        showToast(exists ? 'Removed from Close Friends' : 'Added to Close Friends');
-        return next;
-      });
+
+      const exists = closeFriendIds.includes(targetUid);
+      const next = exists
+        ? closeFriendIds.filter((id) => id !== targetUid)
+        : [...closeFriendIds, targetUid];
+
+      setCloseFriendIds(next);
+      try {
+        localStorage.setItem(`feed_close_friends_v1:${uid}`, JSON.stringify(next));
+      } catch {
+        // Local preference remains usable if browser storage is unavailable.
+      }
+
+      // Mirror the list as one owner-scoped edge per friend so Firestore can
+      // enforce Close Friends reactions without trusting a client-supplied array.
+      const edgeRef = doc(firestoreDb, 'closeFriends', `${uid}_${targetUid}`);
+      if (exists) {
+        void deleteDoc(edgeRef).catch((err) => {
+          console.warn('Close Friends sync failed:', err);
+        });
+      } else {
+        void setDoc(edgeRef, {
+          ownerId: uid,
+          friendId: targetUid,
+          createdAtMs: Date.now(),
+        }).catch((err) => {
+          console.warn('Close Friends sync failed:', err);
+        });
+      }
+
+      showToast(exists ? 'Removed from Close Friends' : 'Added to Close Friends');
     },
-    [showToast]
+    [closeFriendIds, showToast]
   );
 
   const createHighlight = useCallback(
