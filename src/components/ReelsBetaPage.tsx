@@ -10,7 +10,6 @@ import { firestoreDb } from '../firebase';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
-import { PageHeader } from './NavigationShell';
 
 const REELS_API_BASE = 'https://feed-akol.onrender.com';
 const MAX_REEL_BYTES = 20 * 1024 * 1024;
@@ -30,162 +29,253 @@ interface ReelRecord {
   height: number;
 }
 
-interface ReelCardProps {
+type AuthUser = { getIdToken: () => Promise<string> };
+type FeedMode = 'foryou' | 'following';
+
+const ReelGlyph: React.FC<{
+  name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
+  size?: number;
+  filled?: boolean;
+}> = ({ name, size = 25, filled = false }) => {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.9,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true as const,
+  };
+
+  if (name === 'back') return <svg {...common}><path d="M19 12H5M12 19l-7-7 7-7" /></svg>;
+  if (name === 'plus') return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>;
+  if (name === 'heart') return <svg {...common} fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'currentColor' : 'currentColor'}><path d="M20.8 8.7c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z" /></svg>;
+  if (name === 'comment') return <svg {...common}><path d="M20.2 11.2a8.2 8.2 0 0 1-8.2 8.2 8.8 8.8 0 0 1-4-.9L3 20l1.5-4.1a8.2 8.2 0 1 1 15.7-4.7Z" /></svg>;
+  if (name === 'share') return <svg {...common}><path d="m21 3-7.3 18-3.9-7.8L2 9.3 21 3Z" /><path d="M9.8 13.2 21 3" /></svg>;
+  if (name === 'more') return <svg {...common} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>;
+  if (name === 'volume') return <svg {...common}><path d="M4 10v4h3l5 4V6l-5 4H4Z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>;
+  if (name === 'mute') return <svg {...common}><path d="M4 10v4h3l5 4V6l-5 4H4Z" /><path d="m17 9 5 6m0-6-5 6" /></svg>;
+  if (name === 'play') return <svg {...common} fill="currentColor" stroke="none"><path d="M7 4.8c0-.8.9-1.3 1.6-.9l11 7.1a1.2 1.2 0 0 1 0 2L8.6 20c-.7.5-1.6-.1-1.6-.9V4.8Z" /></svg>;
+  if (name === 'close') return <svg {...common}><path d="m6 6 12 12M18 6 6 18" /></svg>;
+  if (name === 'music') return <svg {...common}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>;
+  return <svg {...common}><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 14h10l1-14M9 7V4h6v3" /></svg>;
+};
+
+interface ReelSlideProps {
   reel: ReelRecord;
-  authUser: { getIdToken: () => Promise<string> };
+  authUser: AuthUser;
   currentUserId: string;
-  onDelete: (reelId: string) => void;
+  active: boolean;
+  onComments: (reel: ReelRecord) => void;
+  onDelete: (id: string) => void;
+  onShare: (reel: ReelRecord) => void;
+  onProfile: (username: string) => void;
 }
 
-const ReelCard: React.FC<ReelCardProps> = ({ reel, authUser, currentUserId, onDelete }) => {
+const ReelSlide: React.FC<ReelSlideProps> = ({
+  reel,
+  authUser,
+  currentUserId,
+  active,
+  onComments,
+  onDelete,
+  onShare,
+  onProfile,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [videoError, setVideoError] = useState('');
+  const [muted, setMuted] = useState(true);
+  const [liked, setLiked] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+  const [heartBurst, setHeartBurst] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    if (!active || videoUrl) return;
+    let alive = true;
     const loadPlayback = async () => {
       try {
         const token = await authUser.getIdToken();
         const response = await fetch(
           REELS_API_BASE + '/api/reels/' + encodeURIComponent(reel.id) + '/playback',
-          {
-            method: 'POST',
-            headers: { Authorization: 'Bearer ' + token },
-          }
+          { method: 'POST', headers: { Authorization: 'Bearer ' + token } }
         );
         const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Unable to prepare video playback.');
-        if (active) setVideoUrl(REELS_API_BASE + result.url);
+        if (!response.ok) throw new Error(result.error || 'Unable to prepare this Reel.');
+        if (alive) setVideoUrl(REELS_API_BASE + result.url);
       } catch (error) {
-        if (active) {
-          setVideoError(error instanceof Error ? error.message : 'Video could not be loaded.');
-        }
+        if (alive) setVideoError(error instanceof Error ? error.message : 'Video could not be loaded.');
       }
     };
     void loadPlayback();
-    return () => {
-      active = false;
-    };
-  }, [authUser, reel.id]);
+    return () => { alive = false; };
+  }, [active, authUser, reel.id, videoUrl]);
 
-  const dateLabel = Number.isFinite(reel.createdAtMs)
-    ? new Date(reel.createdAtMs).toLocaleDateString()
-    : '';
-  const sizeLabel = (reel.sizeBytes / (1024 * 1024)).toFixed(1) + ' MB';
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = muted;
+    if (active && videoUrl) {
+      video.play().then(() => setPaused(false)).catch(() => setPaused(true));
+    } else {
+      video.pause();
+    }
+  }, [active, muted, videoUrl]);
+
+  const togglePlayback = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      video.play().then(() => setPaused(false)).catch(() => setPaused(true));
+    } else {
+      video.pause();
+      setPaused(true);
+    }
+  };
+
+  const like = () => {
+    setLiked(true);
+    setHeartBurst(true);
+    window.setTimeout(() => setHeartBurst(false), 760);
+  };
+
+  const openProfile = () => {
+    if (reel.ownerUsername) onProfile(reel.ownerUsername);
+  };
+
+  const captionLong = reel.caption.length > 112;
+  const captionText = captionExpanded || !captionLong
+    ? reel.caption
+    : reel.caption.slice(0, 112) + '…';
 
   return (
-    <article
-      style={{
-        minWidth: 0,
-        borderRadius: 19,
-        overflow: 'hidden',
-        border: '1px solid var(--ig-border)',
-        background: 'var(--ig-card, var(--ig-bg))',
-      }}
-    >
-      <div style={{ position: 'relative', width: '100%', aspectRatio: '9 / 16', background: '#090909' }}>
+    <section className="fr-slide" aria-label={'Reel by ' + (reel.ownerName || reel.ownerUsername || 'FEED user')}>
+      <div className="fr-frame">
         {videoUrl ? (
           <video
+            ref={videoRef}
+            className="fr-video"
             src={videoUrl}
-            controls
             playsInline
-            preload="metadata"
-            style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#090909' }}
+            loop
+            muted={muted}
+            preload={active ? 'auto' : 'none'}
+            onClick={togglePlayback}
+            onDoubleClick={like}
+            onPlay={() => setPaused(false)}
+            onPause={() => setPaused(true)}
+            onError={() => setVideoError('This video could not be played. Refresh the Reels feed.')}
+            aria-label="Reel video. Tap to pause or play; double-tap to like."
           />
         ) : (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'grid',
-              placeItems: 'center',
-              padding: 18,
-              color: '#fff',
-              textAlign: 'center',
-            }}
-          >
-            <div>
-              <ReelsIcon size={30} />
-              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>
-                {videoError || 'Preparing video…'}
-              </div>
-            </div>
+          <div className="fr-video-loading">
+            {videoError ? <span>{videoError}</span> : <><span className="fr-spinner" /><span>Loading Reel</span></>}
           </div>
         )}
-      </div>
-      <div style={{ padding: 13 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-          {reel.ownerAvatar ? (
-            <img
-              src={reel.ownerAvatar}
-              alt=""
-              style={{ width: 31, height: 31, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-            />
-          ) : (
-            <div
-              style={{
-                width: 31,
-                height: 31,
-                borderRadius: '50%',
-                display: 'grid',
-                placeItems: 'center',
-                background: 'rgba(118,86,232,.18)',
-                color: '#a58cf5',
-                fontWeight: 800,
-                flexShrink: 0,
-              }}
-            >
-              {(reel.ownerName || 'F').slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12, fontWeight: 750, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {reel.ownerName || 'FEED user'}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--ig-muted, #8b8b96)' }}>
-              @{reel.ownerUsername || 'user'} · {dateLabel}
-            </div>
+
+        {paused && videoUrl && (
+          <button type="button" className="fr-play-overlay" onClick={togglePlayback} aria-label="Play Reel">
+            <ReelGlyph name="play" size={34} />
+          </button>
+        )}
+
+        {heartBurst && (
+          <div className="fr-heart-burst" aria-hidden="true">
+            <ReelGlyph name="heart" size={82} filled />
           </div>
+        )}
+
+        <div className="fr-media-shade" />
+
+        <aside className="fr-action-rail" aria-label="Reel actions">
+          <button
+            type="button"
+            className={'fr-action ' + (liked ? 'is-liked' : '')}
+            onClick={() => setLiked((value) => !value)}
+            aria-label={liked ? 'Unlike Reel' : 'Like Reel'}
+            title="Like"
+          >
+            <ReelGlyph name="heart" size={29} filled={liked} />
+            <span>{liked ? 'Liked' : 'Like'}</span>
+          </button>
+          <button type="button" className="fr-action" onClick={() => onComments(reel)} aria-label="Comments" title="Comments">
+            <ReelGlyph name="comment" size={28} />
+            <span>Comment</span>
+          </button>
+          <button type="button" className="fr-action" onClick={() => onShare(reel)} aria-label="Share Reel" title="Share">
+            <ReelGlyph name="share" size={27} />
+            <span>Share</span>
+          </button>
           {reel.ownerId === currentUserId && (
-            <button
-              type="button"
-              onClick={() => onDelete(reel.id)}
-              aria-label="Delete Reel"
-              title="Delete Reel"
-              style={{
-                padding: '7px 9px',
-                borderRadius: 9,
-                color: '#ff6d78',
-                background: 'rgba(255,80,100,.10)',
-                fontSize: 11,
-                fontWeight: 750,
-              }}
-            >
-              Delete
+            <button type="button" className="fr-action" onClick={() => onDelete(reel.id)} aria-label="Delete Reel" title="Delete">
+              <ReelGlyph name="trash" size={25} />
+              <span>Delete</span>
             </button>
           )}
+          <button
+            type="button"
+            className="fr-volume-button"
+            onClick={() => setMuted((value) => !value)}
+            aria-label={muted ? 'Turn sound on' : 'Mute video'}
+            title={muted ? 'Turn sound on' : 'Mute'}
+          >
+            <ReelGlyph name={muted ? 'mute' : 'volume'} size={20} />
+          </button>
+        </aside>
+
+        <div className="fr-reel-details">
+          <div className="fr-owner-row">
+            <button type="button" className="fr-owner" onClick={openProfile} aria-label={'Open ' + reel.ownerUsername + ' profile'}>
+              {reel.ownerAvatar ? (
+                <img src={reel.ownerAvatar} alt="" className="fr-avatar" />
+              ) : (
+                <span className="fr-avatar fr-avatar-fallback">{(reel.ownerName || 'F').slice(0, 1).toUpperCase()}</span>
+              )}
+              <span className="fr-owner-name">{reel.ownerUsername || reel.ownerName || 'feeduser'}</span>
+            </button>
+            <button type="button" className="fr-follow-cta" onClick={openProfile}>View profile</button>
+          </div>
+          {reel.caption && (
+            <div className="fr-caption">
+              <span>{captionText}</span>
+              {captionLong && (
+                <button type="button" className="fr-caption-more" onClick={() => setCaptionExpanded((value) => !value)}>
+                  {captionExpanded ? 'less' : 'more'}
+                </button>
+              )}
+            </div>
+          )}
+          <div className="fr-audio-line">
+            <ReelGlyph name="music" size={14} />
+            <span>Original audio · {reel.ownerUsername || 'FEED'}</span>
+          </div>
         </div>
-        {reel.caption && (
-          <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            {reel.caption}
-          </p>
-        )}
-        <div style={{ marginTop: 8, fontSize: 10, color: 'var(--ig-muted, #8b8b96)' }}>
-          {sizeLabel}{reel.durationSeconds ? ' · ' + reel.durationSeconds + ' sec' : ''}
-        </div>
+
+        <button type="button" className="fr-sound-chip" onClick={() => setMuted((value) => !value)} aria-label={muted ? 'Unmute' : 'Mute'}>
+          <ReelGlyph name={muted ? 'mute' : 'volume'} size={16} />
+        </button>
       </div>
-    </article>
+    </section>
   );
 };
 
 export const ReelsBetaPage: React.FC = () => {
   const { currentUser, authUser, authReady, showToast } = useInstagram();
   const { navigate } = useRouter();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [reels, setReels] = useState<ReelRecord[]>([]);
+  const [followedIds, setFollowedIds] = useState<string[]>([]);
+  const [feedMode, setFeedMode] = useState<FeedMode>('foryou');
+  const [activeReelId, setActiveReelId] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [commentsReel, setCommentsReel] = useState<ReelRecord | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [caption, setCaption] = useState('');
@@ -206,11 +296,7 @@ export const ReelsBetaPage: React.FC = () => {
     setRefreshing(true);
     try {
       const result = await getDocs(
-        query(
-          collection(firestoreDb, 'reels'),
-          where('visibility', '==', 'public'),
-          limit(50)
-        )
+        query(collection(firestoreDb, 'reels'), where('visibility', '==', 'public'), limit(100))
       );
       const records = result.docs.map((item) => ({
         id: item.id,
@@ -218,6 +304,7 @@ export const ReelsBetaPage: React.FC = () => {
       }));
       records.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
       setReels(records);
+      setActiveReelId(records[0]?.id || '');
       setError('');
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Could not load Reels.');
@@ -237,6 +324,21 @@ export const ReelsBetaPage: React.FC = () => {
   }, [authReady, authUser, loadReels]);
 
   useEffect(() => {
+    if (!authUser || !currentUser.id) return;
+    let active = true;
+    getDocs(query(
+      collection(firestoreDb, 'follows'),
+      where('followerId', '==', currentUser.id),
+      limit(200)
+    )).then((result) => {
+      if (active) setFollowedIds(result.docs.map((item) => String(item.data().targetId || '')));
+    }).catch(() => {
+      if (active) setFollowedIds([]);
+    });
+    return () => { active = false; };
+  }, [authUser, currentUser.id]);
+
+  useEffect(() => {
     let active = true;
     fetch(REELS_API_BASE + '/api/reels/status')
       .then((response) => response.json())
@@ -246,9 +348,7 @@ export const ReelsBetaPage: React.FC = () => {
       .catch(() => {
         if (active) setStorageReady(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -264,6 +364,42 @@ export const ReelsBetaPage: React.FC = () => {
     return () => URL.revokeObjectURL(url);
   }, [selectedFile]);
 
+  useEffect(() => {
+    if (!composerOpen && !commentsReel) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [composerOpen, commentsReel]);
+
+  const visibleReels = feedMode === 'following'
+    ? reels.filter((reel) => followedIds.includes(reel.ownerId) || reel.ownerId === currentUser.id)
+    : reels;
+
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    setActiveReelId(visibleReels[0]?.id || '');
+  }, [feedMode, visibleReels.length]);
+
+  const onScroll = () => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const slides = Array.from(root.querySelectorAll<HTMLElement>('.fr-slide'));
+    if (!slides.length) return;
+    const center = root.scrollTop + root.clientHeight * 0.5;
+    let closest = slides[0];
+    let distance = Math.abs(closest.offsetTop + closest.offsetHeight * 0.5 - center);
+    for (let i = 1; i < slides.length; i += 1) {
+      const nextDistance = Math.abs(slides[i].offsetTop + slides[i].offsetHeight * 0.5 - center);
+      if (nextDistance < distance) {
+        closest = slides[i];
+        distance = nextDistance;
+      }
+    }
+    const nextId = closest.dataset.reelId || '';
+    if (nextId) setActiveReelId(nextId);
+  };
+
   const chooseVideo = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files && event.target.files[0];
     event.target.value = '';
@@ -273,7 +409,7 @@ export const ReelsBetaPage: React.FC = () => {
       return;
     }
     if (file.size > MAX_REEL_BYTES) {
-      setError('This video is ' + (file.size / (1024 * 1024)).toFixed(1) + ' MB. The current Telegram playback limit is 20 MB.');
+      setError('This video is ' + (file.size / (1024 * 1024)).toFixed(1) + ' MB. The current in-app playback limit is 20 MB.');
       return;
     }
     setError('');
@@ -291,12 +427,9 @@ export const ReelsBetaPage: React.FC = () => {
     setError('');
     try {
       const idToken = await authUser.getIdToken();
-      const avatar =
-        currentUser.avatar &&
-        /^https?:\/\//i.test(currentUser.avatar) &&
-        currentUser.avatar.length <= 1200
-          ? currentUser.avatar
-          : '';
+      const avatar = currentUser.avatar && /^https?:\/\//i.test(currentUser.avatar) && currentUser.avatar.length <= 1200
+        ? currentUser.avatar
+        : '';
       const response = await new Promise<{ ok: boolean; status: number; body: any }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', REELS_API_BASE + '/api/reels/upload');
@@ -315,11 +448,7 @@ export const ReelsBetaPage: React.FC = () => {
         };
         xhr.onload = () => {
           let body: any = {};
-          try {
-            body = JSON.parse(xhr.responseText || '{}');
-          } catch {
-            body = {};
-          }
+          try { body = JSON.parse(xhr.responseText || '{}'); } catch { body = {}; }
           resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, body });
         };
         xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection and retry.'));
@@ -327,11 +456,7 @@ export const ReelsBetaPage: React.FC = () => {
         xhr.onabort = () => reject(new Error('Upload cancelled.'));
         xhr.send(selectedFile);
       });
-
-      if (!response.ok) {
-        throw new Error(response.body.error || ('Upload failed (' + response.status + ').'));
-      }
-
+      if (!response.ok) throw new Error(response.body.error || ('Upload failed (' + response.status + ').'));
       setUploadProgress(100);
       setSelectedFile(null);
       setCaption('');
@@ -363,242 +488,180 @@ export const ReelsBetaPage: React.FC = () => {
     }
   };
 
-  return (
-    <div style={{ width: '100%', maxWidth: 1100, margin: '0 auto', padding: '0 18px 44px' }}>
-      <PageHeader
-        title="Reels"
-        right={
-          <button
-            type="button"
-            onClick={() => setComposerOpen((value) => !value)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 7,
-              padding: '9px 13px',
-              borderRadius: 999,
-              color: '#fff',
-              background: '#7656e8',
-              fontSize: 12,
-              fontWeight: 800,
-            }}
-          >
-            <span style={{ fontSize: 17, lineHeight: 1 }}>＋</span> Create Reel
-          </button>
-        }
-      />
+  const shareReel = async (reel: ReelRecord) => {
+    const shareUrl = window.location.origin + '/reels';
+    const shareData = {
+      title: 'FEED Reel',
+      text: (reel.caption ? reel.caption + ' · ' : '') + '@' + (reel.ownerUsername || 'FEED'),
+      url: shareUrl,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Reels link copied.');
+      } else {
+        showToast('Sharing is not supported on this browser.');
+      }
+    } catch (shareError) {
+      if (shareError instanceof Error && shareError.name !== 'AbortError') {
+        showToast('Could not share this Reel.');
+      }
+    }
+  };
 
-      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 9, margin: '12px 0 20px' }}>
-        <span
-          style={{
-            padding: '5px 9px',
-            borderRadius: 999,
-            color: '#a58cf5',
-            background: 'rgba(118,86,232,.14)',
-            fontSize: 10,
-            fontWeight: 850,
-            letterSpacing: '.06em',
-          }}
-        >
-          BETA
-        </span>
-        <span style={{ fontSize: 12, color: 'var(--ig-muted, #8b8b96)' }}>
-          Reels only · video storage is separate from posts and stories
-        </span>
-        <span style={{ marginLeft: 'auto', fontSize: 11, color: storageReady ? '#25b982' : '#d59c45' }}>
-          {storageReady === null ? 'Checking storage…' : storageReady ? 'Telegram storage connected' : 'Storage connection unavailable'}
-        </span>
+  if (!authReady) {
+    return <div className="fr-auth-state"><span className="fr-spinner" />Preparing your Reels…</div>;
+  }
+
+  if (!authUser) {
+    return (
+      <div className="fr-auth-state">
+        <ReelsIcon size={42} />
+        <h1>Reels</h1>
+        <p>Sign in to FEED to watch and publish short videos.</p>
+        <button type="button" className="fr-primary-button" onClick={() => navigate('/login')}>Sign in</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fr-page">
+      <div className="fr-topbar">
+        <button type="button" className="fr-back-button" onClick={() => navigate('/')} aria-label="Back to FEED">
+          <ReelGlyph name="back" size={23} />
+        </button>
+        <div className="fr-feed-tabs" role="tablist" aria-label="Reels feed">
+          <button type="button" role="tab" aria-selected={feedMode === 'foryou'} className={feedMode === 'foryou' ? 'is-active' : ''} onClick={() => setFeedMode('foryou')}>For you</button>
+          <button type="button" role="tab" aria-selected={feedMode === 'following'} className={feedMode === 'following' ? 'is-active' : ''} onClick={() => setFeedMode('following')}>Following</button>
+        </div>
+        <span className="fr-beta-label">BETA</span>
+        <button type="button" className="fr-create-button" onClick={() => { setError(''); setComposerOpen(true); }} aria-label="Create a Reel" title="Create a Reel">
+          <ReelGlyph name="plus" size={25} />
+        </button>
       </div>
 
-      {!authReady ? (
-        <div style={{ padding: 30, textAlign: 'center', color: 'var(--ig-muted, #8b8b96)' }}>Loading account…</div>
-      ) : !authUser ? (
-        <section style={{ padding: 28, borderRadius: 20, border: '1px solid var(--ig-border)', textAlign: 'center' }}>
-          <ReelsIcon size={36} />
-          <h2 style={{ margin: '12px 0 6px', fontSize: 19 }}>Sign in to view Reels</h2>
-          <p style={{ color: 'var(--ig-muted, #8b8b96)', fontSize: 13 }}>Sign in to FEED to browse and publish public Reels.</p>
-          <button
-            type="button"
-            onClick={() => navigate('/login')}
-            style={{ marginTop: 12, padding: '10px 17px', borderRadius: 999, color: '#fff', background: '#7656e8', fontWeight: 800 }}
-          >
-            Sign in
-          </button>
-        </section>
-      ) : (
-        <>
-          {composerOpen && (
-            <section
-              style={{
-                marginBottom: 22,
-                padding: 17,
-                borderRadius: 20,
-                border: '1px solid var(--ig-border)',
-                background: 'var(--ig-card, var(--ig-bg))',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Create a Reel</h2>
-                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ig-muted, #8b8b96)' }}>
-                    MP4 · up to 20 MB · public
-                  </p>
-                </div>
-                <button type="button" onClick={() => setComposerOpen(false)} style={{ padding: 7, fontSize: 20, color: 'var(--ig-muted, #8b8b96)' }} aria-label="Close uploader">×</button>
-              </div>
+      {error && !composerOpen && (
+        <div className="fr-error-toast" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError('')} aria-label="Dismiss error"><ReelGlyph name="close" size={17} /></button>
+        </div>
+      )}
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="video/mp4,.mp4"
-                onChange={chooseVideo}
-                style={{ display: 'none' }}
+      <div ref={scrollRef} className="fr-feed-scroll" onScroll={onScroll}>
+        {loading ? (
+          <div className="fr-feed-state"><span className="fr-spinner" /><span>Loading Reels…</span></div>
+        ) : visibleReels.length === 0 ? (
+          <div className="fr-feed-state fr-empty-state">
+            <div className="fr-empty-icon"><ReelsIcon size={38} /></div>
+            <h2>{feedMode === 'following' ? 'No Reels from followed accounts' : 'Your Reels feed starts here'}</h2>
+            <p>{feedMode === 'following' ? 'Follow people on FEED and their public Reels will appear here.' : 'Be the first to share a short video with the FEED community.'}</p>
+            <button type="button" className="fr-primary-button" onClick={() => setComposerOpen(true)}>
+              <ReelGlyph name="plus" size={18} /> Create a Reel
+            </button>
+            <button type="button" className="fr-text-button" onClick={() => void loadReels()} disabled={refreshing}>
+              {refreshing ? 'Refreshing…' : 'Refresh feed'}
+            </button>
+          </div>
+        ) : (
+          visibleReels.map((reel, index) => (
+            <div className="fr-slide-wrap" key={reel.id} data-reel-id={reel.id}>
+              <ReelSlide
+                reel={reel}
+                authUser={authUser}
+                currentUserId={currentUser.id}
+                active={activeReelId ? activeReelId === reel.id : index === 0}
+                onComments={setCommentsReel}
+                onDelete={deleteReel}
+                onShare={shareReel}
+                onProfile={(username) => navigate('/@' + username)}
               />
+            </div>
+          ))
+        )}
+      </div>
 
-              {!selectedFile ? (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    width: '100%',
-                    minHeight: 150,
-                    marginTop: 15,
-                    borderRadius: 16,
-                    border: '1.5px dashed var(--ig-border)',
-                    background: 'rgba(118,86,232,.06)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    gap: 9,
-                    color: 'var(--ig-text)',
+      {commentsReel && (
+        <div className="fr-modal-backdrop" role="presentation" onClick={() => setCommentsReel(null)}>
+          <section className="fr-sheet fr-comments-sheet" role="dialog" aria-modal="true" aria-label="Comments" onClick={(event) => event.stopPropagation()}>
+            <div className="fr-sheet-handle" />
+            <div className="fr-sheet-head">
+              <strong>Comments</strong>
+              <button type="button" onClick={() => setCommentsReel(null)} aria-label="Close comments"><ReelGlyph name="close" size={21} /></button>
+            </div>
+            <div className="fr-comments-empty">
+              <ReelGlyph name="comment" size={34} />
+              <strong>Comments are coming soon</strong>
+              <span>Reel comments are not enabled in this beta yet.</span>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {composerOpen && (
+        <div className="fr-modal-backdrop" role="presentation" onClick={() => { if (!uploading) setComposerOpen(false); }}>
+          <section className="fr-sheet fr-composer-sheet" role="dialog" aria-modal="true" aria-label="Create a Reel" onClick={(event) => event.stopPropagation()}>
+            <div className="fr-sheet-handle" />
+            <div className="fr-sheet-head">
+              <div>
+                <strong>Create Reel</strong>
+                <span>MP4 · up to 20 MB · public</span>
+              </div>
+              <button type="button" onClick={() => { if (!uploading) { setComposerOpen(false); setSelectedFile(null); } }} aria-label="Close uploader" disabled={uploading}>
+                <ReelGlyph name="close" size={21} />
+              </button>
+            </div>
+
+            <input ref={fileInputRef} type="file" accept="video/mp4,.mp4" onChange={chooseVideo} hidden />
+
+            {!selectedFile ? (
+              <button type="button" className="fr-picker-zone" onClick={() => fileInputRef.current?.click()}>
+                <div className="fr-picker-icon"><ReelsIcon size={34} /></div>
+                <strong>Select a video</strong>
+                <span>Choose an MP4 from your device</span>
+              </button>
+            ) : (
+              <div className="fr-upload-preview">
+                <video
+                  src={previewUrl}
+                  controls
+                  playsInline
+                  onLoadedMetadata={(event) => {
+                    setDurationSeconds(Math.max(0, Math.round(event.currentTarget.duration || 0)));
+                    setVideoWidth(event.currentTarget.videoWidth || 0);
+                    setVideoHeight(event.currentTarget.videoHeight || 0);
                   }}
-                >
-                  <ReelsIcon size={32} />
-                  <strong style={{ fontSize: 14 }}>Choose an MP4 video</strong>
-                  <span style={{ fontSize: 11, color: 'var(--ig-muted, #8b8b96)' }}>Select a video from your phone</span>
-                </button>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 180px) minmax(0, 1fr)', gap: 14, alignItems: 'start', marginTop: 15 }}>
-                  <video
-                    src={previewUrl}
-                    controls
-                    playsInline
-                    onLoadedMetadata={(event) => {
-                      setDurationSeconds(Math.max(0, Math.round(event.currentTarget.duration || 0)));
-                      setVideoWidth(event.currentTarget.videoWidth || 0);
-                      setVideoHeight(event.currentTarget.videoHeight || 0);
-                    }}
-                    style={{ width: '100%', maxHeight: 260, aspectRatio: '9 / 16', objectFit: 'contain', borderRadius: 12, background: '#090909' }}
-                  />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 750, overflowWrap: 'anywhere' }}>{selectedFile.name}</div>
-                    <div style={{ marginTop: 5, fontSize: 11, color: 'var(--ig-muted, #8b8b96)' }}>
+                />
+                <div className="fr-upload-fields">
+                  <div className="fr-file-details">
+                    <strong>{selectedFile.name}</strong>
+                    <span>
                       {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB
                       {durationSeconds ? ' · ' + durationSeconds + ' sec' : ''}
                       {videoWidth && videoHeight ? ' · ' + videoWidth + '×' + videoHeight : ''}
-                    </div>
-                    <textarea
-                      value={caption}
-                      onChange={(event) => setCaption(event.target.value.slice(0, 1000))}
-                      maxLength={1000}
-                      rows={4}
-                      placeholder="Write a caption…"
-                      style={{
-                        width: '100%',
-                        resize: 'vertical',
-                        marginTop: 13,
-                        padding: 11,
-                        borderRadius: 12,
-                        border: '1px solid var(--ig-border)',
-                        background: 'var(--ig-bg)',
-                        color: 'var(--ig-text)',
-                        fontSize: 13,
-                        outline: 'none',
-                      }}
-                    />
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                      <button
-                        type="button"
-                        disabled={uploading}
-                        onClick={() => setSelectedFile(null)}
-                        style={{ padding: '9px 13px', borderRadius: 999, border: '1px solid var(--ig-border)', fontSize: 12, fontWeight: 700 }}
-                      >
-                        Change video
-                      </button>
-                      <button
-                        type="button"
-                        disabled={uploading}
-                        onClick={() => void uploadReel()}
-                        style={{ padding: '9px 16px', borderRadius: 999, color: '#fff', background: uploading ? '#7969b5' : '#7656e8', fontSize: 12, fontWeight: 850, opacity: uploading ? 0.75 : 1 }}
-                      >
-                        {uploading ? 'Uploading ' + uploadProgress + '%' : 'Share Reel'}
-                      </button>
-                    </div>
+                    </span>
+                  </div>
+                  <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 1000))} maxLength={1000} rows={3} placeholder="Write a caption…" />
+                  <div className="fr-upload-actions">
+                    <button type="button" className="fr-secondary-button" onClick={() => setSelectedFile(null)} disabled={uploading}>Change video</button>
+                    <button type="button" className="fr-primary-button" onClick={() => void uploadReel()} disabled={uploading}>
+                      {uploading ? 'Uploading ' + uploadProgress + '%' : 'Share Reel'}
+                    </button>
                   </div>
                 </div>
-              )}
+              </div>
+            )}
 
-              {uploading && (
-                <div style={{ marginTop: 14, height: 5, borderRadius: 99, background: 'rgba(118,86,232,.15)', overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: uploadProgress + '%', borderRadius: 99, background: '#8f72f1', transition: 'width .15s linear' }} />
-                </div>
-              )}
-              <p style={{ margin: '12px 0 0', fontSize: 11, lineHeight: 1.5, color: 'var(--ig-muted, #8b8b96)' }}>
-                Uploads are stored only in the private FEED MEDIA STORAGE Telegram channel. Keep this MP4 at or below 20 MB for in-app playback.
-              </p>
-            </section>
-          )}
-
-          {error && (
-            <div role="alert" style={{ marginBottom: 16, padding: '11px 13px', borderRadius: 12, background: 'rgba(230,70,85,.10)', color: '#e46c78', fontSize: 12 }}>
-              {error}
+            {uploading && <div className="fr-progress"><span style={{ width: uploadProgress + '%' }} /></div>}
+            {error && <div className="fr-modal-error" role="alert">{error}</div>}
+            <div className="fr-storage-note">
+              <span className={'fr-storage-dot ' + (storageReady ? 'is-ready' : '')} />
+              {storageReady === null ? 'Checking video storage…' : storageReady ? 'Video storage connected' : 'Storage connection unavailable'}
+              <span>Videos are stored separately from posts and stories.</span>
             </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 13 }}>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Latest Reels</h2>
-            <button
-              type="button"
-              onClick={() => void loadReels()}
-              disabled={refreshing}
-              style={{ padding: '7px 10px', borderRadius: 999, border: '1px solid var(--ig-border)', fontSize: 11, fontWeight: 700 }}
-            >
-              {refreshing ? 'Refreshing…' : 'Refresh'}
-            </button>
-          </div>
-
-          {loading ? (
-            <div style={{ padding: 30, textAlign: 'center', color: 'var(--ig-muted, #8b8b96)' }}>Loading Reels…</div>
-          ) : reels.length === 0 ? (
-            <section style={{ padding: '42px 20px', borderRadius: 20, border: '1px solid var(--ig-border)', textAlign: 'center' }}>
-              <ReelsIcon size={42} />
-              <h3 style={{ margin: '12px 0 5px', fontSize: 18 }}>Your Reels feed starts here</h3>
-              <p style={{ maxWidth: 390, margin: '0 auto', fontSize: 12, lineHeight: 1.6, color: 'var(--ig-muted, #8b8b96)' }}>
-                Publish the first short video. It will appear here for everyone signed in to FEED.
-              </p>
-              <button
-                type="button"
-                onClick={() => setComposerOpen(true)}
-                style={{ marginTop: 15, padding: '10px 16px', borderRadius: 999, color: '#fff', background: '#7656e8', fontSize: 12, fontWeight: 800 }}
-              >
-                Create first Reel
-              </button>
-            </section>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 235px), 1fr))', gap: 15, alignItems: 'start' }}>
-              {reels.map((reel) => (
-                <ReelCard
-                  key={reel.id}
-                  reel={reel}
-                  authUser={authUser}
-                  currentUserId={currentUser.id}
-                  onDelete={deleteReel}
-                />
-              ))}
-            </div>
-          )}
-        </>
+          </section>
+        </div>
       )}
     </div>
   );
