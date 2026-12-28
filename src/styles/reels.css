@@ -1173,3 +1173,8 @@
     aspect-ratio: 9 / 16;
   }
 }
+
+/* FEED_REELS_SEEKBAR_HIDE */
+.rb-shell--reels .fr-player-timeline {
+  display: none !important;
+}
