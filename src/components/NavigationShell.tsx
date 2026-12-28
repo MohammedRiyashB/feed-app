@@ -13,7 +13,7 @@ import {
   BookmarkIcon,
   ChartIcon,
   DraftsIcon,
-  ExploreIcon,
+  ReelsIcon,
   HeartIcon,
   HomeIcon,
   LogOutIcon,
@@ -142,6 +142,7 @@ export const NavigationShell: React.FC = () => {
 
   const isHome = parsed.page === 'home';
   const isSearch = parsed.page === 'explore';
+  const isReels = parsed.page === 'reels';
   const isActivity = parsed.page === 'activity';
   const isChat = parsed.page === 'chat';
   const isCreate = parsed.page === 'create';
@@ -180,6 +181,13 @@ export const NavigationShell: React.FC = () => {
           </span>
         </button>
       ))}
+      <button type="button" className="rb-menu-item" onClick={() => go('/chat')}>
+        <span className="rb-menu-item-left">
+          <MessagesIcon size={18} />
+          <span>Messages</span>
+        </span>
+        {unreadMessages > 0 && <span className="rb-menu-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
+      </button>
       <button type="button" className="rb-menu-item" onClick={() => go('/spaces')}>
         <span className="rb-menu-item-left">
           <SpacesIcon size={18} />
@@ -315,7 +323,7 @@ export const NavigationShell: React.FC = () => {
             title="Search (/search)"
             aria-label="Search"
           >
-            <ExploreIcon active={isSearch} size={25} />
+            <SearchIcon active={isSearch} size={25} />
           </button>
 
           <button
@@ -345,17 +353,16 @@ export const NavigationShell: React.FC = () => {
           </button>
 
           <button
-            id="nav-messages"
+            id="nav-reels"
             type="button"
-            className={`rb-rail-btn ${isChat ? 'is-active' : ''}`}
-            onClick={() => go('/chat')}
-            title="Chat (/chat)"
-            aria-label="Chat"
+            className={`rb-rail-btn ${isReels ? 'is-active' : ''}`}
+            onClick={() => go('/reels')}
+            title="Reels Beta (/reels)"
+            aria-label="Reels Beta"
+            style={{ position: 'relative' }}
           >
-            <MessagesIcon active={isChat} size={25} />
-            {unreadMessages > 0 && (
-              <span className="rb-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
-            )}
+            <ReelsIcon active={isReels} size={25} />
+            <span style={{ position: 'absolute', top: -5, right: -9, padding: '1px 4px', borderRadius: 5, background: '#7656e8', color: '#fff', fontSize: 7, lineHeight: 1.25, fontWeight: 800, letterSpacing: '.03em' }}>BETA</span>
           </button>
 
           <button
@@ -551,16 +558,16 @@ export const NavigationShell: React.FC = () => {
         </button>
 
         <button
-          id="mobile-messages-btn"
+          id="mobile-reels-btn"
           type="button"
-          className={`rb-dock-btn ${isChat ? 'is-active' : ''}`}
-          aria-label="Chat"
-          onClick={() => go('/chat')}
+          className={`rb-dock-btn ${isReels ? 'is-active' : ''}`}
+          aria-label="Reels Beta"
+          title="Reels Beta"
+          onClick={() => go('/reels')}
+          style={{ position: 'relative' }}
         >
-          <MessagesIcon active={isChat} size={24} />
-          {unreadMessages > 0 && (
-            <span className="rb-dock-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
-          )}
+          <ReelsIcon active={isReels} size={24} />
+          <span style={{ position: 'absolute', top: -5, right: -9, padding: '1px 4px', borderRadius: 5, background: '#7656e8', color: '#fff', fontSize: 7, lineHeight: 1.25, fontWeight: 800, letterSpacing: '.03em' }}>BETA</span>
         </button>
 
         <button
