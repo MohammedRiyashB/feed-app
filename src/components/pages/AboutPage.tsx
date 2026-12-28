@@ -20,7 +20,7 @@ export const AboutPage: React.FC<{ standalone?: boolean }> = ({ standalone = fal
         <div className="fp-brand-row">
           <InstagramGlyph size={36} />
           <InstagramWordmark height={28} />
-          <span className="fp-badge">v2.0.4</span>
+          <span className="fp-badge">v2.0.5</span>
         </div>
         <p className="fp-lead">
           Feed brings fast threads, photo stories, friend notes, Live Spaces audio rooms, music
