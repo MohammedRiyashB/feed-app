@@ -12,7 +12,6 @@ interface NotesTrayProps {
   currentUser: User;
   users: User[];
   notes: UserNote[];
-  closeFriendIds: string[];
   onOpenComposer: () => void;
   onOpenMyNote: (note: UserNote) => void;
   onOpenNote: (note: UserNote) => void;
@@ -22,7 +21,6 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
   currentUser,
   users,
   notes,
-  closeFriendIds,
   onOpenComposer,
   onOpenMyNote,
   onOpenNote,

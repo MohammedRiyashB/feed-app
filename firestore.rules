@@ -457,6 +457,32 @@ service cloud.firestore {
     }
 
 
+    function isValidHighlight(data) {
+      return data.keys().hasAll(['userId','title','createdAtMs','updatedAtMs'])
+        && data.keys().hasOnly(['userId','title','createdAtMs','updatedAtMs'])
+        && data.userId is string && data.userId == request.auth.uid
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 28
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.updatedAtMs is int && data.updatedAtMs >= data.createdAtMs;
+    }
+
+    function isValidHighlightItem(data, itemId) {
+      return data.keys().hasAll(['highlightId','userId','storyId','order','mediaSrc','filter','isCloseFriends','durationMs','createdAtMs'])
+        && data.keys().hasOnly(['highlightId','userId','storyId','order','mediaSrc','caption','stickerText','filter','isCloseFriends','durationMs','createdAtMs'])
+        && data.highlightId is string && data.highlightId.size() > 0 && data.highlightId.size() <= 128
+        && data.userId is string && data.userId == request.auth.uid
+        && data.storyId is string && data.storyId.size() > 0 && data.storyId.size() <= 128
+        && itemId == data.highlightId + '_' + data.storyId
+        && data.order is int && data.order >= 0 && data.order < 100
+        && data.mediaSrc is string && data.mediaSrc.size() > 0 && data.mediaSrc.size() <= 450000
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 300))
+        && (!('stickerText' in data) || (data.stickerText is string && data.stickerText.size() <= 80))
+        && data.filter is string && data.filter.size() > 0 && data.filter.size() <= 40
+        && data.isCloseFriends is bool
+        && data.durationMs in [5000,10000,15000,30000]
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
     match /users/{userId} {
       allow get, list: if isAuthenticated();
       allow create: if isOwner(userId)
@@ -801,6 +827,28 @@ service cloud.firestore {
         && request.resource.data.state in ['accepted', 'hidden']
         && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0;
       allow delete: if isOwner(userId);
+    }
+
+    match /highlights/{highlightId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && isOwner(request.resource.data.userId)
+        && isValidHighlight(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && isValidHighlight(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /highlightItems/{itemId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && isValidHighlightItem(request.resource.data, itemId)
+        && exists(/databases/$(database)/documents/highlights/$(request.resource.data.highlightId))
+        && get(/databases/$(database)/documents/highlights/$(request.resource.data.highlightId)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
     match /notifications/{notifId} {

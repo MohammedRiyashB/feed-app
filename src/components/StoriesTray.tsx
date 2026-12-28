@@ -22,15 +22,9 @@ export const StoriesTray: React.FC = () => {
     const myStories = map.get(currentUser.id) ?? [];
     const myFollowing = new Set(currentUser.followingIds ?? []);
 
-    // Mutual-follow friends only (real-time via Firestore snapshots in InstagramContext)
-    const mutualFriends = db.users
-      .filter((u) => {
-        if (u.id === currentUser.id) return false;
-        if (!map.has(u.id)) return false;
-        const iFollowThem = myFollowing.has(u.id);
-        const theyFollowMe = Array.isArray(u.followingIds) && u.followingIds.includes(currentUser.id);
-        return iFollowThem && theyFollowMe;
-      })
+    // Public Stories from accounts the viewer follows, live from Firestore.
+    const followedUsers = db.users
+      .filter((u) => u.id !== currentUser.id && map.has(u.id) && myFollowing.has(u.id))
       .map((u) => {
         const items = map.get(u.id)!;
         const allSeen = items.every((s) => s.viewedByIds.includes(currentUser.id));
@@ -39,7 +33,7 @@ export const StoriesTray: React.FC = () => {
       })
       .sort((a, b) => Number(a.allSeen) - Number(b.allSeen));
 
-    return { myStories, others: mutualFriends };
+    return { myStories, others: followedUsers };
   }, [db.stories, db.users, currentUser.id, currentUser.followingIds]);
 
   const syncScrollArrows = useCallback(() => {

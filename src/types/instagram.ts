@@ -101,6 +101,7 @@ export interface StoryItem {
   isCloseFriends?: boolean;
   durationMs?: number;
   createdAt: string;
+  createdAtMs?: number;
   viewedByIds: string[];
   likedByIds: string[];
 }

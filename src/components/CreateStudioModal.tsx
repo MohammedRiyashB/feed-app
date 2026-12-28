@@ -133,6 +133,7 @@ export const CreateStudioModal: React.FC<{
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [stickerText, setStickerText] = useState('');
   const [isCloseFriends, setIsCloseFriends] = useState(false);
+  const [storyDurationMs, setStoryDurationMs] = useState(5000);
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState(false);
@@ -663,7 +664,7 @@ export const CreateStudioModal: React.FC<{
           stickerText,
           filter,
           isCloseFriends,
-          durationMs: 5000,
+          durationMs: storyDurationMs,
         });
       } else {
         const hasVideo = selectedAssets[0]?.isVideo;
@@ -1783,6 +1784,19 @@ export const CreateStudioModal: React.FC<{
                         value={stickerText}
                         onChange={(e) => setStickerText(e.target.value)}
                       />
+                      <label className="ig-toggle-row">
+                        <span>Photo story duration</span>
+                        <select
+                          value={storyDurationMs}
+                          onChange={(e) => setStoryDurationMs(Number(e.target.value))}
+                          aria-label="Photo story duration"
+                        >
+                          <option value={5000}>5 seconds</option>
+                          <option value={10000}>10 seconds</option>
+                          <option value={15000}>15 seconds</option>
+                          <option value={30000}>30 seconds</option>
+                        </select>
+                      </label>
                       <label className="ig-toggle-row">
                         <span>Close Friends ring</span>
                         <input

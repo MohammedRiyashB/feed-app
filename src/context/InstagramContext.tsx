@@ -183,8 +183,8 @@ interface InstagramContextValue {
   togglePinPost: (postId: string) => void;
   closeFriendIds: string[];
   toggleCloseFriend: (userId: string) => void;
-  createHighlight: (title: string, storyIds: string[]) => void;
-  deleteHighlight: (highlightId: string) => void;
+  createHighlight: (title: string, storyIds: string[]) => Promise<void>;
+  deleteHighlight: (highlightId: string) => Promise<void>;
   sendTypingPulse: (recipientId: string, threadId: string, typing: boolean) => void;
   dmKeyControlDocs: { id: string; senderId: string; recipientId: string; threadId: string; text: string; createdAtMs: number }[];
   allHashtags: string[];
@@ -539,6 +539,25 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [pinnedPostId, setPinnedPostId] = useState<string | null>(null);
   const [closeFriendIds, setCloseFriendIds] = useState<string[]>([]);
   const [userHighlights, setUserHighlights] = useState<StoryHighlight[]>([]);
+  const [fsHighlightMeta, setFsHighlightMeta] = useState<
+    { id: string; userId: string; title: string; createdAtMs: number }[]
+  >([]);
+  const [fsHighlightItems, setFsHighlightItems] = useState<
+    {
+      id: string;
+      highlightId: string;
+      userId: string;
+      storyId: string;
+      order: number;
+      mediaSrc: string;
+      caption?: string;
+      stickerText?: string;
+      filter?: PhotoFilter;
+      isCloseFriends: boolean;
+      durationMs: number;
+      createdAtMs: number;
+    }[]
+  >([]);
   const [verificationExpiresAtMs, setVerificationExpiresAtMs] = useState<number | null>(null);
   const [clockMs, setClockMs] = useState<number>(() => Date.now());
 
@@ -583,7 +602,40 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     try {
       const hlRaw = localStorage.getItem(`feed_highlights_v1:${uid}`);
-      setUserHighlights(hlRaw ? (JSON.parse(hlRaw) as StoryHighlight[]) : []);
+      const localHighlights = hlRaw ? (JSON.parse(hlRaw) as StoryHighlight[]) : [];
+      setUserHighlights(localHighlights);
+      // Migrate legacy device-only Highlights to shared Firestore records. Each
+      // media item has its own bounded document to stay under Firestore's limit.
+      void Promise.all(localHighlights.map(async (highlight) => {
+        const safeItems = (highlight.items || []).filter((story) =>
+          typeof story.mediaSrc === 'string' && story.mediaSrc.length > 0 && story.mediaSrc.length <= 450000
+        );
+        if (!highlight.id || !highlight.title || safeItems.length === 0) return;
+        const createdAtMs = Date.now();
+        await setDoc(doc(firestoreDb, 'highlights', highlight.id), {
+          userId: uid,
+          title: highlight.title.slice(0, 28),
+          createdAtMs,
+          updatedAtMs: createdAtMs,
+        }, { merge: true });
+        await Promise.all(safeItems.map((story, order) => setDoc(
+          doc(firestoreDb, 'highlightItems', `${highlight.id}_${story.id}`),
+          {
+            highlightId: highlight.id,
+            userId: uid,
+            storyId: story.id,
+            order,
+            mediaSrc: story.mediaSrc,
+            ...(story.caption ? { caption: story.caption.slice(0, 300) } : {}),
+            ...(story.stickerText ? { stickerText: story.stickerText.slice(0, 80) } : {}),
+            filter: story.filter || 'normal',
+            isCloseFriends: Boolean(story.isCloseFriends),
+            durationMs: [5000, 10000, 15000, 30000].includes(Number(story.durationMs)) ? Number(story.durationMs) : 5000,
+            createdAtMs: Number(story.createdAtMs) || createdAtMs,
+          },
+          { merge: true }
+        )));
+      })).catch((err) => console.warn('Legacy Highlight sync failed:', err));
     } catch {
       setUserHighlights([]);
     }
@@ -675,6 +727,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFsCollectionsMeta([]);
       setFsCollectionItems([]);
       setFsStories([]);
+      setFsHighlightMeta([]);
+      setFsHighlightItems([]);
       setFsStoryLikes([]);
       setFsStoryViews([]);
       setFsMessages([]);
@@ -1021,6 +1075,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 isCloseFriends: Boolean(data.isCloseFriends),
                 durationMs: [5000, 10000, 15000, 30000].includes(Number(data.durationMs)) ? Number(data.durationMs) : 5000,
                 createdAt: formatRelativeTime(ts),
+                createdAtMs: ts,
                 viewedByIds: [],
                 likedByIds: [],
               });
@@ -1028,6 +1083,47 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             setFsStories(list);
           },
           logErr('stories')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(firestoreDb, 'highlights'),
+          (snap) => {
+            setFsHighlightMeta(snap.docs.map((d) => ({
+              id: d.id,
+              userId: String(d.data().userId || ''),
+              title: String(d.data().title || 'Highlight').slice(0, 28),
+              createdAtMs: Number(d.data().createdAtMs || Date.now()),
+            })));
+          },
+          logErr('highlights')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(firestoreDb, 'highlightItems'),
+          (snap) => {
+            setFsHighlightItems(snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                highlightId: String(data.highlightId || ''),
+                userId: String(data.userId || ''),
+                storyId: String(data.storyId || ''),
+                order: Number(data.order || 0),
+                mediaSrc: String(data.mediaSrc || ''),
+                ...(typeof data.caption === 'string' ? { caption: data.caption } : {}),
+                ...(typeof data.stickerText === 'string' ? { stickerText: data.stickerText } : {}),
+                filter: (data.filter as PhotoFilter) || 'normal',
+                isCloseFriends: Boolean(data.isCloseFriends),
+                durationMs: [5000, 10000, 15000, 30000].includes(Number(data.durationMs)) ? Number(data.durationMs) : 5000,
+                createdAtMs: Number(data.createdAtMs || Date.now()),
+              };
+            }).filter((item) => item.highlightId && item.storyId && item.mediaSrc));
+          },
+          logErr('highlightItems')
         )
       );
 
@@ -1344,7 +1440,12 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 bucket: item.bucket,
                 read: item.read,
               }));
-            setFsNotifications(list);
+            setFsNotifications((previous) => {
+              if (list.length === 0) return previous;
+              const merged = new Map(previous.map((item) => [item.id, item]));
+              list.forEach((item) => merged.set(item.id, item));
+              return Array.from(merged.values());
+            });
           },
           logErr('notifications')
         )
@@ -1900,13 +2001,49 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       postIds: itemsByCol.get(col.id) ?? [],
     }));
 
+    const sharedHighlights: StoryHighlight[] = fsHighlightMeta
+      .slice()
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      .map((meta) => {
+        const items: StoryItem[] = fsHighlightItems
+          .filter((item) => item.highlightId === meta.id && item.userId === meta.userId)
+          .sort((a, b) => a.order - b.order)
+          .map((item) => ({
+            id: item.storyId,
+            userId: item.userId,
+            mediaSrc: item.mediaSrc,
+            ...(item.caption ? { caption: item.caption } : {}),
+            ...(item.stickerText ? { stickerText: item.stickerText } : {}),
+            filter: item.filter || 'normal',
+            isCloseFriends: item.isCloseFriends,
+            durationMs: item.durationMs,
+            createdAt: formatRelativeTime(item.createdAtMs),
+            createdAtMs: item.createdAtMs,
+            viewedByIds: [],
+            likedByIds: [],
+          }));
+        return {
+          id: meta.id,
+          userId: meta.userId,
+          title: meta.title,
+          coverSrc: items[0]?.mediaSrc || '',
+          items,
+        };
+      })
+      .filter((highlight) => highlight.items.length > 0);
+    const sharedHighlightIds = new Set(sharedHighlights.map((highlight) => highlight.id));
+    const highlights = [
+      ...sharedHighlights,
+      ...userHighlights.filter((highlight) => !sharedHighlightIds.has(highlight.id)),
+    ];
+
     return {
       currentUserId: activeUid,
       theme,
       users: Array.from(userMap.values()),
       posts,
       stories,
-      highlights: userHighlights,
+      highlights,
       threads: Array.from(threadMap.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs),
       notifications: fsNotifications,
       collections,
@@ -1932,6 +2069,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fsGroupMessages,
     fsChatPrefs,
     fsNotifications,
+    fsHighlightMeta,
+    fsHighlightItems,
     recentSearches,
     theme,
     userHighlights,
@@ -2321,40 +2460,83 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const createHighlight = useCallback(
-    (title: string, storyIds: string[]) => {
+    async (title: string, storyIds: string[]) => {
       const uid = auth.currentUser?.uid;
       const cleanTitle = title.trim().slice(0, 28);
       if (!uid || !cleanTitle || storyIds.length === 0) return;
-      const picked = db.stories.filter((s) => storyIds.includes(s.id));
+      const picked = db.stories.filter((story) => storyIds.includes(story.id));
       if (picked.length === 0) return;
+      if (picked.some((story) => !story.mediaSrc || story.mediaSrc.length > 450000)) {
+        showToast('One selected story is too large to save as a Highlight.');
+        return;
+      }
+      const highlightRef = doc(collection(firestoreDb, 'highlights'));
+      const createdAtMs = Date.now();
       const hl: StoryHighlight = {
-        id: `hl_${Date.now()}`,
+        id: highlightRef.id,
         userId: uid,
         title: cleanTitle,
         coverSrc: picked[0].mediaSrc,
         items: picked,
       };
-      setUserHighlights((prev) => {
-        const next = [hl, ...prev];
-        try {
-          localStorage.setItem(`feed_highlights_v1:${uid}`, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
+      try {
+        await setDoc(highlightRef, {
+          userId: uid,
+          title: cleanTitle,
+          createdAtMs,
+          updatedAtMs: createdAtMs,
+        });
+        await Promise.all(picked.map((story, order) => setDoc(
+          doc(firestoreDb, 'highlightItems', `${highlightRef.id}_${story.id}`),
+          {
+            highlightId: highlightRef.id,
+            userId: uid,
+            storyId: story.id,
+            order,
+            mediaSrc: story.mediaSrc,
+            ...(story.caption ? { caption: story.caption.slice(0, 300) } : {}),
+            ...(story.stickerText ? { stickerText: story.stickerText.slice(0, 80) } : {}),
+            filter: story.filter || 'normal',
+            isCloseFriends: Boolean(story.isCloseFriends),
+            durationMs: [5000, 10000, 15000, 30000].includes(Number(story.durationMs)) ? Number(story.durationMs) : 5000,
+            createdAtMs: Number(story.createdAtMs) || createdAtMs,
+          }
+        )));
+        showToast(`Created shared Highlight "${cleanTitle}"`);
+      } catch (err) {
+        console.error('Create Highlight error:', err);
+        setUserHighlights((previous) => {
+          const next = [hl, ...previous.filter((item) => item.id !== hl.id)];
+          try {
+            localStorage.setItem(`feed_highlights_v1:${uid}`, JSON.stringify(next));
+          } catch {
+            // Keep the in-memory copy if local storage is unavailable.
+          }
+          return next;
+        });
+        showToast('Highlight saved on this device, but cloud sync failed. Check Firestore Rules.');
+      }
       setModal({ type: 'none' });
-      showToast(`Created highlight "${cleanTitle}"`);
     },
     [db.stories, showToast]
   );
 
   const deleteHighlight = useCallback(
-    (highlightId: string) => {
+    async (highlightId: string) => {
       const uid = auth.currentUser?.uid;
       if (!uid) return;
-      setUserHighlights((prev) => {
-        const next = prev.filter((h) => h.id !== highlightId);
+      const items = fsHighlightItems.filter((item) => item.highlightId === highlightId && item.userId === uid);
+      try {
+        await Promise.all(items.map((item) => deleteDoc(doc(firestoreDb, 'highlightItems', item.id))));
+        await deleteDoc(doc(firestoreDb, 'highlights', highlightId));
+        showToast('Highlight removed');
+      } catch (err) {
+        console.error('Delete Highlight error:', err);
+        showToast('Could not delete this Highlight. Check Firestore Rules.');
+        return;
+      }
+      setUserHighlights((previous) => {
+        const next = previous.filter((item) => item.id !== highlightId);
         try {
           localStorage.setItem(`feed_highlights_v1:${uid}`, JSON.stringify(next));
         } catch {
@@ -2362,9 +2544,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         return next;
       });
-      showToast('Highlight removed');
     },
-    [showToast]
+    [fsHighlightItems, showToast]
   );
 
   const sendTypingPulse = useCallback((recipientId: string, threadId: string, typing: boolean) => {
