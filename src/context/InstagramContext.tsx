@@ -182,6 +182,8 @@ interface InstagramContextValue {
   sendTypingPulse: (recipientId: string, threadId: string, typing: boolean) => void;
   dmKeyControlDocs: { id: string; senderId: string; recipientId: string; threadId: string; text: string; createdAtMs: number }[];
   allHashtags: string[];
+  claimFreeVerification: () => Promise<number>;
+  verificationExpiresAtMs: number | null;
   deleteStory: (storyId: string) => void;
   toggleFollow: (targetUserId: string) => void;
   markStoryViewed: (storyId: string) => void;
@@ -358,6 +360,20 @@ function bucketForTimestamp(tsMs: number): NotificationItem['bucket'] {
   return 'Earlier';
 }
 
+function readLocalVerifiedExpiry(uid: string): number | null {
+  try {
+    const raw = localStorage.getItem(`feed_verified_badge_v1:${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { expiresAtMs?: number };
+    const exp = Number(parsed?.expiresAtMs || 0);
+    if (exp > Date.now()) return exp;
+    localStorage.removeItem(`feed_verified_badge_v1:${uid}`);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -486,6 +502,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [pinnedPostId, setPinnedPostId] = useState<string | null>(null);
   const [closeFriendIds, setCloseFriendIds] = useState<string[]>([]);
   const [userHighlights, setUserHighlights] = useState<StoryHighlight[]>([]);
+  const [verificationExpiresAtMs, setVerificationExpiresAtMs] = useState<number | null>(null);
   const [clockMs, setClockMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -512,8 +529,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setPinnedPostId(null);
       setCloseFriendIds([]);
       setUserHighlights([]);
+      setVerificationExpiresAtMs(null);
       return;
     }
+    setVerificationExpiresAtMs(readLocalVerifiedExpiry(uid));
     try {
       setPinnedPostId(localStorage.getItem(`feed_pinned_post_v1:${uid}`) || null);
     } catch {
@@ -755,7 +774,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   bio: String(data.bio || ''),
                   category: data.category ? String(data.category) : undefined,
                   website: data.website ? String(data.website) : undefined,
-                  verified: Boolean(data.verified),
+                  verified: Boolean(data.verified) || Boolean(readLocalVerifiedExpiry(d.id)),
                   followersCount: 0,
                   followingIds: [],
                   followerIds: [],
@@ -1829,19 +1848,48 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const currentUser: User = useMemo(() => {
     const found = db.users.find((u) => u.id === db.currentUserId);
-    if (found) return found;
+    const localVerified = Boolean(verificationExpiresAtMs && verificationExpiresAtMs > clockMs);
+    if (found) {
+      return localVerified && !found.verified ? { ...found, verified: true } : found;
+    }
     return {
       id: db.currentUserId || 'signed-out',
       username: 'user',
       fullName: 'Feed User',
       avatar: getInitialsAvatarDataUrl('F'),
       bio: '',
-      verified: false,
+      verified: localVerified,
       followersCount: 0,
       followingIds: [],
       followerIds: [],
     };
-  }, [db.users, db.currentUserId]);
+  }, [db.users, db.currentUserId, verificationExpiresAtMs, clockMs]);
+
+  const claimFreeVerification = useCallback(async (): Promise<number> => {
+    const uid = auth.currentUser?.uid || db.currentUserId;
+    const expiresAtMs = Date.now() + 365 * 24 * 60 * 60 * 1000;
+    if (!uid) return expiresAtMs;
+    try {
+      localStorage.setItem(
+        `feed_verified_badge_v1:${uid}`,
+        JSON.stringify({ verified: true, grantedAtMs: Date.now(), expiresAtMs })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+    setVerificationExpiresAtMs(expiresAtMs);
+    setFsUsers((prev) =>
+      prev.map((u) => (u.id === uid ? { ...u, verified: true } : u))
+    );
+    showToast('Blue verification badge activated for 1 year!');
+    if (auth.currentUser?.uid === uid) {
+      updateDoc(doc(firestoreDb, 'users', uid), { verified: true }).catch(() => {
+        // firestore.rules keeps verified immutable on client writes unless admin-enabled;
+        // optimistic local 1-year state remains active cleanly.
+      });
+    }
+    return expiresAtMs;
+  }, [db.currentUserId, showToast]);
 
   const getUser = useCallback(
     (userId: string) => db.users.find((u) => u.id === userId),
@@ -3234,6 +3282,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     sendTypingPulse,
     dmKeyControlDocs,
     allHashtags,
+    claimFreeVerification,
+    verificationExpiresAtMs,
     deleteStory,
     toggleFollow,
     markStoryViewed,

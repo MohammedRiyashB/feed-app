@@ -30,6 +30,7 @@ export type ParsedRoute =
   | { page: 'spaces'; spaceId?: string; create?: boolean }
   | { page: 'communities'; communityId?: string }
   | { page: 'info'; topic: InfoTopic }
+  | { page: 'getVerified' }
   | { page: 'settings'; section?: SettingsSectionId }
   | {
       page: 'profile';
@@ -156,6 +157,9 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
   }
   if (firstLow === 'storage' || firstLow === 'media-storage') {
     return { page: 'info', topic: 'storage' };
+  }
+  if (firstLow === 'get-verified' || firstLow === 'claim-badge' || firstLow === 'verify-account') {
+    return { page: 'getVerified' };
   }
   if (firstLow === 'verified') return { page: 'info', topic: 'verified' };
 

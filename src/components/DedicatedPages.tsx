@@ -111,15 +111,16 @@ export const PostPermalinkPage: React.FC<{ postId: string }> = ({ postId }) => {
                   onClick={() => navigate(`/@${commenter.username}`)}
                 />
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13.5 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13.5, flexWrap: 'wrap' }}>
                     <strong
                       style={{ cursor: 'pointer' }}
                       onClick={() => navigate(`/@${commenter.username}`)}
                     >
-                      {commenter.username}
+                      {commenter.fullName}
                     </strong>
                     {commenter.verified && <VerifiedBadge size={12} />}
-                    <span style={{ color: 'var(--rb-ink-2)', fontSize: 12 }}>{c.createdAt}</span>
+                    <span style={{ color: 'var(--rb-ink-2)', fontSize: 12 }}>@{commenter.username}</span>
+                    <span style={{ color: 'var(--rb-ink-2)', fontSize: 12 }}>· {c.createdAt}</span>
                     {pending && (
                       <span className="tr-pending-pill" style={{ marginTop: 0 }}>Pending</span>
                     )}

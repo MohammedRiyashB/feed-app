@@ -175,7 +175,7 @@ export const ActivityView: React.FC = () => {
 
                   <div className="hy-act-content">
                     <div className="hy-act-top">
-                      <strong>{actor.username}</strong>
+                      <strong>{actor.fullName}</strong>
                       {actor.verified && <VerifiedBadge size={12} />}
                       <span className="hy-muted">{n.createdAt}</span>
                     </div>
@@ -229,10 +229,10 @@ export const ActivityView: React.FC = () => {
                   onClick={() => openProfile(u.id)}
                 >
                   <div className="hy-act-top">
-                    <strong>{u.username}</strong>
+                    <strong>{u.fullName}</strong>
                     {u.verified && <VerifiedBadge size={12} />}
                   </div>
-                  <p className="hy-act-text">{u.fullName}</p>
+                  <p className="hy-act-text">@{u.username}</p>
                 </button>
                 <button
                   type="button"
