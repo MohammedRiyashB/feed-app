@@ -4,6 +4,7 @@ import { FeedAnimatedMark } from './components/FeedBrandMotion';
 import { HomeFeed } from './components/HomeFeed';
 import { ModalsRoot } from './components/Modals';
 import { NavigationShell } from './components/NavigationShell';
+import { SwipeNavShell } from './components/SwipeNavShell';
 import { ThreadsModalsRoot } from './components/ThreadsModals';
 import { CallProvider } from './context/CallContext';
 import { InstagramProvider, useInstagram } from './context/InstagramContext';
@@ -300,40 +301,46 @@ const AppWorkspace: React.FC = () => {
       : parsed.page;
 
   const isChat = parsed.page === 'chat';
+  const isStoryCamera = parsed.page === 'create' && parsed.mode === 'story';
 
   return (
-    <div className={`rb-shell rb-shell--${parsed.page}`} data-page={parsed.page}>
-      <NavigationShell />
+    <div
+      className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''}`}
+      data-page={isStoryCamera ? 'story' : parsed.page}
+    >
+      {!isStoryCamera && <NavigationShell />}
 
-      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''}`}>
+      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''}`}>
         {authBanner}
-        <div key={pageKey} className="rb-route-stage">
-          <Suspense fallback={<PageFallback />}>
-            {parsed.page === 'home' && <HomeFeed />}
-            {parsed.page === 'explore' && <ExploreView />}
-            {parsed.page === 'activity' && <ActivityView />}
-            {parsed.page === 'chat' && <MessagesView />}
-            {parsed.page === 'settings' && <SettingsView />}
-            {parsed.page === 'post' && <PostPermalinkPage postId={parsed.postId} />}
-            {parsed.page === 'audio' && <SongPage slug={parsed.slug} />}
-            {parsed.page === 'location' && <LocationPage locationSlug={parsed.slug} />}
-            {parsed.page === 'insights' && <InsightsPage postId={parsed.postId} />}
-            {parsed.page === 'drafts' && <DraftsPage />}
-            {parsed.page === 'saved' && <SavedPage />}
-            {parsed.page === 'likes' && <LikesPage />}
-            {parsed.page === 'closeFriends' && <CloseFriendsPage />}
-            {parsed.page === 'create' && (
-              <CreatePage
-                initialMode={parsed.mode}
-                quotedPostId={parsed.quotedPostId}
-                initialSongSlug={parsed.songSlug}
-                initialLocation={parsed.locationName}
-              />
-            )}
-            {parsed.page === 'profile' && parsed.sub === 'edit' && <EditProfilePage />}
-            {parsed.page === 'profile' && parsed.sub !== 'edit' && <ProfileView />}
-          </Suspense>
-        </div>
+        <SwipeNavShell>
+          <div key={pageKey} className="rb-route-stage">
+            <Suspense fallback={<PageFallback />}>
+              {parsed.page === 'home' && <HomeFeed />}
+              {parsed.page === 'explore' && <ExploreView />}
+              {parsed.page === 'activity' && <ActivityView />}
+              {parsed.page === 'chat' && <MessagesView />}
+              {parsed.page === 'settings' && <SettingsView />}
+              {parsed.page === 'post' && <PostPermalinkPage postId={parsed.postId} />}
+              {parsed.page === 'audio' && <SongPage slug={parsed.slug} />}
+              {parsed.page === 'location' && <LocationPage locationSlug={parsed.slug} />}
+              {parsed.page === 'insights' && <InsightsPage postId={parsed.postId} />}
+              {parsed.page === 'drafts' && <DraftsPage />}
+              {parsed.page === 'saved' && <SavedPage />}
+              {parsed.page === 'likes' && <LikesPage />}
+              {parsed.page === 'closeFriends' && <CloseFriendsPage />}
+              {parsed.page === 'create' && (
+                <CreatePage
+                  initialMode={parsed.mode}
+                  quotedPostId={parsed.quotedPostId}
+                  initialSongSlug={parsed.songSlug}
+                  initialLocation={parsed.locationName}
+                />
+              )}
+              {parsed.page === 'profile' && parsed.sub === 'edit' && <EditProfilePage />}
+              {parsed.page === 'profile' && parsed.sub !== 'edit' && <ProfileView />}
+            </Suspense>
+          </div>
+        </SwipeNavShell>
       </main>
 
       <ModalsRoot />

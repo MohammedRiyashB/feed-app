@@ -115,8 +115,8 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
   };
 
   return (
-    <section className="fn-tray-wrap" aria-label="Friends notes">
-      <div className="fn-tray no-scrollbar">
+    <section className="fn-tray-wrap" aria-label="Friends notes" data-no-swipe="true">
+      <div className="fn-tray no-scrollbar" data-no-swipe="true">
         {/* Your Note */}
         <button
           id="feed-your-note-btn"
@@ -180,11 +180,13 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
                 <img src={avatar} alt={displayName} className="fn-avatar" draggable={false} />
               </div>
               <span className="fn-name">{displayName}</span>
-              {note.location && (
+              {note.location ? (
                 <span className="fn-loc-sub is-friend-loc">
                   <LocationPinIcon size={9} />
                   <span>{note.location.split(',')[0]}</span>
                 </span>
+              ) : (
+                <span className="fn-loc-sub" aria-hidden="true">&nbsp;</span>
               )}
             </button>
           );

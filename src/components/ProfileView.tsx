@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
-import { extractSongFromCaption } from '../services/musicService';
+import { extractSongFromCaption, playSongForSource } from '../services/musicService';
 import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
 import {
   CarouselBadgeIcon,
@@ -277,8 +277,11 @@ export const ProfileView: React.FC = () => {
                 avatarLongFiredRef.current = false;
                 return;
               }
-              if (userStories.length > 0) setModal({ type: 'story', userId: user.id });
-              else if (isMe) navigate('/compose/story');
+              if (userStories.length > 0) {
+                const { song } = extractSongFromCaption(userStories[0].caption);
+                if (song) playSongForSource(song, `story:${userStories[0].id}`, true);
+                setModal({ type: 'story', userId: user.id });
+              } else if (isMe) navigate('/compose/story');
               else setAvatarViewOpen(true);
             }}
             aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar (hold for photo options)`}

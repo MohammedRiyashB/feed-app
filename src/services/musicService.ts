@@ -343,6 +343,8 @@ function evaluateBestFeedPost() {
     return;
   }
   const audio = getAudio();
+  audio.muted = false;
+  audio.volume = 1;
   currentSourceKey = targetKey;
   if (currentUrl !== chosen.song.previewUrl) {
     currentUrl = chosen.song.previewUrl;
@@ -436,6 +438,27 @@ export function unregisterFeedPost(postId: string): void {
 }
 
 /**
+ * Toggles ONLY the HTMLAudioElement muted property without pausing or resetting currentTime.
+ * Keeps Story background music playing continuously in exact sync while toggling sound.
+ */
+export function setAudioMutedOnly(muted: boolean): void {
+  globalMuted = muted;
+  if (sharedAudio) {
+    sharedAudio.muted = muted;
+    if (!muted) {
+      sharedAudio.volume = 1;
+      if (currentUrl && sharedAudio.paused) {
+        void sharedAudio.play().catch(() => {
+          isPlaying = false;
+          emit();
+        });
+      }
+    }
+  }
+  emit();
+}
+
+/**
  * Sets global mute state. When muted, playback stops completely so nothing runs in background.
  */
 export function setMusicMuted(muted: boolean, resumeSong?: SongTrack | null, sourceKey?: string): void {
@@ -458,6 +481,7 @@ export function setMusicMuted(muted: boolean, resumeSong?: SongTrack | null, sou
     return;
   }
   if (currentUrl && sharedAudio) {
+    sharedAudio.muted = false;
     void sharedAudio.play().catch(() => {
       isPlaying = false;
       emit();
@@ -517,15 +541,17 @@ export function pauseSongPlayback(expectedPrefix?: string): void {
 }
 
 export function resumeSongPlayback(expectedPrefix?: string): void {
-  if (globalMuted || !sharedAudio || !currentUrl) return;
+  if (!sharedAudio || !currentUrl) return;
   if (expectedPrefix && currentSourceKey && !currentSourceKey.startsWith(expectedPrefix)) {
     return;
   }
-  sharedAudio.muted = false;
-  void sharedAudio.play().catch(() => {
-    isPlaying = false;
-    emit();
-  });
+  sharedAudio.muted = globalMuted;
+  if (sharedAudio.paused) {
+    void sharedAudio.play().catch(() => {
+      isPlaying = false;
+      emit();
+    });
+  }
 }
 
 export function toggleSongPreview(previewUrl: string, sourceKey?: string): void {
