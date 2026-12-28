@@ -354,6 +354,19 @@ service cloud.firestore {
         && data.keys().hasOnly(['userId','username','fullName','avatar','verified','role','muted','handRaised','anonymous','joinedAtMs'])
         && data.userId is string && data.userId == participantUid
         && participantUid == request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (
+          (data.anonymous == true
+            && data.role == 'listener'
+            && data.username == 'Anonymous'
+            && data.fullName == 'Anonymous listener'
+            && data.avatar == ''
+            && data.get('verified', false) == false)
+          || (data.anonymous == false
+            && data.username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+            && data.fullName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.fullName
+            && data.avatar == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.avatar)
+        )
         && data.username is string && data.username.size() > 0 && data.username.size() <= 40
         && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 80
         && data.avatar is string && data.avatar.size() <= 200000
@@ -857,6 +870,10 @@ service cloud.firestore {
       allow get, list: if isAuthenticated();
       allow create: if isAuthenticated()
         && request.resource.data.hostId == request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && request.resource.data.hostUsername == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+        && request.resource.data.hostName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.fullName
+        && request.resource.data.hostAvatar == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.avatar
         && isValidSpace(request.resource.data, spaceId);
 
       // Each update path validates only the fields it permits changing. This
