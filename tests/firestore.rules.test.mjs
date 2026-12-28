@@ -334,3 +334,27 @@ test('group read receipts can only append the requesting member', async () => {
     updateDoc(messageRef, { seenByIds: ['sender', 'reader', 'someone-else'] }),
   );
 });
+
+
+test('note owners can renew a note without overwriting its reaction map', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'notes', 'note-owner'), {
+      ...validNote(),
+      reactions: { friend: '❤️' },
+    });
+  });
+
+  const ownerDb = dbFor('note-owner');
+  const noteRef = doc(ownerDb, 'notes', 'note-owner');
+  const renewedAt = Date.now() + 1000;
+  await assertSucceeds(
+    updateDoc(noteRef, {
+      text: 'renewed note',
+      createdAtMs: renewedAt,
+      updatedAtMs: renewedAt,
+      expiresAtMs: renewedAt + 86_400_000,
+    }),
+  );
+  const snapshot = await assertSucceeds(getDoc(noteRef));
+  assert.deepEqual(snapshot.data()?.reactions, { friend: '❤️' });
+});
