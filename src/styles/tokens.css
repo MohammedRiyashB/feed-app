@@ -84,7 +84,7 @@
   --ig-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.04);
   --ig-shadow-md: 0 8px 28px rgba(0, 0, 0, 0.1);
   --ig-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.15);
-  --ig-focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #0095f6;
+  --ig-focus-ring: none;
 
   /* Layout Dimensions (--barcelona-*) */
   --ig-nav-width: 230px;
@@ -168,7 +168,7 @@
   --ig-primary-disabled: #0d4a75;
   --ig-primary-text: #ffffff;
 
-  --ig-focus-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #18a3fe;
+  --ig-focus-ring: none;
 
   --ig-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
   --ig-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.56);

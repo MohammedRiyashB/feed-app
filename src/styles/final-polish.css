@@ -19,11 +19,22 @@
 *:focus,
 *:focus-visible,
 input:focus,
+input:focus-visible,
 textarea:focus,
+textarea:focus-visible,
 button:focus,
+button:focus-visible,
 select:focus,
-a:focus {
+select:focus-visible,
+a:focus,
+a:focus-visible,
+[role='button']:focus,
+[role='button']:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible {
   outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
 }
 .ig-add-comment-input:focus,
 .ig-input-field:focus {
