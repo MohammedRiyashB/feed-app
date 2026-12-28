@@ -3,31 +3,14 @@ import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   InstagramGlyph,
   InstagramWordmark,
   SunMoonIcon,
 } from './Icons';
+import { CustomBirthdayPicker } from './CustomBirthdayPicker';
 import { consumeSwitchEmail } from '../services/accountRegistry';
 import { clearPendingAuthHandoff, createAuthHandoffRequest } from '../services/authHandoff';
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-const CURRENT_YEAR = 2026;
-const YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 
 const COMPACT_FOOTER_LINKS: { label: string; path: string }[] = [
   { label: 'About', path: '/about' },
@@ -70,6 +53,22 @@ function pickNativeGoogleAccount(): Promise<NativePickResult> {
   });
 }
 
+function getPasswordStrength(pw: string): { level: 0 | 1 | 2 | 3; label: string } {
+  if (!pw) return { level: 0, label: '' };
+  let score = 0;
+  if (pw.length >= 6) score += 1;
+  if (pw.length >= 9) score += 1;
+  if (/[A-Z]/.test(pw) || /\d/.test(pw) || /[^a-zA-Z0-9]/.test(pw)) score += 1;
+  const lvl = Math.min(3, Math.max(1, score)) as 1 | 2 | 3;
+  return { level: lvl, label: lvl === 1 ? 'Weak' : lvl === 2 ? 'Good' : 'Strong' };
+}
+
+function buildHandleSuggestions(base: string): string[] {
+  const clean = base.replace(/[^a-z0-9_]/g, '').slice(0, 18) || 'user';
+  const suffix = Math.floor(10 + (clean.length * 7) % 89);
+  return [`${clean}_${suffix}`, `${clean}.feed`, `${clean}07`].map((s) => s.slice(0, 30));
+}
+
 const GoogleColorIcon: React.FC = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
     <path
@@ -92,7 +91,7 @@ const GoogleColorIcon: React.FC = () => (
 );
 
 const EyeIcon: React.FC<{ open: boolean }> = ({ open }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
     {open ? (
       <>
         <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z" />
@@ -108,6 +107,8 @@ const EyeIcon: React.FC<{ open: boolean }> = ({ open }) => (
   </svg>
 );
 
+type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
+
 export const AuthGateView: React.FC = () => {
   const { navigate } = useRouter();
   const {
@@ -118,6 +119,7 @@ export const AuthGateView: React.FC = () => {
     signUpWithEmail,
     signInWithGoogle,
     sendPasswordReset,
+    checkUsernameAvailability,
     toggleTheme,
   } = useInstagram();
 
@@ -134,6 +136,8 @@ export const AuthGateView: React.FC = () => {
   const [showBirthdayDialog, setShowBirthdayDialog] = useState(false);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle');
+  const [usernameFeedback, setUsernameFeedback] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
     email?: string;
     password?: string;
@@ -151,18 +155,54 @@ export const AuthGateView: React.FC = () => {
   useEffect(() => {
     if (!showBirthdayDialog) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowBirthdayDialog(false);
-      }
+      if (e.key === 'Escape') setShowBirthdayDialog(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showBirthdayDialog]);
 
+  // Live debounced database username uniqueness check on /signup
+  useEffect(() => {
+    if (authScreenMode !== 'signup') return;
+    const raw = username.trim().toLowerCase().replace(/^@/, '');
+    if (!raw) {
+      return;
+    }
+    if (/[^a-z0-9._]/.test(raw) || raw.length < 3 || raw.length > 30 || raw.startsWith('.') || raw.endsWith('.') || raw.includes('..')) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setUsernameStatus('checking');
+      setUsernameFeedback('');
+      void checkUsernameAvailability(raw).then((res) => {
+        if (cancelled) return;
+        if (res.available) {
+          setUsernameStatus('available');
+          setUsernameFeedback(`@${res.normalized} is available`);
+          setFieldErrors((prev) => ({ ...prev, username: undefined }));
+        } else {
+          setUsernameStatus(res.error?.includes('already taken') ? 'taken' : 'invalid');
+          setUsernameFeedback(res.error || 'Username unavailable.');
+          setFieldErrors((prev) => ({
+            ...prev,
+            username: res.error || 'Please choose a different username.',
+          }));
+        }
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, authScreenMode, checkUsernameAvailability]);
+
   const canSubmitLogin = useMemo(
     () => loginId.trim().length > 0 && loginPassword.length > 0 && !submitting,
     [loginId, loginPassword, submitting]
   );
+
+  const pwStrength = useMemo(() => getPasswordStrength(signupPassword), [signupPassword]);
 
   const switchMode = (nextMode: 'login' | 'signup' | 'forgot') => {
     setErrorMsg(null);
@@ -175,6 +215,24 @@ export const AuthGateView: React.FC = () => {
       nextMode === 'signup' ? '/signup' : nextMode === 'forgot' ? '/forgot-password' : '/login'
     );
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUsernameInput = (rawVal: string) => {
+    const clean = rawVal.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 30);
+    setUsername(clean);
+    setFieldErrors((prev) => ({ ...prev, username: undefined }));
+    if (!clean) {
+      setUsernameStatus('idle');
+      setUsernameFeedback('');
+    } else if (clean.length < 3 || clean.startsWith('.') || clean.endsWith('.') || clean.includes('..')) {
+      setUsernameStatus('invalid');
+      setUsernameFeedback(
+        clean.length < 3 ? 'Use at least 3 characters.' : "Can't start/end with '.' or use '..'."
+      );
+    } else {
+      setUsernameStatus('checking');
+      setUsernameFeedback('Checking availability…');
+    }
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -197,21 +255,22 @@ export const AuthGateView: React.FC = () => {
       errs.email = 'Please enter a valid email address.';
     }
     if (signupPassword.length < 6) {
-      errs.password =
-        'Enter a combination of at least six numbers, letters and punctuation marks (like ! and &).';
+      errs.password = 'Password must be at least 6 characters.';
     }
     if (!birthMonth || !birthDay || !birthYear) {
-      errs.birthday = 'Select your birthday. You can change who can see this later.';
+      errs.birthday = 'Please select your month, day, and year.';
     }
     const cleanUser = username.trim().toLowerCase().replace(/^@/, '');
     if (!cleanUser) {
-      errs.username = 'Please select a username for your account.';
+      errs.username = 'Please choose a username.';
     } else if (/[^a-z0-9._]/.test(cleanUser)) {
-      errs.username = 'Usernames can only use letters, numbers, periods, and underscores.';
+      errs.username = 'Use only letters, numbers, periods, and underscores.';
     } else if (cleanUser.length < 3 || cleanUser.length > 30) {
-      errs.username = 'Username must be between 3 and 30 characters.';
+      errs.username = 'Username must be 3–30 characters.';
     } else if (cleanUser.startsWith('.') || cleanUser.endsWith('.') || cleanUser.includes('..')) {
-      errs.username = "Usernames can't start/end with a period or contain consecutive periods.";
+      errs.username = "Can't start/end with '.' or use consecutive dots.";
+    } else if (usernameStatus === 'taken') {
+      errs.username = `Username "@${cleanUser}" is already taken.`;
     }
 
     if (Object.keys(errs).length > 0) {
@@ -231,6 +290,10 @@ export const AuthGateView: React.FC = () => {
     });
     setSubmitting(false);
     if (!res.ok) {
+      if (res.field === 'username') {
+        setUsernameStatus('taken');
+        setUsernameFeedback(res.error ?? 'Username already taken.');
+      }
       if (res.field) {
         setFieldErrors({ [res.field]: res.error ?? 'Invalid value.' });
       } else {
@@ -243,7 +306,7 @@ export const AuthGateView: React.FC = () => {
     e.preventDefault();
     const trimmed = resetEmail.trim();
     if (!trimmed) {
-      setResetFieldError('You’ll need to enter your email address to continue.');
+      setResetFieldError('Enter your email address to continue.');
       setErrorMsg(null);
       return;
     }
@@ -280,7 +343,6 @@ export const AuthGateView: React.FC = () => {
         const launched = bridge.openExternalBrowser(handoffUrl);
         if (launched) {
           setErrorMsg(null);
-          // Reset button cleanly if user returns without completing sign-in
           const onVis = () => {
             if (!document.hidden) {
               document.removeEventListener('visibilitychange', onVis);
@@ -315,120 +377,100 @@ export const AuthGateView: React.FC = () => {
     }
   };
 
-  const renderFooter = (links: { label: string; path: string }[]) => (
-    <footer className="ig-auth-footer">
-      <div className="ig-auth-footer__links">
-        {links.map((item) => (
-          <button
-            key={item.path}
-            type="button"
-            className="ig-auth-footer__link"
-            onClick={() => navigate(item.path)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="ig-auth-footer__meta">
-        <span>English</span>
-
+  const renderFooterStrip = () => (
+    <nav className="tr-auth-footer" aria-label="Feed information links">
+      {COMPACT_FOOTER_LINKS.map((item) => (
         <button
+          key={item.path}
           type="button"
-          className="ig-auth-footer__theme"
-          onClick={toggleTheme}
-          title="Switch light or dark theme"
+          className="tr-auth-footer-link"
+          onClick={() => navigate(item.path)}
         >
-          <SunMoonIcon isDark={db.theme === 'dark'} size={14} />
-          <span>{db.theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          {item.label}
         </button>
-
-        <span>© 2026 Feed</span>
-      </div>
-    </footer>
+      ))}
+    </nav>
   );
 
   if (authScreenMode === 'signup') {
+    const suggestions = usernameStatus === 'taken' ? buildHandleSuggestions(username) : [];
     return (
-      <div className="ig-auth-page ig-auth-page--centered ig-auth-pastel">
-        <div className="ig-auth-signup-shell ig-anim-rise">
-          <div className="ig-auth-signup-topbar">
-            <button
-              id="auth-back-to-login"
-              type="button"
-              className="ig-auth-back-btn"
-              onClick={() => switchMode('login')}
-              aria-label="Back to Log in"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-            <div className="ig-auth-signup-brand">
-              <InstagramGlyph size={24} />
-              <InstagramWordmark height={22} />
-            </div>
-            <span style={{ width: 40 }} aria-hidden="true" />
+      <div className="tr-auth-page--form fp-enter">
+        <header className="tr-auth-topbar">
+          <button
+            id="auth-back-to-login"
+            type="button"
+            className="fp-icon-btn"
+            onClick={() => switchMode('login')}
+            aria-label="Back to Log in"
+          >
+            <ArrowLeftIcon size={21} />
+          </button>
+          <div className="tr-auth-brand-mini" aria-label="Feed">
+            <InstagramGlyph size={22} />
+            <InstagramWordmark height={19} />
           </div>
+          <button
+            type="button"
+            className="fp-icon-btn"
+            onClick={toggleTheme}
+            aria-label="Switch theme"
+          >
+            <SunMoonIcon isDark={db.theme === 'dark'} size={18} />
+          </button>
+        </header>
 
-          <div className="ig-auth-signup-card">
-            <h1 className="ig-auth-signup-title">Get started on Feed</h1>
-            <p className="ig-auth-signup-subtitle">
-              Create your account to share posts, threads, photos, and stories in real time.
-            </p>
+        <main className="tr-auth-form-wrap">
+          <div className="tr-signup-card">
+            <div className="tr-signup-head">
+              <h1>Create account</h1>
+              <p>Join Feed in seconds with a unique username.</p>
+            </div>
 
-            <form className="ig-auth-signup-form" onSubmit={handleSignupSubmit} noValidate>
-              <div className={`ig-auth-field-group ${fieldErrors.email ? 'is-invalid' : ''}`}>
-                <label htmlFor="signup-email" className="ig-auth-ext-label">
-                  Email address
-                </label>
+            <form className="tr-signup-form" onSubmit={handleSignupSubmit} noValidate>
+              <div className={`tr-sf-group ${fieldErrors.email ? 'is-invalid' : ''}`}>
+                <label htmlFor="signup-email" className="tr-sf-label">Email</label>
                 <input
                   id="signup-email"
                   type="email"
                   autoComplete="email"
                   aria-invalid={Boolean(fieldErrors.email)}
-                  className="ig-auth-plain-input"
-                  placeholder="Email address"
+                  className="tr-sf-input"
+                  placeholder="you@example.com"
                   value={signupEmail}
                   onChange={(e) => {
                     setSignupEmail(e.target.value);
-                    if (fieldErrors.email) {
-                      setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                    }
+                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
                   }}
                 />
                 {fieldErrors.email && (
-                  <p className="ig-auth-inline-error" role="alert">
-                    <AlertCircleIcon size={14} />
+                  <p className="tr-sf-err" role="alert">
+                    <AlertCircleIcon size={13} />
                     <span>{fieldErrors.email}</span>
                   </p>
                 )}
               </div>
 
-              <div className={`ig-auth-field-group ${fieldErrors.password ? 'is-invalid' : ''}`}>
-                <label htmlFor="signup-password" className="ig-auth-ext-label">
-                  Password
-                </label>
-                <div className="ig-auth-input-rel">
+              <div className={`tr-sf-group ${fieldErrors.password ? 'is-invalid' : ''}`}>
+                <label htmlFor="signup-password" className="tr-sf-label">Password</label>
+                <div className="tr-sf-input-wrap">
                   <input
                     id="signup-password"
                     type={showSignupPw ? 'text' : 'password'}
                     autoComplete="new-password"
                     aria-invalid={Boolean(fieldErrors.password)}
-                    className="ig-auth-plain-input ig-auth-float-input--pw"
-                    placeholder="Password (6+ characters)"
+                    className="tr-sf-input tr-sf-input--pw"
+                    placeholder="At least 6 characters"
                     value={signupPassword}
                     onChange={(e) => {
                       setSignupPassword(e.target.value);
-                      if (fieldErrors.password) {
-                        setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                      }
+                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
                     }}
                   />
                   {signupPassword.length > 0 && (
                     <button
                       type="button"
-                      className="ig-auth-eye-btn"
+                      className="tr-sf-eye"
                       onClick={() => setShowSignupPw((v) => !v)}
                       aria-label={showSignupPw ? 'Hide password' : 'Show password'}
                     >
@@ -436,144 +478,138 @@ export const AuthGateView: React.FC = () => {
                     </button>
                   )}
                 </div>
+                {signupPassword.length > 0 && (
+                  <div className="tr-pw-meter" aria-label={`Password strength: ${pwStrength.label}`}>
+                    <span className={`tr-pw-seg ${pwStrength.level >= 1 ? `lvl-${pwStrength.level}` : ''}`} />
+                    <span className={`tr-pw-seg ${pwStrength.level >= 2 ? `lvl-${pwStrength.level}` : ''}`} />
+                    <span className={`tr-pw-seg ${pwStrength.level >= 3 ? `lvl-${pwStrength.level}` : ''}`} />
+                    <span className="tr-pw-label">{pwStrength.label}</span>
+                  </div>
+                )}
                 {fieldErrors.password && (
-                  <p className="ig-auth-inline-error" role="alert">
-                    <AlertCircleIcon size={14} />
+                  <p className="tr-sf-err" role="alert">
+                    <AlertCircleIcon size={13} />
                     <span>{fieldErrors.password}</span>
                   </p>
                 )}
               </div>
 
-              <div className={`ig-auth-field-group ${fieldErrors.birthday ? 'is-invalid' : ''}`}>
-                <div className="ig-auth-label-row">
-                  <span className="ig-auth-ext-label">Birthday</span>
+              <div className={`tr-sf-group ${fieldErrors.birthday ? 'is-invalid' : ''}`}>
+                <div className="tr-sf-label-row">
+                  <span className="tr-sf-label">Birthday</span>
                   <button
                     type="button"
-                    className="ig-auth-info-btn"
+                    className="tr-sf-info-btn"
                     onClick={() => setShowBirthdayDialog(true)}
                     aria-label="Why do I need to provide my birthday?"
                   >
                     ?
                   </button>
                 </div>
-                <div className="ig-auth-birthday-grid">
-                  <select
-                    aria-label="Month"
-                    aria-invalid={Boolean(fieldErrors.birthday)}
-                    className="ig-auth-select"
-                    value={birthMonth}
-                    onChange={(e) => {
-                      setBirthMonth(e.target.value);
-                      if (fieldErrors.birthday) {
-                        setFieldErrors((prev) => ({ ...prev, birthday: undefined }));
-                      }
-                    }}
-                  >
-                    <option value="">Month</option>
-                    {MONTHS.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Day"
-                    aria-invalid={Boolean(fieldErrors.birthday)}
-                    className="ig-auth-select"
-                    value={birthDay}
-                    onChange={(e) => {
-                      setBirthDay(e.target.value);
-                      if (fieldErrors.birthday) {
-                        setFieldErrors((prev) => ({ ...prev, birthday: undefined }));
-                      }
-                    }}
-                  >
-                    <option value="">Day</option>
-                    {DAYS.map((d) => (
-                      <option key={d} value={String(d)}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Year"
-                    aria-invalid={Boolean(fieldErrors.birthday)}
-                    className="ig-auth-select"
-                    value={birthYear}
-                    onChange={(e) => {
-                      setBirthYear(e.target.value);
-                      if (fieldErrors.birthday) {
-                        setFieldErrors((prev) => ({ ...prev, birthday: undefined }));
-                      }
-                    }}
-                  >
-                    <option value="">Year</option>
-                    {YEARS.map((y) => (
-                      <option key={y} value={String(y)}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <CustomBirthdayPicker
+                  month={birthMonth}
+                  day={birthDay}
+                  year={birthYear}
+                  invalid={Boolean(fieldErrors.birthday)}
+                  onChange={({ month, day, year }) => {
+                    setBirthMonth(month);
+                    setBirthDay(day);
+                    setBirthYear(year);
+                    if (fieldErrors.birthday) setFieldErrors((p) => ({ ...p, birthday: undefined }));
+                  }}
+                />
                 {fieldErrors.birthday && (
-                  <p className="ig-auth-inline-error ig-auth-inline-error--plain" role="alert">
-                    {fieldErrors.birthday}
+                  <p className="tr-sf-err" role="alert">
+                    <AlertCircleIcon size={13} />
+                    <span>{fieldErrors.birthday}</span>
                   </p>
                 )}
               </div>
 
-              <div className="ig-auth-field-group">
-                <label htmlFor="signup-fullname" className="ig-auth-ext-label">
-                  Name <span className="ig-auth-opt-tag">(optional)</span>
+              <div className="tr-sf-group">
+                <label htmlFor="signup-fullname" className="tr-sf-label">
+                  Display name <span className="tr-sf-opt">(optional)</span>
                 </label>
                 <input
                   id="signup-fullname"
                   type="text"
                   autoComplete="name"
-                  className="ig-auth-plain-input"
-                  placeholder="Full name"
+                  className="tr-sf-input"
+                  placeholder="Your name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                 />
               </div>
 
-              <div className={`ig-auth-field-group ${fieldErrors.username ? 'is-invalid' : ''}`}>
-                <label htmlFor="signup-username" className="ig-auth-ext-label">
-                  Username
-                </label>
-                <input
-                  id="signup-username"
-                  type="text"
-                  maxLength={30}
-                  autoComplete="username"
-                  aria-invalid={Boolean(fieldErrors.username)}
-                  className="ig-auth-plain-input"
-                  placeholder="Username"
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(
-                      e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 30)
-                    );
-                    if (fieldErrors.username) {
-                      setFieldErrors((prev) => ({ ...prev, username: undefined }));
-                    }
-                  }}
-                />
-                {!fieldErrors.username && (
-                  <p style={{ fontSize: 11.5, color: 'var(--ig-text-secondary)', margin: '4px 2px 0' }}>
-                    Unique handle · 3–30 chars (letters, numbers, . and _)
-                  </p>
-                )}
-                {fieldErrors.username && (
-                  <p className="ig-auth-inline-error" role="alert">
-                    <AlertCircleIcon size={14} />
+              <div
+                className={`tr-sf-group ${
+                  fieldErrors.username || usernameStatus === 'taken' || usernameStatus === 'invalid'
+                    ? 'is-invalid'
+                    : usernameStatus === 'available'
+                    ? 'is-valid'
+                    : ''
+                }`}
+              >
+                <label htmlFor="signup-username" className="tr-sf-label">Username</label>
+                <div className="tr-sf-input-wrap">
+                  <span className="tr-sf-prefix" aria-hidden="true">@</span>
+                  <input
+                    id="signup-username"
+                    type="text"
+                    maxLength={30}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-invalid={Boolean(fieldErrors.username)}
+                    className="tr-sf-input tr-sf-input--prefixed"
+                    placeholder="unique_handle"
+                    value={username}
+                    onChange={(e) => handleUsernameInput(e.target.value)}
+                  />
+                  {usernameStatus === 'checking' && (
+                    <span className="tr-un-status" aria-hidden="true">
+                      <span className="tr-un-spinner" />
+                    </span>
+                  )}
+                  {usernameStatus === 'available' && (
+                    <span className="tr-un-status is-ok" aria-hidden="true">✓</span>
+                  )}
+                  {(usernameStatus === 'taken' || usernameStatus === 'invalid') && (
+                    <span className="tr-un-status is-bad" aria-hidden="true">×</span>
+                  )}
+                </div>
+
+                {fieldErrors.username ? (
+                  <p className="tr-sf-err" role="alert">
+                    <AlertCircleIcon size={13} />
                     <span>{fieldErrors.username}</span>
                   </p>
+                ) : usernameStatus === 'available' ? (
+                  <p className="tr-sf-hint is-ok">{usernameFeedback}</p>
+                ) : (
+                  <p className="tr-sf-hint">
+                    {usernameFeedback || '3–30 chars · letters, numbers, . and _ (strictly unique)'}
+                  </p>
+                )}
+
+                {suggestions.length > 0 && (
+                  <div className="tr-un-suggestions" aria-label="Suggested usernames">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="tr-un-chip"
+                        onClick={() => handleUsernameInput(s)}
+                      >
+                        @{s}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <p className="ig-auth-legal-copy">
-                By tapping Submit, you agree to create an account under Feed&apos;s{' '}
+              <p className="tr-sf-legal">
+                By continuing, you agree to Feed&apos;s{' '}
                 <button
                   type="button"
                   className="tr-auth-inline-link"
@@ -593,7 +629,7 @@ export const AuthGateView: React.FC = () => {
               </p>
 
               {errorMsg && (
-                <div className="ig-auth-error" role="alert">
+                <div className="ig-auth-error tr-auth-error" role="alert">
                   {errorMsg}
                 </div>
               )}
@@ -601,106 +637,100 @@ export const AuthGateView: React.FC = () => {
               <button
                 id="signup-submit-btn"
                 type="submit"
-                className="ig-auth-pill ig-auth-pill--primary"
-                disabled={submitting}
+                className="tr-signup-submit"
+                disabled={submitting || usernameStatus === 'taken' || usernameStatus === 'checking'}
               >
-                {submitting ? 'Creating account...' : 'Submit'}
+                {submitting ? 'Creating account…' : 'Create account'}
               </button>
 
               <button
                 type="button"
-                className="ig-auth-pill ig-auth-pill--neutral"
+                className="tr-signup-switch"
                 onClick={() => switchMode('login')}
               >
-                I already have an account
+                Already have an account? Log in
               </button>
             </form>
           </div>
-        </div>
+
+          {renderFooterStrip()}
+        </main>
 
         {showBirthdayDialog && (
           <div
-            className="ig-modal-backdrop"
+            className="tr-dp-backdrop"
             role="dialog"
             aria-modal="true"
             aria-labelledby="birthday-info-title"
             onClick={() => setShowBirthdayDialog(false)}
           >
-            <div className="ig-modal-card ig-auth-info-dialog" onClick={(e) => e.stopPropagation()}>
-              <div className="ig-modal-header">
-                <span />
-                <h2 id="birthday-info-title" style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
-                  Birthdays
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setShowBirthdayDialog(false)}
-                  aria-label="Close"
-                  style={{ fontSize: 20, color: 'var(--ig-text-secondary)' }}
-                >
-                  ×
-                </button>
-              </div>
-              <div style={{ padding: '18px 20px', fontSize: 14, lineHeight: 1.5, color: 'var(--ig-text-secondary)' }}>
-                Providing your birthday helps keep the Feed community age-appropriate. It is not
-                shown on your public profile.
-              </div>
-              <div style={{ padding: '0 20px 18px' }}>
-                <button
-                  type="button"
-                  className="ig-auth-pill ig-auth-pill--primary"
-                  onClick={() => setShowBirthdayDialog(false)}
-                >
-                  Got it
-                </button>
-              </div>
+            <div className="tr-dp-sheet" style={{ padding: '18px 20px calc(var(--safe-bottom, 0px) + 18px)' }} onClick={(e) => e.stopPropagation()}>
+              <div className="tr-dp-grabber" aria-hidden="true" />
+              <h2 id="birthday-info-title" style={{ margin: '8px 0 8px', fontSize: 17, fontWeight: 700 }}>
+                Why we ask for your birthday
+              </h2>
+              <p style={{ margin: '0 0 18px', fontSize: 14, lineHeight: 1.5, color: 'var(--rb-ink-2, #a1a1aa)' }}>
+                Providing your birthday helps keep Feed age-appropriate. It is never displayed
+                publicly on your profile.
+              </p>
+              <button
+                type="button"
+                className="tr-dp-done"
+                onClick={() => setShowBirthdayDialog(false)}
+              >
+                Got it
+              </button>
             </div>
           </div>
         )}
-
-        {renderFooter(COMPACT_FOOTER_LINKS)}
       </div>
     );
   }
 
   if (authScreenMode === 'forgot') {
     return (
-      <div className="ig-auth-page ig-auth-page--centered ig-auth-pastel">
-        <div className="ig-auth-signup-shell ig-anim-rise">
-          <div className="ig-auth-signup-topbar">
-            <button
-              id="auth-back-to-login"
-              type="button"
-              className="ig-auth-back-btn"
-              onClick={() => switchMode('login')}
-              aria-label="Back to Log in"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-            <div className="ig-auth-signup-brand">
-              <InstagramGlyph size={24} />
-              <InstagramWordmark height={22} />
-            </div>
-            <span style={{ width: 40 }} aria-hidden="true" />
+      <div className="tr-auth-page--form fp-enter">
+        <header className="tr-auth-topbar">
+          <button
+            id="auth-back-to-login"
+            type="button"
+            className="fp-icon-btn"
+            onClick={() => switchMode('login')}
+            aria-label="Back to Log in"
+          >
+            <ArrowLeftIcon size={21} />
+          </button>
+          <div className="tr-auth-brand-mini" aria-label="Feed">
+            <InstagramGlyph size={22} />
+            <InstagramWordmark height={19} />
           </div>
+          <button
+            type="button"
+            className="fp-icon-btn"
+            onClick={toggleTheme}
+            aria-label="Switch theme"
+          >
+            <SunMoonIcon isDark={db.theme === 'dark'} size={18} />
+          </button>
+        </header>
 
-          <div className="ig-auth-signup-card" style={{ maxWidth: 600, margin: '8px auto 0' }}>
-            <h1 className="ig-auth-signup-title">Find your account</h1>
-            <p className="ig-auth-signup-subtitle">
-              Enter your email address to receive a password reset link.
-            </p>
+        <main className="tr-auth-form-wrap" style={{ justifyContent: 'center' }}>
+          <div className="tr-signup-card">
+            <div className="tr-signup-head">
+              <h1>Reset password</h1>
+              <p>Enter your account email and we&apos;ll send a reset link.</p>
+            </div>
 
-            <form className="ig-auth-signup-form" onSubmit={handleResetSubmit} noValidate>
-              <div className={`ig-auth-field-group ${resetFieldError ? 'is-invalid' : ''}`}>
+            <form className="tr-signup-form" onSubmit={handleResetSubmit} noValidate>
+              <div className={`tr-sf-group ${resetFieldError ? 'is-invalid' : ''}`}>
+                <label htmlFor="reset-email-input" className="tr-sf-label">Email</label>
                 <input
                   id="reset-email-input"
                   type="email"
                   autoComplete="email"
                   aria-invalid={Boolean(resetFieldError)}
-                  className="ig-auth-plain-input"
-                  placeholder="Email address"
+                  className="tr-sf-input"
+                  placeholder="you@example.com"
                   value={resetEmail}
                   onChange={(e) => {
                     setResetEmail(e.target.value);
@@ -708,15 +738,15 @@ export const AuthGateView: React.FC = () => {
                   }}
                 />
                 {resetFieldError && (
-                  <p className="ig-auth-inline-error" role="alert">
-                    <AlertCircleIcon size={14} />
+                  <p className="tr-sf-err" role="alert">
+                    <AlertCircleIcon size={13} />
                     <span>{resetFieldError}</span>
                   </p>
                 )}
               </div>
 
               {errorMsg && (
-                <div className="ig-auth-error" role="alert">
+                <div className="ig-auth-error tr-auth-error" role="alert">
                   {errorMsg}
                 </div>
               )}
@@ -727,26 +757,22 @@ export const AuthGateView: React.FC = () => {
                 </div>
               )}
 
-              <button
-                type="submit"
-                className="ig-auth-pill ig-auth-pill--primary"
-                disabled={submitting}
-              >
-                {submitting ? 'Sending link...' : 'Continue'}
+              <button type="submit" className="tr-signup-submit" disabled={submitting}>
+                {submitting ? 'Sending link…' : 'Send reset link'}
               </button>
 
               <button
                 type="button"
-                className="ig-auth-pill ig-auth-pill--neutral"
+                className="tr-signup-switch"
                 onClick={() => switchMode('login')}
               >
                 Back to login
               </button>
             </form>
           </div>
-        </div>
 
-        {renderFooter(COMPACT_FOOTER_LINKS)}
+          {renderFooterStrip()}
+        </main>
       </div>
     );
   }
@@ -763,8 +789,7 @@ export const AuthGateView: React.FC = () => {
         <SunMoonIcon isDark={db.theme === 'dark'} size={18} />
       </button>
 
-      <main className="tr-auth-center ig-anim-rise">
-        {/* Official Feed Mark + Wordmark (matching clean centered Threads reference) */}
+      <main className="tr-auth-center fp-enter">
         <div className="tr-auth-brand" aria-label="Feed">
           <InstagramGlyph size={44} />
           <InstagramWordmark height={36} />
@@ -782,7 +807,6 @@ export const AuthGateView: React.FC = () => {
           .
         </p>
 
-        {/* Primary Email + Password Cell */}
         <form className="tr-auth-cell" onSubmit={handleLoginSubmit} noValidate>
           <input
             id="login-identifier"
@@ -855,7 +879,6 @@ export const AuthGateView: React.FC = () => {
           <span>or</span>
         </div>
 
-        {/* Threads-style Rounded Row Card: Log in with Google */}
         <button
           id="login-google-btn"
           type="button"
@@ -875,18 +898,7 @@ export const AuthGateView: React.FC = () => {
           </svg>
         </button>
 
-        <nav className="tr-auth-footer" aria-label="Feed information links">
-          {COMPACT_FOOTER_LINKS.map((item) => (
-            <button
-              key={item.path}
-              type="button"
-              className="tr-auth-footer-link"
-              onClick={() => navigate(item.path)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
+        {renderFooterStrip()}
       </main>
     </div>
   );

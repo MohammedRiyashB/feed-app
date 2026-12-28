@@ -2,7 +2,6 @@ import React from 'react';
 import { useRouter } from '../../context/RouterContext';
 import {
   BellIcon,
-  ChevronIcon,
   InfoIcon,
   InstagramGlyph,
   InstagramWordmark,
@@ -21,7 +20,7 @@ export const AboutPage: React.FC<{ standalone?: boolean }> = ({ standalone = fal
         <div className="fp-brand-row">
           <InstagramGlyph size={36} />
           <InstagramWordmark height={28} />
-          <span className="fp-badge">v2.0.2</span>
+          <span className="fp-badge">v2.0.3</span>
         </div>
         <p className="fp-lead">
           Feed brings fast threads, photo stories, friend notes, Live Spaces audio rooms, music
@@ -46,10 +45,9 @@ export const AboutPage: React.FC<{ standalone?: boolean }> = ({ standalone = fal
             </div>
             <span className="fp-role">{FOUNDER_DATA.role}</span>
             <p className="fp-teaser-bio">
-              Independent AI developer building Feed, TeslaFieldAI, EarthWeatherChannel, and
-              UmeTVChat under BMR Inc.
+              Independent AI developer and founder of BMR Inc., creator of Feed.
             </p>
-            <span className="fp-cta-link">Open Founder page →</span>
+            <span className="fp-cta-link">View Founder profile →</span>
           </div>
         </button>
       </section>
@@ -77,30 +75,6 @@ export const AboutPage: React.FC<{ standalone?: boolean }> = ({ standalone = fal
             <strong>Live Spaces &amp; OTA</strong>
             <p>Host live audio Spaces and receive verified website-to-app updates automatically.</p>
           </div>
-        </div>
-      </section>
-
-      <section className="fp-section">
-        <h2 className="fp-section-title">BMR Inc. Products</h2>
-        <div className="fp-list-card">
-          {FOUNDER_DATA.projects.map((proj) => (
-            <a
-              key={proj.name}
-              href={proj.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="fp-list-row"
-            >
-              <div className="fp-list-copy">
-                <div className="fp-name-row">
-                  <strong>{proj.name}</strong>
-                  <span className="fp-mini-tag">{proj.tag}</span>
-                </div>
-                <small>{proj.desc}</small>
-              </div>
-              <ChevronIcon dir="right" size={16} />
-            </a>
-          ))}
         </div>
       </section>
     </StandalonePageShell>
