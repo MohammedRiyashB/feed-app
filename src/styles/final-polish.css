@@ -7758,3 +7758,66 @@ body.feed-mobile-chat-open {
   height: 42px !important;
   font-size: 14.5px !important;
 }
+
+/* ======== True Edge-to-Edge Fullscreen Safe-Area Insets (Android APK + PWA) ======== */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+[data-theme='dark'] html,
+[data-theme='dark'] body,
+html[data-theme='dark'],
+html[data-theme='dark'] body {
+  background: #101010 !important;
+}
+[data-theme='light'] html,
+[data-theme='light'] body,
+html[data-theme='light'],
+html[data-theme='light'] body {
+  background: #ffffff !important;
+}
+@media (max-width: 768px) {
+  .rb-mob-top {
+    padding-top: var(--safe-top) !important;
+    height: calc(var(--rb-mob-h, 52px) + var(--safe-top)) !important;
+  }
+  .tr-prof-topbar {
+    padding-top: calc(var(--safe-top) + 8px) !important;
+    background: var(--rb-surface) !important;
+  }
+  .msg-topbar {
+    padding-top: calc(var(--safe-top) + 10px) !important;
+  }
+  .msg-stage-head {
+    padding-top: var(--safe-top) !important;
+    height: calc(58px + var(--safe-top)) !important;
+  }
+  [data-theme='dark'] .msg-stage-head {
+    background: #101010 !important;
+  }
+  [data-theme='light'] .msg-stage-head {
+    background: #ffffff !important;
+  }
+  .rb-page-head,
+  .tr-settings-head,
+  .nf-head {
+    padding-top: var(--safe-top) !important;
+    height: calc(var(--rb-mob-h, 52px) + var(--safe-top)) !important;
+  }
+  .sc-top-bar {
+    padding-top: calc(var(--safe-top) + 10px) !important;
+  }
+  .rb-mob-dock {
+    height: calc(48px + var(--safe-bottom)) !important;
+    padding-bottom: var(--safe-bottom) !important;
+  }
+  .msg-shell {
+    height: calc(100dvh - 48px - var(--safe-bottom)) !important;
+  }
+  .msg-shell.is-chat-open {
+    height: 100dvh !important;
+  }
+  .nf-foot {
+    padding-bottom: var(--safe-bottom) !important;
+  }
+}

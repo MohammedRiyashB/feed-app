@@ -489,6 +489,15 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#101010' : '#ffffff');
+    }
+    try {
+      (window as { FeedAndroid?: { setTheme?: (t: string) => void } }).FeedAndroid?.setTheme?.(theme);
+    } catch {
+      // ignore if not in Android WebView
+    }
     try {
       localStorage.setItem(THEME_KEY, theme);
     } catch {
