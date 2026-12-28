@@ -4,7 +4,7 @@ Feed is a React + TypeScript social app built with Vite and Firebase. It include
 
 ## Development
 
-Requirements: Node.js 22+ and npm.
+Requirements: Node.js 24.12+ and npm.
 
 ```bash
 npm ci
