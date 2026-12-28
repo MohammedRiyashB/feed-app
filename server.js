@@ -8,7 +8,7 @@ const distDir = path.join(__dirname, 'dist');
 
 const app = express();
 const port = Number(process.env.PORT) || 8080;
-const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
+const host = '0.0.0.0';
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'feed-web' });
@@ -26,5 +26,5 @@ app.use((_req, res) => {
 });
 
 app.listen(port, host, () => {
-  console.log(`Feed server listening at http://localhost:${port}`);
+  console.log(`Feed server listening on ${host}:${port}`);
 });
