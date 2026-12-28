@@ -935,73 +935,7 @@ export const ReelsBetaPage: React.FC = () => {
         ref={scrollRef}
         className="fr-feed-scroll"
         onScroll={onScroll}
-        onWheel={(event) => {
-          // Wheel/trackpad scrolling is intentionally disabled: Reels move only on a very-fast flick.
-          event.preventDefault();
-        }}
-        onTouchStart={(event) => {
-          const touch = event.touches[0];
-          if (!touch || !scrollRef.current) return;
-          if (event.target instanceof Element &&
-              event.target.closest('button, a, input, textarea, [role="button"]')) {
-            reelTouchStartRef.current = null;
-            return;
-          }
-          reelTouchStartRef.current = {
-            x: touch.clientX,
-            y: touch.clientY,
-            time: performance.now(),
-          };
-        }}
-        onTouchEnd={(event) => {
-          const start = reelTouchStartRef.current;
-          const touch = event.changedTouches[0];
-          const root = scrollRef.current;
-          reelTouchStartRef.current = null;
-          if (!start || !touch || !root || root.clientHeight <= 0) return;
 
-          const distance = Math.abs(start.y - touch.clientY);
-          const horizontalDistance = Math.abs(touch.clientX - start.x);
-          const elapsed = Math.max(1, performance.now() - start.time);
-          const screenVelocity = (distance / elapsed) * 1000 / root.clientHeight;
-          const verticalDominant = distance >= horizontalDistance * 1.25;
-          const veryFastFlick =
-            verticalDominant &&
-            distance >= root.clientHeight * 0.18 &&
-            elapsed <= 260 &&
-            screenVelocity >= 2.8;
-
-          const currentIndex = Math.max(
-            0,
-            Math.min(visibleReels.length - 1, Math.round(root.scrollTop / root.clientHeight))
-          );
-
-          // Normal swipes and ordinary fast swipes never change the active Reel.
-          if (!veryFastFlick) {
-            root.scrollTo({
-              top: currentIndex * root.clientHeight,
-              behavior: 'smooth',
-            });
-            return;
-          }
-
-          // Only extreme flicks navigate. Faster gestures can skip up to three Reels.
-          const steps = screenVelocity >= 5.2 ? 3 : screenVelocity >= 3.8 ? 2 : 1;
-          const direction = start.y > touch.clientY ? 1 : -1;
-          const targetIndex = Math.max(
-            0,
-            Math.min(visibleReels.length - 1, currentIndex + direction * steps)
-          );
-          if (targetIndex === currentIndex) return;
-
-          root.scrollTo({
-            top: targetIndex * root.clientHeight,
-            behavior: 'smooth',
-          });
-        }}
-        onTouchCancel={() => {
-          reelTouchStartRef.current = null;
-        }}
       >
         {loading ? (
           <div className="fr-feed-state fr-instant-state" aria-hidden="true" />
