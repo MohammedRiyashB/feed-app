@@ -2910,14 +2910,16 @@ video,
 
 .fn-tray-wrap {
   width: 100%;
-  padding: 4px 0 8px;
-  overflow: hidden;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  padding: 4px 0 10px;
+  overflow: visible !important;
 }
 .fn-tray {
   display: flex;
   align-items: flex-end;
   gap: 14px;
-  padding: 20px 14px 4px;
+  padding: 20px 14px 6px;
   overflow-x: auto;
   overflow-y: visible;
   -webkit-overflow-scrolling: touch;
@@ -4251,12 +4253,12 @@ body.feed-mobile-chat-open {
   z-index: 45 !important;
 }
 .msg-stage {
-  position: relative !important;
-  display: flex !important;
-  flex-direction: column !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .msg-stage-head {
   position: sticky !important;
@@ -4282,9 +4284,22 @@ body.feed-mobile-chat-open {
     overflow: hidden !important;
   }
   .msg-shell {
+    display: flex !important;
+    flex-direction: column !important;
     height: calc(100dvh - 52px - env(safe-area-inset-bottom, 0px)) !important;
     max-height: calc(100dvh - 52px - env(safe-area-inset-bottom, 0px)) !important;
     overflow: hidden !important;
+  }
+  .msg-pane,
+  .msg-stage {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+  }
+  .msg-pane.is-hidden-mobile,
+  .msg-stage.is-hidden-mobile {
+    display: none !important;
   }
   .msg-shell.is-chat-open {
     position: fixed !important;
@@ -4296,6 +4311,9 @@ body.feed-mobile-chat-open {
     flex-direction: column !important;
     z-index: 80 !important;
     overflow: hidden !important;
+  }
+  body.feed-mobile-chat-open .rb-mob-dock {
+    display: none !important;
   }
   .msg-list {
     flex: 1 1 auto !important;
