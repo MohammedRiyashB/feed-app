@@ -30,7 +30,79 @@ interface ReelRecord {
 }
 
 type AuthUser = { getIdToken: () => Promise<string> };
+
 type FeedMode = 'foryou' | 'following';
+
+const PLAYBACK_URL_CACHE_TTL_MS = 5 * 60 * 60 * 1000;
+const playbackUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const playbackUrlRequests = new Map<string, Promise<string>>();
+
+// Reuse signed playback URLs and in-flight requests across each Reel slide.
+async function getReelPlaybackUrl(reelId: string, authUser: AuthUser): Promise<string> {
+  const now = Date.now();
+  const cached = playbackUrlCache.get(reelId);
+  if (cached && cached.expiresAt > now) return cached.url;
+
+  const pending = playbackUrlRequests.get(reelId);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const token = await authUser.getIdToken();
+    const response = await fetch(
+      REELS_API_BASE + '/api/reels/' + encodeURIComponent(reelId) + '/playback',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        cache: 'no-store',
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.url) {
+      throw new Error(result.error || 'Unable to prepare this Reel.');
+    }
+
+    const url = new URL(result.url, REELS_API_BASE).toString();
+    playbackUrlCache.set(reelId, {
+      url,
+      expiresAt: Date.now() + PLAYBACK_URL_CACHE_TTL_MS,
+    });
+
+    if (playbackUrlCache.size > 300) {
+      const timestamp = Date.now();
+      for (const [key, entry] of playbackUrlCache) {
+        if (entry.expiresAt <= timestamp) playbackUrlCache.delete(key);
+      }
+      while (playbackUrlCache.size > 300) {
+        const oldestKey = playbackUrlCache.keys().next().value;
+        if (!oldestKey) break;
+        playbackUrlCache.delete(oldestKey);
+      }
+    }
+
+    return url;
+  })();
+
+  playbackUrlRequests.set(reelId, request);
+  try {
+    return await request;
+  } finally {
+    if (playbackUrlRequests.get(reelId) === request) {
+      playbackUrlRequests.delete(reelId);
+    }
+  }
+}
+
+function getReelPrefetchAhead(): number {
+  if (typeof navigator === 'undefined') return 3;
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+
+  if (connection?.saveData) return 1;
+  if (connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return 1;
+  if (connection?.effectiveType === '3g') return 2;
+  return 3;
+}
 
 // Fresh Reels receive a higher chance of appearing early, while creator
 // diversity and a random exploration factor prevent a simple newest-first feed.
@@ -128,6 +200,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [videoError, setVideoError] = useState('');
+  const [videoReady, setVideoReady] = useState(false);
   const [muted, setMuted] = useState(true);
   const [liked, setLiked] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -137,21 +210,13 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   useEffect(() => {
     if ((!active && !prefetch) || videoUrl) return;
     let alive = true;
-    const loadPlayback = async () => {
-      try {
-        const token = await authUser.getIdToken();
-        const response = await fetch(
-          REELS_API_BASE + '/api/reels/' + encodeURIComponent(reel.id) + '/playback',
-          { method: 'POST', headers: { Authorization: 'Bearer ' + token } }
-        );
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Unable to prepare this Reel.');
-        if (alive) setVideoUrl(REELS_API_BASE + result.url);
-      } catch (error) {
+    getReelPlaybackUrl(reel.id, authUser)
+      .then((url) => {
+        if (alive) setVideoUrl(url);
+      })
+      .catch((error) => {
         if (alive) setVideoError(error instanceof Error ? error.message : 'Video could not be loaded.');
-      }
-    };
-    void loadPlayback();
+      });
     return () => { alive = false; };
   }, [active, prefetch, authUser, reel.id, videoUrl]);
 
@@ -160,6 +225,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     if (!video) return;
     video.muted = muted;
     if (active && videoUrl) {
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) setVideoReady(false);
       video.play().then(() => setPaused(false)).catch(() => setPaused(true));
     } else {
       video.pause();
@@ -196,24 +262,39 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     <section className="fr-slide" aria-label={'Reel by ' + (reel.ownerName || reel.ownerUsername || 'FEED user')}>
       <div className="fr-frame">
         {videoUrl ? (
-          <video
-            ref={videoRef}
-            className="fr-video"
-            src={videoUrl}
-            playsInline
-            loop
-            muted={muted}
-            preload={active ? 'auto' : prefetch ? 'metadata' : 'none'}
-            onClick={togglePlayback}
-            onDoubleClick={like}
-            onPlay={() => setPaused(false)}
-            onPause={() => setPaused(true)}
-            onError={() => setVideoError('This video could not be played. Refresh the Reels feed.')}
-            aria-label="Reel video. Tap to pause or play; double-tap to like."
-          />
+          <>
+            <video
+              ref={videoRef}
+              className="fr-video"
+              src={videoUrl}
+              playsInline
+              loop
+              muted={muted}
+              preload={active || prefetch ? 'auto' : 'none'}
+              onClick={togglePlayback}
+              onDoubleClick={like}
+              onLoadedData={() => setVideoReady(true)}
+              onCanPlay={() => setVideoReady(true)}
+              onPlaying={() => setVideoReady(true)}
+              onWaiting={() => { if (active) setVideoReady(false); }}
+              onPlay={() => setPaused(false)}
+              onPause={() => setPaused(true)}
+              onError={() => {
+                setVideoReady(false);
+                setVideoError('This video could not be played. Refresh the Reels feed.');
+              }}
+              aria-label="Reel video. Tap to pause or play; double-tap to like."
+            />
+            {active && !videoReady && !videoError && (
+              <div className="fr-video-loading fr-video-buffering">
+                <span className="fr-spinner" />
+                <span>Preparing playback…</span>
+              </div>
+            )}
+          </>
         ) : (
           <div className="fr-video-loading">
-            {videoError ? <span>{videoError}</span> : <><span className="fr-spinner" /><span>Loading Reel</span></>}
+            {videoError ? <span>{videoError}</span> : <><span className="fr-spinner" /><span>Preparing Reel…</span></>}
           </div>
         )}
 
@@ -307,6 +388,7 @@ export const ReelsBetaPage: React.FC = () => {
   const { currentUser, authUser, authReady, showToast } = useInstagram();
   const { navigate } = useRouter();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollFrameRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [reels, setReels] = useState<ReelRecord[]>([]);
@@ -416,6 +498,7 @@ export const ReelsBetaPage: React.FC = () => {
     ? reels.filter((reel) => followedIds.includes(reel.ownerId) || reel.ownerId === currentUser.id)
     : reels;
   const activeReelIndex = Math.max(0, visibleReels.findIndex((reel) => reel.id === activeReelId));
+  const prefetchAhead = getReelPrefetchAhead();
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -425,25 +508,25 @@ export const ReelsBetaPage: React.FC = () => {
 
   const onScroll = () => {
     const root = scrollRef.current;
-    if (!root) return;
-    const slides = Array.from(root.querySelectorAll<HTMLElement>('.fr-slide-wrap'));
-    if (!slides.length) return;
-    const rootRect = root.getBoundingClientRect();
-    const center = rootRect.top + root.clientHeight * 0.5;
-    let closest = slides[0];
-    const firstRect = closest.getBoundingClientRect();
-    let distance = Math.abs(firstRect.top + firstRect.height * 0.5 - center);
-    for (let i = 1; i < slides.length; i += 1) {
-      const rect = slides[i].getBoundingClientRect();
-      const nextDistance = Math.abs(rect.top + rect.height * 0.5 - center);
-      if (nextDistance < distance) {
-        closest = slides[i];
-        distance = nextDistance;
-      }
-    }
-    const nextId = closest.dataset.reelId || '';
-    if (nextId) setActiveReelId(nextId);
+    if (!root || scrollFrameRef.current !== null) return;
+
+    // One lightweight active-slide calculation per animation frame.
+    scrollFrameRef.current = window.requestAnimationFrame(() => {
+      scrollFrameRef.current = null;
+      const currentRoot = scrollRef.current;
+      if (!currentRoot || currentRoot.clientHeight <= 0 || visibleReels.length === 0) return;
+      const index = Math.min(
+        visibleReels.length - 1,
+        Math.max(0, Math.round(currentRoot.scrollTop / currentRoot.clientHeight))
+      );
+      const nextId = visibleReels[index]?.id || '';
+      if (nextId) setActiveReelId((currentId) => currentId === nextId ? currentId : nextId);
+    });
   };
+
+  useEffect(() => () => {
+    if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
+  }, []);
 
   const chooseVideo = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files && event.target.files[0];
@@ -616,7 +699,7 @@ export const ReelsBetaPage: React.FC = () => {
                 authUser={authUser}
                 currentUserId={currentUser.id}
                 active={activeReelId ? activeReelId === reel.id : index === 0}
-                prefetch={index === activeReelIndex + 1}
+                prefetch={index > activeReelIndex && index <= activeReelIndex + prefetchAhead}
                 onComments={setCommentsReel}
                 onDelete={deleteReel}
                 onShare={shareReel}

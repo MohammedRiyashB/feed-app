@@ -475,7 +475,7 @@ app.get('/api/reels/video/:token', async (req, res) => {
     res.status(upstream.status);
     res.setHeader('Content-Type', 'video/mp4');
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=600, immutable');
     for (const header of ['content-length', 'content-range']) {
       const value = upstream.headers.get(header);
       if (value) res.setHeader(header, value);
