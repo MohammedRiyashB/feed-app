@@ -357,3 +357,66 @@ test('note owners can renew a note without overwriting its reaction map', async 
   const snapshot = await assertSucceeds(getDoc(noteRef));
   assert.deepEqual(snapshot.data()?.reactions, { friend: '❤️' });
 });
+
+
+test('likes and story views must reference existing public content', async () => {
+  const db = dbFor('engager');
+
+  await assertFails(
+    setDoc(doc(db, 'likes', 'missing-post_engager'), {
+      postId: 'missing-post',
+      ownerId: 'engager',
+      createdAtMs: Date.now(),
+    }),
+  );
+  await assertFails(
+    setDoc(doc(db, 'storyViews', 'missing-story_engager'), {
+      storyId: 'missing-story',
+      ownerId: 'engager',
+      createdAtMs: Date.now(),
+    }),
+  );
+
+  await seed(async (adminDb) => {
+    await setDoc(doc(adminDb, 'posts', 'public-post'), {
+      authorId: 'author',
+      isPublic: true,
+    });
+    await setDoc(doc(adminDb, 'stories', 'public-story'), {
+      authorId: 'author',
+      isPublic: true,
+    });
+    await setDoc(doc(adminDb, 'users', 'target-user'), {
+      uid: 'target-user',
+    });
+  });
+
+  await assertSucceeds(
+    setDoc(doc(db, 'likes', 'public-post_engager'), {
+      postId: 'public-post',
+      ownerId: 'engager',
+      createdAtMs: Date.now(),
+    }),
+  );
+  await assertSucceeds(
+    setDoc(doc(db, 'storyViews', 'public-story_engager'), {
+      storyId: 'public-story',
+      ownerId: 'engager',
+      createdAtMs: Date.now(),
+    }),
+  );
+  await assertFails(
+    setDoc(doc(db, 'follows', 'engager_missing-user'), {
+      followerId: 'engager',
+      targetId: 'missing-user',
+      createdAtMs: Date.now(),
+    }),
+  );
+  await assertSucceeds(
+    setDoc(doc(db, 'follows', 'engager_target-user'), {
+      followerId: 'engager',
+      targetId: 'target-user',
+      createdAtMs: Date.now(),
+    }),
+  );
+});
