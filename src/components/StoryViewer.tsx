@@ -6,14 +6,12 @@ import { extractStoryLocation, getLocationSlug } from '../services/locationServi
 import {
   extractSongFromCaption,
   getSongSlug,
-  isMusicMuted,
-  pauseSongPlayback,
   playSongForSource,
+  pauseSongPlayback,
   resumeSongPlayback,
   setAudioContext,
-  setMusicMuted,
+  setAudioMutedOnly,
   stopSongPreview,
-  subscribeSongPlayer,
 } from '../services/musicService';
 import type { StoryHighlight } from '../types/instagram';
 import {
@@ -65,7 +63,8 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const [holding, setHolding] = useState(false);
   const [typing, setTyping] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [muted, setMuted] = useState(() => isMusicMuted());
+  const [muted, setMuted] = useState(false); // Music ON by default when opening a story
+  const [audioPulse, setAudioPulse] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [sendPop, setSendPop] = useState(false);
@@ -73,6 +72,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const [dragY, setDragY] = useState(0);
   const [vvHeight, setVvHeight] = useState<number | null>(null);
 
+  const mutedRef = useRef(false);
   const elapsedRef = useRef(0);
   const holdTimerRef = useRef<number | null>(null);
   const heldLongRef = useRef(false);
@@ -80,6 +80,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const swipedRef = useRef(false);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'right' });
   const singleTapTimerRef = useRef<number | null>(null);
+  const audioPulseTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const paused = holding || typing || menuOpen;
@@ -115,6 +116,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     return () => {
       if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
       if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
+      if (audioPulseTimerRef.current) window.clearTimeout(audioPulseTimerRef.current);
       stopSongPreview();
     };
   }, []);
@@ -129,30 +131,28 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     return () => vv.removeEventListener('resize', onResize);
   }, []);
 
-  // Sync mute state globally
-  useEffect(() => {
-    return subscribeSongPlayer((snap) => setMuted(snap.muted));
-  }, []);
-
-  // Play ONLY this story's song (or stay completely silent if story has no song)
+  // Play ONLY this story's song — ON by default when opening, preserving mute toggle across slides
   useEffect(() => {
     if (!activeStory) return;
     if (!parsedStory.song) {
       stopSongPreview();
       return;
     }
-    playSongForSource(parsedStory.song, `story:${activeStory.id}`);
+    playSongForSource(parsedStory.song, `story:${activeStory.id}`, !mutedRef.current);
+    if (mutedRef.current) {
+      setAudioMutedOnly(true);
+    }
   }, [activeStory, parsedStory.song]);
 
-  // Pause/resume music synchronously with story hold/typing/menu
+  // Pause/resume music ONLY for hold/typing/menu — NEVER on mute/unmute!
   useEffect(() => {
     if (!parsedStory.song) return;
     if (paused) {
       pauseSongPlayback('story:');
-    } else if (!muted) {
+    } else {
       resumeSongPlayback('story:');
     }
-  }, [paused, muted, parsedStory.song]);
+  }, [paused, parsedStory.song]);
 
   useEffect(() => {
     if (activeStory && !highlight) {
@@ -193,6 +193,16 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     }
   };
 
+  const toggleMute = () => {
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
+    setAudioMutedOnly(next);
+    setAudioPulse(true);
+    if (audioPulseTimerRef.current) window.clearTimeout(audioPulseTimerRef.current);
+    audioPulseTimerRef.current = window.setTimeout(() => setAudioPulse(false), 620);
+  };
+
   useEffect(() => {
     if (paused || !activeStory) return;
     const stepMs = 50;
@@ -218,7 +228,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
         if (menuOpen) setMenuOpen(false);
         else setModal({ type: 'none' });
       } else if (e.key === 'm' || e.key === 'M') {
-        setMusicMuted(!isMusicMuted(), parsedStory.song, `story:${activeStory?.id ?? ''}`);
+        toggleMute();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -370,10 +380,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     } finally {
       setSendingReply(false);
     }
-  };
-
-  const toggleMute = () => {
-    setMusicMuted(!muted, parsedStory.song, `story:${activeStory.id}`);
   };
 
   const shareStoryLink = () => {
@@ -579,6 +585,23 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
               <span className="hy-double-heart" aria-hidden="true">
                 <HeartIcon active size={88} color="#ffffff" />
               </span>
+            )}
+
+            {/* Middle Audio Mute/Unmute Toggle (preserves story & song position continuously) */}
+            {parsedStory.song && !typing && !menuOpen && (
+              <button
+                type="button"
+                className={`tr-story-mid-audio ${muted ? 'is-muted' : ''} ${audioPulse ? 'is-pulse' : ''}`}
+                aria-label={muted ? 'Unmute story music' : 'Mute story music'}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMute();
+                }}
+              >
+                <VolumeIcon muted={muted} size={22} />
+              </button>
             )}
 
             {/* Instagram Exact Bottom Bar: Send message pill + Heart + Share (NO EMOJIS) */}

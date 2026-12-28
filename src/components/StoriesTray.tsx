@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
+import { extractSongFromCaption, playSongForSource } from '../services/musicService';
 import { ChevronIcon } from './Icons';
 
 export const StoriesTray: React.FC = () => {
@@ -78,6 +79,7 @@ export const StoriesTray: React.FC = () => {
       <div
         ref={trayRef}
         className="ig-stories-tray no-scrollbar"
+        data-no-swipe="true"
         onScroll={syncScrollArrows}
       >
         {/* Your Story (always shown; no thread ring if empty; dim grey if viewed; tap goes straight to Story Editor when empty) */}
@@ -95,6 +97,8 @@ export const StoriesTray: React.FC = () => {
               }`}
               onClick={() => {
                 if (hasMyStory) {
+                  const { song } = extractSongFromCaption(storyGroups.myStories[0]?.caption);
+                  if (song) playSongForSource(song, `story:${storyGroups.myStories[0].id}`, true);
                   setModal({ type: 'story', userId: currentUser.id });
                 } else {
                   navigate('/compose/story');
@@ -116,7 +120,7 @@ export const StoriesTray: React.FC = () => {
         </div>
 
         {/* Mutual Friends' Active Stories Only */}
-        {storyGroups.others.map(({ user, allSeen, hasClose }) => {
+        {storyGroups.others.map(({ user, items, allSeen, hasClose }) => {
           const safeHandle = user.username.replace(/[^a-zA-Z0-9_-]/g, '-');
           const ringClass = allSeen
             ? 'ig-story-ring--seen'
@@ -129,7 +133,11 @@ export const StoriesTray: React.FC = () => {
               id={`story-chip-${safeHandle}`}
               type="button"
               className="ig-story-chip"
-              onClick={() => setModal({ type: 'story', userId: user.id })}
+              onClick={() => {
+                const { song } = extractSongFromCaption(items[0]?.caption);
+                if (song) playSongForSource(song, `story:${items[0].id}`, true);
+                setModal({ type: 'story', userId: user.id });
+              }}
             >
               <div className={`ig-story-ring ${ringClass}`}>
                 {!allSeen && <span className="nool-thread-orbit" aria-hidden="true" />}

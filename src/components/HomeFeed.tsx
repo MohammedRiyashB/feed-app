@@ -24,6 +24,7 @@ import {
   SettingsGearIcon,
   VerifiedBadge,
 } from './Icons';
+import { extractSongFromCaption, playSongForSource } from '../services/musicService';
 import { PostCard } from './PostCard';
 import { StoriesTray } from './StoriesTray';
 
@@ -346,7 +347,10 @@ export const HomeFeed: React.FC = () => {
             aria-label={hasLiveStories ? 'Open your profile' : 'Add story'}
             onClick={(e) => {
               e.stopPropagation();
-              if (db.stories.some((s) => s.userId === currentUser.id)) {
+              const myFirst = db.stories.find((s) => s.userId === currentUser.id);
+              if (myFirst) {
+                const { song } = extractSongFromCaption(myFirst.caption);
+                if (song) playSongForSource(song, `story:${myFirst.id}`, true);
                 setModal({ type: 'story', userId: currentUser.id });
               } else {
                 navigate('/compose/story');
