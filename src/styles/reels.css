@@ -22,11 +22,37 @@
   animation: none;
 }
 .rb-shell--reels .rb-mob-top,
-.rb-shell--reels .rb-mob-dock,
 .rb-shell--reels .rb-mob-fab,
 .rb-shell--reels .rb-fab {
   display: none !important;
 }
+@media (max-width: 768px) {
+  /* Instagram-style persistent dark dock over the full-height Reel canvas. */
+  .rb-shell--reels .rb-mob-dock {
+    display: grid !important;
+    height: calc(48px + env(safe-area-inset-bottom, 0px)) !important;
+    background: rgba(5, 5, 5, .9) !important;
+    border-top: 1px solid rgba(255, 255, 255, .1) !important;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, .16) !important;
+    backdrop-filter: blur(24px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
+  }
+  .rb-shell--reels .rb-dock-btn {
+    color: rgba(255, 255, 255, .72) !important;
+  }
+  .rb-shell--reels .rb-dock-btn.is-active {
+    color: #fff !important;
+  }
+  .rb-shell--reels .fr-reel-details {
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+  .rb-shell--reels .fr-frame,
+  .rb-shell--reels .fr-video {
+    width: 100%;
+    height: 100%;
+  }
+}
+
 .rb-shell--reels .rb-rail {
   background: #09090b !important;
   border-right: 1px solid rgba(255,255,255,.09);

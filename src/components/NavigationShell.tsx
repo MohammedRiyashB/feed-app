@@ -550,7 +550,7 @@ export const NavigationShell: React.FC = () => {
       {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock (hidden on /create full-screen composer) */}
       {!isCreate && (
       <nav
-        className={`rb-mob-dock ${scrollCollapsed && !isChat ? 'is-hidden' : ''}`}
+        className={`rb-mob-dock ${scrollCollapsed && !isChat && !isReels ? 'is-hidden' : ''}`}
         aria-label="Mobile navigation"
       >
         <button
