@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
-import { extractSongFromCaption, playSongForSource } from '../services/musicService';
+import { extractSongFromCaption, formatCleanAltText, playSongForSource } from '../services/musicService';
 import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
 import {
   CarouselBadgeIcon,
@@ -270,7 +270,7 @@ export const ProfileView: React.FC = () => {
                 </button>
               ) : null}
             </h1>
-            <p className="hy-prof-handle">@{user.username}</p>
+            <p className="hy-prof-handle">{`@${user.username.trim()}`}</p>
             {user.category && <span className="hy-prof-badge">{user.category}</span>}
           </div>
 
@@ -684,7 +684,7 @@ export const ProfileView: React.FC = () => {
                   {m.type === 'video' ? (
                     <video src={m.src} muted playsInline preload="metadata" controlsList="nodownload" />
                   ) : (
-                    <img src={m.src} alt={m.alt} loading="eager" decoding="async" draggable={false} />
+                    <img src={m.src} alt={formatCleanAltText(m.alt || p.caption, 'Shared photo', 140)} loading="eager" decoding="async" draggable={false} />
                   )}
                   {p.media.length > 1 && (
                     <span className="hy-tile-badge">

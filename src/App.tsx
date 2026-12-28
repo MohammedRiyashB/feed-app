@@ -127,6 +127,7 @@ const RouterBridge: React.FC = () => {
   const prevCtxRouteRef = useRef(route);
   const prevProfileUserIdRef = useRef(profileUserId);
   const prevPathRef = useRef<string>('');
+  const skipNextCtxSyncRef = useRef(false);
 
   // Sync URL -> Context when browser URL changes (initial load, click, Back/Forward, user hydration)
   useEffect(() => {
@@ -146,6 +147,7 @@ const RouterBridge: React.FC = () => {
       return;
     }
 
+    skipNextCtxSyncRef.current = true;
     switch (parsed.page) {
       case 'home':
         setRoute('home');
@@ -196,9 +198,11 @@ const RouterBridge: React.FC = () => {
         break;
       }
       case 'auth':
+        skipNextCtxSyncRef.current = false;
         navigate('/', { replace: true });
         break;
       default:
+        skipNextCtxSyncRef.current = false;
         break;
     }
   }, [
@@ -220,6 +224,12 @@ const RouterBridge: React.FC = () => {
   // Sync legacy context-driven route & profileUserId jumps -> real browser URLs
   useEffect(() => {
     if (!authUser) return;
+    if (skipNextCtxSyncRef.current) {
+      skipNextCtxSyncRef.current = false;
+      prevCtxRouteRef.current = route;
+      prevProfileUserIdRef.current = profileUserId;
+      return;
+    }
     const routeChanged = prevCtxRouteRef.current !== route;
     const profileChanged =
       route === 'profile' && prevProfileUserIdRef.current !== profileUserId;

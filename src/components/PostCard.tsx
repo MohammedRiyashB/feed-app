@@ -32,6 +32,7 @@ import { SongPill } from './SongPill';
 import { getLocationSlug } from '../services/locationService';
 import {
   extractSongFromCaption,
+  formatCleanAltText,
   getSongSlug,
   isMusicMuted,
   setMusicMuted,
@@ -322,7 +323,7 @@ export const PostCard: React.FC<{
                     openProfile(author.id);
                   }}
                 >
-                  @{author.username}
+                  {`@${author.username.trim()}`}
                 </button>
                 {post.topic && (
                   <button
@@ -336,7 +337,7 @@ export const PostCard: React.FC<{
                     <span>›</span> {post.topic}
                   </button>
                 )}
-                <span className="hy-post-time">· {post.createdAt}</span>
+                <span className="hy-post-time">{`· ${post.createdAt}`}</span>
               </div>
 
               {(hasLocation || attachedSong) && (
@@ -350,7 +351,9 @@ export const PostCard: React.FC<{
                     >
                       <MusicNoteIcon size={11} />
                       <span>
-                        {attachedSong.artist} · {attachedSong.title}
+                        {[attachedSong.artist?.trim(), attachedSong.title?.trim()]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </span>
                     </button>
                   ) : hasLocation ? (
@@ -646,7 +649,7 @@ export const PostCard: React.FC<{
               ) : (
                 <img
                   src={activeMedia.src}
-                  alt={activeMedia.alt}
+                  alt={formatCleanAltText(activeMedia.alt || post.caption, `Photo by ${author.fullName}`, 140)}
                   loading="eager"
                   decoding="async"
                   draggable={false}
@@ -724,12 +727,12 @@ export const PostCard: React.FC<{
                       aria-hidden="true"
                     />
                     <span className="hy-poll-label">{opt}</span>
-                    {myVote !== undefined && <span className="hy-poll-pct">{pct}%</span>}
+                    {myVote !== undefined && <span className="hy-poll-pct">{`${pct}%`}</span>}
                   </button>
                 );
               })}
               <span className="hy-poll-meta">
-                {pollTotal} {pollTotal === 1 ? 'vote' : 'votes'}
+                {`${pollTotal} ${pollTotal === 1 ? 'vote' : 'votes'}`}
                 {myVote !== undefined ? ' · Tap another option to change' : ''}
               </span>
             </div>
@@ -756,15 +759,19 @@ export const PostCard: React.FC<{
                 <img src={quotedAuthor.avatar} alt={quotedAuthor.username} />
                 <strong>{quotedAuthor.fullName}</strong>
                 {quotedAuthor.verified && <VerifiedBadge size={12} />}
-                <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
+                <span>{`@${quotedAuthor.username.trim()} · ${quotedPost.createdAt}`}</span>
               </div>
               {quotedPost.caption && (
                 <p className="hy-quote-text">
-                  {extractSongFromCaption(quotedPost.caption).text.slice(0, 180)}
+                  {formatCleanAltText(quotedPost.caption, '', 180)}
                 </p>
               )}
               {quotedPost.media[0] && (
-                <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
+                <img
+                  src={quotedPost.media[0].src}
+                  alt={formatCleanAltText(quotedPost.media[0].alt || quotedPost.caption, `Photo by ${quotedAuthor.fullName}`, 140)}
+                  className="hy-quote-img"
+                />
               )}
             </div>
           )}
@@ -979,7 +986,7 @@ export const PostCard: React.FC<{
             )}
             <img
               src={activeMedia.src}
-              alt={activeMedia.alt}
+              alt={formatCleanAltText(activeMedia.alt || post.caption, `Photo by ${author.fullName}`, 140)}
               draggable={false}
               className={filterClass}
               style={{ filter: customFilterStyle }}

@@ -5,11 +5,13 @@ import { formatCompactNumber } from '../services/instagramApi';
 import {
   cacheSong,
   extractSongFromCaption,
+  formatCleanAltText,
   formatSongDuration,
   getCachedSongBySlug,
   getSavedSongs,
   getSongSlug,
   isSongSaved,
+  pickRandomMusicTerm,
   playSongForSource,
   searchSongs,
   setMusicMuted,
@@ -19,6 +21,12 @@ import {
   toggleSaveSong,
   type SongTrack,
 } from '../services/musicService';
+import {
+  getAlgorithmSeed,
+  rankSongsRandomized,
+  seededShuffle,
+  subscribeAlgorithmSeed,
+} from '../services/feedAlgorithm';
 import {
   ArrowLeftIcon,
   BookmarkIcon,
@@ -34,13 +42,15 @@ type SongHubTab = 'for_you' | 'trending' | 'saved' | 'posts';
 export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
   const { db, getUser, showToast } = useInstagram();
   const { navigate, goBack } = useRouter();
+  const [algoSeed, setAlgoSeed] = useState<number>(() => getAlgorithmSeed());
+  useEffect(() => subscribeAlgorithmSeed(setAlgoSeed), []);
 
   const matchingPosts = useMemo(() => {
-    return db.posts
+    const matched = db.posts
       .map((p) => ({ post: p, parsed: extractSongFromCaption(p.caption) }))
-      .filter((item) => songMatchesSlug(item.parsed.song, slug))
-      .sort((a, b) => b.post.timestampMs - a.post.timestampMs);
-  }, [db.posts, slug]);
+      .filter((item) => songMatchesSlug(item.parsed.song, slug));
+    return seededShuffle(matched, (item) => item.post.id, algoSeed);
+  }, [db.posts, slug, algoSeed]);
 
   const matchingStories = useMemo(() => {
     return db.stories
@@ -83,11 +93,14 @@ export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
   useEffect(() => {
     if (tab !== 'for_you' && tab !== 'trending') return;
     let active = true;
-    const term = query.trim() || (tab === 'trending' ? 'Trending Tamil Hindi 2026' : song?.artist || 'A R Rahman');
+    const randomTerm = pickRandomMusicTerm(algoSeed + (tab === 'trending' ? 3 : 0));
+    const term =
+      query.trim() ||
+      (tab === 'trending' ? randomTerm : algoSeed % 2 === 0 ? song?.artist || randomTerm : randomTerm);
     const timer = window.setTimeout(() => {
       void searchSongs(term)
         .then((res) => {
-          if (active) setRelated(res);
+          if (active) setRelated(rankSongsRandomized(res, algoSeed, tab));
         })
         .catch(() => {});
     }, query.trim() ? 300 : 0);
@@ -95,7 +108,7 @@ export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [tab, query, song?.artist]);
+  }, [tab, query, song?.artist, algoSeed]);
 
   const savedSlugs = useMemo(() => new Set(savedList.map((s) => getSongSlug(s))), [savedList]);
 
@@ -271,13 +284,13 @@ export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
                   onClick={() => navigate(`/post/${post.id}`)}
                 >
                   {cover ? (
-                    <img src={cover} alt={parsed.text.slice(0, 40)} loading="lazy" draggable={false} />
+                    <img src={cover} alt={formatCleanAltText(parsed.text || post.caption, song.title, 100)} loading="lazy" draggable={false} />
                   ) : (
                     <div className="tr-media-tile-text">
-                      <span>{parsed.text.slice(0, 72) || song.title}</span>
+                      <span>{formatCleanAltText(parsed.text, song.title, 72)}</span>
                     </div>
                   )}
-                  <span className="tr-media-tile-user">@{author?.username ?? 'user'}</span>
+                  <span className="tr-media-tile-user">{`@${(author?.username ?? 'user').trim()}`}</span>
                 </button>
               );
             })}
