@@ -839,6 +839,26 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         )
       );
 
+      // Keep Close Friends membership in sync across devices. These owner-scoped
+      // edge documents are also the source of truth used by the rules for note access.
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'closeFriends'), where('ownerId', '==', user.uid)),
+          (snap) => {
+            const ids = snap.docs
+              .map((d) => String(d.data().friendId || ''))
+              .filter((id) => id.length > 0 && id !== user.uid);
+            setCloseFriendIds(ids);
+            try {
+              localStorage.setItem(`feed_close_friends_v1:${user.uid}`, JSON.stringify(ids));
+            } catch {
+              // Firestore remains authoritative if local storage is unavailable.
+            }
+          },
+          logErr('closeFriends')
+        )
+      );
+
       unsubs.push(
         onSnapshot(
           collection(firestoreDb, 'follows'),
