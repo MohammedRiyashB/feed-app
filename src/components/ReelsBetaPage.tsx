@@ -15,9 +15,11 @@ import { firestoreDb } from '../firebase';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
+import { FeedReelPlayer } from './FeedReelPlayer';
 import {
   getCachedReelPlaybackInfo,
   getReelPlaybackInfo,
+  refreshReelPlaybackInfo,
   getReelPrefetchAhead,
   prefetchReelBytes,
   getPrewarmedReelFeed,
@@ -131,6 +133,10 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
   const [videoReady, setVideoReady] = useState(false);
+  const [playbackTime, setPlaybackTime] = useState(0);
+  const [playbackDuration, setPlaybackDuration] = useState(0);
+  const [bufferedPercent, setBufferedPercent] = useState(0);
+  const playbackRetryRef = useRef(false);
   const [liked, setLiked] = useState(false);
   const [reposted, setReposted] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -235,39 +241,70 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
   }, []);
 
+  const syncPlaybackMetrics = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    setPlaybackTime(Number.isFinite(video.currentTime) ? video.currentTime : 0);
+    setPlaybackDuration(duration);
+    if (duration > 0 && video.buffered.length) {
+      const bufferedEnd = video.buffered.end(video.buffered.length - 1);
+      setBufferedPercent(Math.max(0, Math.min(100, (bufferedEnd / duration) * 100)));
+    }
+  };
+
+  const seekReel = (event: React.ChangeEvent<HTMLInputElement>) => {
+    event.stopPropagation();
+    const video = videoRef.current;
+    const nextTime = Number(event.currentTarget.value);
+    if (!video || !Number.isFinite(nextTime)) return;
+    video.currentTime = nextTime;
+    setPlaybackTime(nextTime);
+  };
+
+  const handlePlaybackError = () => {
+    setVideoReady(false);
+    setPaused(true);
+    if (playbackRetryRef.current) return;
+    playbackRetryRef.current = true;
+    // Refresh the short-lived signed URL once if a Telegram playback URL has expired.
+    void refreshReelPlaybackInfo(reel.id, authUser)
+      .then((info) => {
+        setPosterUrl(info.posterUrl);
+        setVideoUrl(info.url);
+      })
+      .catch(() => {
+        showToast('This Reel could not be loaded. Check your connection and retry.');
+      });
+  };
+
   const togglePlayback = () => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) {
-      video.play().then(() => setPaused(false)).catch(() => setPaused(true));
-    } else {
-      video.pause();
-      setPaused(true);
-    }
-  };
-
-  const like = () => {
-    void updateInteraction({ liked: true });
-    setHeartBurst(true);
-    if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
-    heartTimerRef.current = window.setTimeout(() => setHeartBurst(false), 760);
-  };
-
-  // Delay a single-tap pause briefly so a second tap can become a like,
-  // without ever toggling playback twice during a double tap.
-  const handleVideoTap = () => {
-    if (tapTimerRef.current !== null) {
-      window.clearTimeout(tapTimerRef.current);
-      tapTimerRef.current = null;
-      like();
-      return;
-    }
-    tapTimerRef.current = window.setTimeout(() => {
-      tapTimerRef.current = null;
-      togglePlayback();
-    }, 260);
-  };
-
+    if (vi        <FeedReelPlayer
+          ref={videoRef}
+          className="fr-video"
+          src={videoUrl || undefined}
+          poster={posterUrl || undefined}
+          active={active}
+          prefetch={prefetch}
+          muted={muted}
+          width={reel.width || 360}
+          height={reel.height || 640}
+          onClick={handleVideoTap}
+          onLoadedData={() => { setVideoReady(true); syncPlaybackMetrics(); }}
+          onLoadedMetadata={syncPlaybackMetrics}
+          onDurationChange={syncPlaybackMetrics}
+          onTimeUpdate={syncPlaybackMetrics}
+          onProgress={syncPlaybackMetrics}
+          onCanPlay={() => { setVideoReady(true); syncPlaybackMetrics(); }}
+          onPlaying={() => setVideoReady(true)}
+          onWaiting={() => { if (active) setVideoReady(false); }}
+          onPlay={() => setPaused(false)}
+          onPause={() => setPaused(true)}
+          onError={handlePlaybackError}
+          aria-label="FEED player. Tap to pause or play; double-tap to like."
+        />
   const toggleSound = () => {
     const video = videoRef.current;
     const nextMuted = !muted;
@@ -336,6 +373,26 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
         )}
 
         <div className="fr-media-shade" />
+        <div className="fr-player-timeline" aria-label="Reel playback timeline" onClick={(event) => event.stopPropagation()}>
+          <span className="fr-player-time">{Math.floor(playbackTime / 60)}:{String(Math.floor(playbackTime % 60)).padStart(2, '0')}</span>
+          <input
+            type="range"
+            className="fr-player-seek"
+            min={0}
+            max={Math.max(playbackDuration, 0.1)}
+            step={0.1}
+            value={Math.min(playbackTime, playbackDuration || 0)}
+            disabled={!playbackDuration}
+            onChange={seekReel}
+            onPointerDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
+            aria-label="Seek video"
+            style={{
+              background: `linear-gradient(90deg, #fff 0%, #fff ${playbackDuration ? Math.min(100, (playbackTime / playbackDuration) * 100) : 0}%, rgba(255,255,255,.55) ${playbackDuration ? Math.min(100, Math.max(playbackTime / playbackDuration * 100, bufferedPercent)) : 0}%, rgba(255,255,255,.24) 100%)`,
+            }}
+          />
+          <span className="fr-player-time">{Math.floor(playbackDuration / 60)}:{String(Math.floor(playbackDuration % 60)).padStart(2, '0')}</span>
+        </div>
 
         <aside className="fr-action-rail" aria-label="Reel actions">
           <button

@@ -493,6 +493,11 @@ app.get('/api/reels/thumbnail/:token', async (req, res) => {
 });
 
 app.get('/api/reels/video/:token', async (req, res) => {
+  const upstreamController = new AbortController();
+  res.once('close', () => {
+    if (!res.writableEnded) upstreamController.abort();
+  });
+
   try {
     const payload = readPlaybackToken(req.params.token);
     if (!payload) return res.status(401).json({ error: 'Playback link expired. Reload the Reel.' });
@@ -502,22 +507,40 @@ app.get('/api/reels/video/:token', async (req, res) => {
       'https://api.telegram.org/file/bot' + TELEGRAM_BOT_TOKEN + '/' + filePath;
     const requestHeaders = {};
     if (req.headers.range) requestHeaders.Range = req.headers.range;
-    const upstream = await fetch(fileUrl, { headers: requestHeaders });
+
+    const upstream = await fetch(fileUrl, {
+      headers: requestHeaders,
+      signal: upstreamController.signal,
+    });
     if (!upstream.ok && upstream.status !== 206) {
       return res.status(502).json({ error: 'Telegram could not provide the video file.' });
     }
 
     res.status(upstream.status);
     res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Disposition', 'inline; filename="feed-reel.mp4"');
     res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Vary', 'Origin, Range');
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=600, immutable');
-    for (const header of ['content-length', 'content-range']) {
+    for (const header of ['content-length', 'content-range', 'etag', 'last-modified']) {
       const value = upstream.headers.get(header);
       if (value) res.setHeader(header, value);
     }
     if (req.method === 'HEAD' || !upstream.body) return res.end();
-    Readable.fromWeb(upstream.body).pipe(res);
+
+    const mediaStream = Readable.fromWeb(upstream.body);
+    mediaStream.on('error', (error) => {
+      if (upstreamController.signal.aborted || res.destroyed) return;
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'The Reel stream was interrupted.' });
+      } else {
+        res.destroy(error);
+      }
+    });
+    mediaStream.pipe(res);
   } catch (error) {
+    if (upstreamController.signal.aborted || res.destroyed) return;
     return res.status(502).json({
       error: error instanceof Error ? error.message : 'Reel playback failed.',
     });

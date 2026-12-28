@@ -31,6 +31,16 @@ export function getCachedReelPlaybackInfo(reelId: string): ReelPlaybackInfo | nu
 }
 
 // One signed playback request is shared by the background warmer and the visible Reel.
+
+export async function refreshReelPlaybackInfo(
+  reelId: string,
+  authUser: ReelAuthUser
+): Promise<ReelPlaybackInfo> {
+  playbackInfoCache.delete(reelId);
+  playbackInfoRequests.delete(reelId);
+  return getReelPlaybackInfo(reelId, authUser);
+}
+
 export async function getReelPlaybackInfo(
   reelId: string,
   authUser: ReelAuthUser
