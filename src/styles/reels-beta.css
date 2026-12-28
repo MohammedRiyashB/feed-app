@@ -112,3 +112,17 @@
   .feed-reel-studio-panel { margin-top:13px; padding:14px; }
 }
 @media (prefers-reduced-motion:reduce) { .feed-reel-progress-track i { transition:none; } }
+
+.rb-shell--reels-studio { min-height:100dvh; }
+.rb-shell--reels-studio .rb-main--reels-studio {
+  margin:0 !important; padding:0 !important; width:100% !important; max-width:100% !important;
+  min-height:100dvh !important; background:var(--hy-canvas) !important;
+}
+.rb-shell--reels-studio .rb-route-stage { display:block; min-height:100dvh; animation:none; }
+.rb-reels-rail-label {
+  position:absolute; top:5px; right:3px; padding:2px 3px; border-radius:999px;
+  color:#fff; background:#8064d8; font-size:6px; font-weight:900; letter-spacing:.06em;
+}
+@media (max-width:768px) {
+  .rb-main--reels-studio { padding-bottom:0 !important; }
+}

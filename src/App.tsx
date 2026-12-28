@@ -578,6 +578,8 @@ const AppWorkspace: React.FC = () => {
       ? `settings-${parsed.section ?? 'index'}`
       : parsed.page === 'create'
       ? `create-${parsed.mode}-${parsed.songSlug ?? ''}-${parsed.locationName ?? ''}`
+      : parsed.page === 'reels'
+      ? (parsed.create ? 'reels-create' : 'reels')
       : parsed.page;
 
   const isChat = parsed.page === 'chat';
@@ -587,12 +589,12 @@ const AppWorkspace: React.FC = () => {
 
   return (
     <div
-      className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''}`}
+      className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''} ${isReelStudio ? 'rb-shell--reels-studio' : ''}`}
       data-page={isStoryCamera ? 'story' : parsed.page}
     >
       {!isFullPageNoNav && <NavigationShell />}
 
-      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''}`}>
+      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''} ${isReelStudio ? 'rb-main--reels-studio' : ''}`}>
         {updateBanner}
         {authBanner}
         <SwipeNavShell>
