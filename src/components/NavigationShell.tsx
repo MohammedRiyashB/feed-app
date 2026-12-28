@@ -44,7 +44,7 @@ export const NavigationShell: React.FC = () => {
   } = useInstagram();
   const { parsed, pathname, navigate } = useRouter();
   const { settings } = useSettings();
-  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed } = useFeedMotionState(parsed.page);
+  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, introHeaderCollapsed } = useFeedMotionState(parsed.page);
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -425,7 +425,7 @@ export const NavigationShell: React.FC = () => {
 
       {/* Mobile Solid Opaque Top Bar (Home only — sub-pages show their own Back header) */}
       {isHome && (
-        <header className={`rb-mob-top ${isScrolled ? 'is-scrolled' : ''} ${scrollCollapsed && isHome ? 'is-hidden' : ''}`}>
+        <header className={`rb-mob-top ${isScrolled ? 'is-scrolled' : ''} ${(introHeaderCollapsed || (scrollCollapsed && isHome)) ? 'is-hidden' : ''}`}>
           <button
             id="mobile-menu-btn"
             type="button"

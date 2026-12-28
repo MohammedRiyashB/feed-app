@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SpacesIcon } from './Icons';
 
 export const FEED_REFRESH_EVENT = 'feed:refresh';
@@ -240,6 +240,9 @@ export function useFeedMotionState(resetKey?: string) {
     collapsed: false,
     scrolled: false,
   }));
+  const [introHeaderCollapsed, setIntroHeaderCollapsed] = useState(false);
+  const introScrollDetectedRef = useRef(false);
+  const initialPageWasHomeRef = useRef(resetKey === 'home');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRefreshed, setIsRefreshed] = useState(false);
   const [showRefreshedPill, setShowRefreshedPill] = useState(false);
@@ -289,7 +292,9 @@ export function useFeedMotionState(resetKey?: string) {
     };
 
     const applyDirection = (y: number, dir: 'up' | 'down') => {
+      introScrollDetectedRef.current = true;
       if (y <= 20) {
+        setIntroHeaderCollapsed(false);
         setScrollState((prev) => ({ ...prev, key: resetKey, collapsed: false, scrolled: y > 10 }));
         direction = null;
         anchorY = y;
@@ -300,16 +305,19 @@ export function useFeedMotionState(resetKey?: string) {
         setCollapsed(true);
       } else if (dir === 'up') {
         setCollapsed(false);
+        setIntroHeaderCollapsed(false);
       }
     };
 
     const evaluate = (sourceEl?: HTMLElement | null) => {
       const pageY = getPageScrollTop();
       const y = pageY > 0 ? pageY : sourceEl?.scrollTop || 0;
+      if (Math.abs(y - prevY) > 1) introScrollDetectedRef.current = true;
       setScrolled(y > 10);
 
       if (y <= 20) {
         setCollapsed(false);
+        setIntroHeaderCollapsed(false);
         direction = null;
         anchorY = y;
         prevY = y;
@@ -332,6 +340,7 @@ export function useFeedMotionState(resetKey?: string) {
         }
         if (anchorY - y >= 6) {
           setCollapsed(false);
+          setIntroHeaderCollapsed(false);
         }
       }
 
@@ -428,12 +437,27 @@ export function useFeedMotionState(resetKey?: string) {
       setIsRefreshed(false);
     }, 1650);
 
+    // On the first Home entry, let the existing logo + wordmark animation finish,
+    // then slide only the top header away. Any real user scroll takes control first.
+    const introHideId = initialPageWasHomeRef.current
+      ? setTimeout(() => {
+          if (!introScrollDetectedRef.current && getPageScrollTop() <= 20) {
+            setIntroHeaderCollapsed(true);
+          }
+        }, 1760)
+      : undefined;
+
     return () => {
       clearTimeout(startId);
       clearTimeout(endId);
       clearTimeout(clearId);
+      if (introHideId !== undefined) clearTimeout(introHideId);
     };
   }, []);
+
+  useEffect(() => {
+    if (resetKey !== 'home') setIntroHeaderCollapsed(false);
+  }, [resetKey]);
 
   // Global manual internal refresh listener (logo tap, Home tap, pull-to-refresh)
   useEffect(() => {
@@ -472,5 +496,5 @@ export function useFeedMotionState(resetKey?: string) {
   const scrollCollapsed = scrollState.key === resetKey ? scrollState.collapsed : false;
   const isScrolled = scrollState.key === resetKey ? scrollState.scrolled : false;
 
-  return { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill };
+  return { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill, introHeaderCollapsed };
 }
