@@ -307,7 +307,7 @@ export const AuthGateView: React.FC = () => {
     if (bridge) {
       if (!bridge.openExternalBrowser) {
         setErrorMsg(
-          'Please install Feed v2.0.4 to sign in directly via Chrome/your default browser.'
+          'Please update to Feed v2.0.5 (or v2.0.4+) to sign in directly via Chrome/your default browser.'
         );
         return;
       }
