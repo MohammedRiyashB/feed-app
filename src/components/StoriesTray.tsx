@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { extractSongFromCaption, playSongForSource } from '../services/musicService';
-import { ChevronIcon, SpacesIcon } from './Icons';
+import { ChevronIcon } from './Icons';
 
 export const StoriesTray: React.FC = () => {
   const { db, currentUser, setModal } = useInstagram();
@@ -119,7 +119,7 @@ export const StoriesTray: React.FC = () => {
           <span className="ig-story-name">Your story</span>
         </div>
 
-        {/* Circular Live Spaces Shortcut next to Your Story (independent feature -> /spaces) */}
+        {/* Circular Live Spaces Shortcut next to Your Story — Alive Animated Feed Logo */}
         <button
           id="story-live-spaces-btn"
           type="button"
@@ -127,11 +127,25 @@ export const StoriesTray: React.FC = () => {
           aria-label="Open Live Spaces"
           onClick={() => navigate('/spaces')}
         >
-          <div className="ig-story-ring ig-spaces-story-ring">
-            <div className="ig-story-ring-inner ig-spaces-story-inner">
-              <SpacesIcon size={24} />
-            </div>
-          </div>
+          <span className="lsp-orb-wrap" aria-hidden="true">
+            <span className="lsp-sonar lsp-sonar--a" />
+            <span className="lsp-sonar lsp-sonar--b" />
+            <span className="lsp-plasma-ring" />
+            <span className="lsp-core">
+              <svg
+                className="lsp-feed-logo"
+                width="30"
+                height="30"
+                viewBox="0 0 100 100"
+                focusable="false"
+              >
+                <rect className="lsp-bar lsp-bar--1" x="18" y="21" width="40" height="14" rx="7" />
+                <circle className="lsp-dot" cx="74" cy="28" r="8" />
+                <rect className="lsp-bar lsp-bar--2" x="18" y="43" width="64" height="14" rx="7" />
+                <rect className="lsp-bar lsp-bar--3" x="18" y="65" width="42" height="14" rx="7" />
+              </svg>
+            </span>
+          </span>
           <span className="ig-story-name ig-spaces-story-label">Live Spaces</span>
         </button>
 

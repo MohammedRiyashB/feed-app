@@ -647,7 +647,8 @@ export const PostCard: React.FC<{
                 <img
                   src={activeMedia.src}
                   alt={activeMedia.alt}
-                  loading="lazy"
+                  loading="eager"
+                  decoding="async"
                   draggable={false}
                   className={filterClass}
                   style={{ filter: customFilterStyle }}
