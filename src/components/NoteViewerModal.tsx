@@ -29,6 +29,8 @@ interface NoteViewerModalProps {
   onClose: () => void;
   onReact: (note: UserNote, emoji: string | null) => Promise<void>;
   onReplyToDm: (note: UserNote, replyText: string) => Promise<void>;
+  onLeaveNewNote?: () => void;
+  onDeleteMyNote?: () => Promise<void>;
 }
 
 export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
@@ -38,6 +40,8 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
   onClose,
   onReact,
   onReplyToDm,
+  onLeaveNewNote,
+  onDeleteMyNote,
 }) => {
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
@@ -59,8 +63,10 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
 
   if (!note) return null;
 
+  const isMine = note.userId === currentUserId;
   const theme = getNoteBubbleTheme(note.bubbleThemeId);
   const vibe = getNoteVibeBadge(note.vibeBadgeId);
+  const cornerEmoji = note.bubbleEmoji || vibe?.emoji;
   const avatar = author?.avatar || note.avatar;
   const username = author?.username || note.username;
   const myReaction = note.reactions?.[currentUserId] || '';
@@ -70,6 +76,62 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
     stopSongPreview();
     onClose();
   };
+
+  // Screenshot 1: Your Own Note Bottom Sheet ("Leave a new note" + "Delete note")
+  if (isMine) {
+    return createPortal(
+      <div
+        className="fn-sheet-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Your note"
+        onClick={handleClose}
+      >
+        <div className="fn-own-sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="rb-sheet-handle" />
+          <div className="fn-own-avatar-stack">
+            <img src={avatar} alt={username} className="fn-own-avatar" draggable={false} />
+            {note.song ? (
+              <div className="fn-own-song-pill">
+                <MusicNoteIcon size={12} />
+                <span>{note.song.title}</span>
+              </div>
+            ) : null}
+          </div>
+
+          <p className="fn-own-text">
+            {cornerEmoji ? `${cornerEmoji} ` : ''}
+            {note.text || note.location || (note.song ? note.song.artist : '•')}
+          </p>
+          <p className="fn-own-meta">
+            {note.audience === 'close_friends' ? 'Shared with Close Friends' : 'Shared with friends'} ·{' '}
+            {formatNoteRelativeTime(note.createdAtMs)}
+          </p>
+
+          <button
+            type="button"
+            className="fn-apply-btn is-ready"
+            onClick={() => {
+              handleClose();
+              onLeaveNewNote?.();
+            }}
+          >
+            Leave a new note
+          </button>
+          <button
+            type="button"
+            className="fn-clear-btn is-blue"
+            onClick={() => {
+              void onDeleteMyNote?.().then(() => handleClose());
+            }}
+          >
+            Delete note
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   const handleReplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +153,13 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
   };
 
   return createPortal(
-    <div className="fn-sheet-backdrop" role="dialog" aria-modal="true" aria-label={`Note by ${username}`} onClick={handleClose}>
+    <div
+      className="fn-sheet-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Note by ${username}`}
+      onClick={handleClose}
+    >
       <div className="fn-viewer-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="rb-sheet-handle" />
         <div className="fn-viewer-meta">
@@ -100,7 +168,7 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
         </div>
 
         <div className="fn-viewer-card">
-          <img src={avatar} alt={username} className="fn-viewer-avatar" />
+          <img src={avatar} alt={username} className="fn-viewer-avatar" draggable={false} />
           <div className="fn-viewer-body">
             {note.song && (
               <div className="fn-viewer-song-row">
@@ -108,7 +176,7 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
                   type="button"
                   className="fn-song-play-btn"
                   aria-label={isPlaying ? 'Pause song' : 'Play song'}
-                  onClick={() => toggleSongPreview(note.song!.previewUrl)}
+                  onClick={() => toggleSongPreview(note.song!.previewUrl, `note:${note.userId}`)}
                 >
                   {isPlaying ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
                 </button>
@@ -121,7 +189,7 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
             )}
 
             {note.gifUrl && (
-              <img src={note.gifUrl} alt="Note GIF" className="fn-viewer-gif" />
+              <img src={note.gifUrl} alt="Note GIF" className="fn-viewer-gif" draggable={false} />
             )}
 
             {note.text && (
@@ -133,7 +201,7 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
                   border: theme.border || 'none',
                 }}
               >
-                {vibe && <span style={{ marginRight: 6 }}>{vibe.emoji}</span>}
+                {cornerEmoji && <span style={{ marginRight: 6 }}>{cornerEmoji}</span>}
                 <span>{note.text}</span>
               </div>
             )}
@@ -147,15 +215,6 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
           </div>
         </div>
 
-        {/* Song Lyrics Section */}
-        {note.song?.lyrics && (
-          <div className="fn-viewer-lyrics">
-            {note.song.lyrics.split('\n').map((line, i) => (
-              <p key={i}>{line}</p>
-            ))}
-          </div>
-        )}
-
         {/* Reply + Quick Emoji React + Heart Row */}
         <form className="fn-viewer-reply-row" onSubmit={(e) => void handleReplySubmit(e)}>
           <div className="fn-reply-input-wrap">
@@ -166,7 +225,12 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
               onChange={(e) => setReply(e.target.value)}
             />
             {reply.trim() && (
-              <button type="submit" className="fn-reply-send" disabled={sending} aria-label="Send reply">
+              <button
+                type="submit"
+                className="fn-reply-send"
+                disabled={sending}
+                aria-label="Send reply"
+              >
                 <ShareArrowIcon size={15} />
               </button>
             )}
@@ -190,7 +254,11 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
               aria-label="Like note"
               onClick={() => void handleQuickReact('❤️')}
             >
-              <HeartIcon active={myReaction === '❤️'} size={20} color={myReaction === '❤️' ? '#ff3040' : 'currentColor'} />
+              <HeartIcon
+                active={myReaction === '❤️'}
+                size={20}
+                color={myReaction === '❤️' ? '#ff3040' : 'currentColor'}
+              />
             </button>
           </div>
         </form>

@@ -8,13 +8,22 @@ export interface SongTrack {
   artist: string;
   previewUrl: string;
   artworkUrl?: string;
+  durationMs?: number;
 }
 
 export type AudioContextMode = 'none' | 'feed' | 'note' | 'story' | 'audio-page' | 'lightbox';
 
-const SONG_TAG_RE = /\n?\[\[song:([^\]]+)\]\]\s*$/;
+const SONG_TAG_RE = /\n?\[\[song:([^\]]*)(?:\]\]|$)\s*$/;
 const SAVED_SONGS_KEY = 'feed_saved_songs_v1';
 const SONG_CACHE_KEY = 'feed_song_cache_v1';
+
+export function formatSongDuration(durationMs?: number): string {
+  if (!durationMs || !Number.isFinite(durationMs) || durationMs <= 0) return '0:30';
+  const totalSec = Math.round(durationMs / 1000);
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${sec < 10 ? '0' : ''}${sec}`;
+}
 
 export function sanitizeField(v: string, maxLen: number): string {
   return v.replace(/[|\][\n\r]/g, ' ').trim().slice(0, maxLen);
@@ -161,6 +170,7 @@ interface ItunesResult {
   previewUrl?: string;
   artworkUrl60?: string;
   artworkUrl100?: string;
+  trackTimeMillis?: number;
 }
 
 export const DEFAULT_SEARCH_TERMS = [
@@ -174,7 +184,7 @@ export const DEFAULT_SEARCH_TERMS = [
 
 export async function searchSongs(query: string): Promise<SongTrack[]> {
   const term = query.trim() || 'A R Rahman';
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=18&country=IN`;
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=20&country=IN`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Could not search songs right now.');
   const json = (await res.json()) as { results?: ItunesResult[] };
@@ -188,6 +198,7 @@ export async function searchSongs(query: string): Promise<SongTrack[]> {
         artist: it.artistName || 'Unknown artist',
         previewUrl: it.previewUrl || '',
         artworkUrl: it.artworkUrl100 || it.artworkUrl60 || undefined,
+        ...(it.trackTimeMillis ? { durationMs: it.trackTimeMillis } : {}),
       };
       cacheSong(track);
       return track;

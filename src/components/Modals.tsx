@@ -18,6 +18,8 @@ import {
 } from './Icons';
 import { RichText } from './RichText';
 import { SmartAutocomplete } from './SmartAutocomplete';
+import { SongPill } from './SongPill';
+import { extractSongFromCaption } from '../services/musicService';
 
 const CreateStudioModal = lazy(() =>
   import('./CreateStudioModal').then((m) => ({ default: m.CreateStudioModal }))
@@ -154,6 +156,8 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
   const quotedAuthor = quotedPost ? getUser(quotedPost.userId) : undefined;
   const pollTotal = post.poll ? Object.keys(post.poll.votes).length : 0;
   const myVote = post.poll ? post.poll.votes[currentUser.id] : undefined;
+  const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
+  const quotedCleanCaption = quotedPost ? extractSongFromCaption(quotedPost.caption).text : '';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,11 +286,12 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
 
           <div className="ig-post-modal__comments">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--ig-border-subtle)' }}>
-              {post.caption && (
+            {cleanCaption && (
                 <div style={{ fontSize: 15, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                  <RichText text={post.caption} />
+                  <RichText text={cleanCaption} />
                 </div>
               )}
+              {attachedSong && <SongPill song={attachedSong} />}
 
               {post.topic && (
                 <button
@@ -338,7 +343,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                     {quotedAuthor.verified && <VerifiedBadge size={12} />}
                     <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
                   </div>
-                  {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption}</p>}
+                  {quotedCleanCaption && <p className="hy-quote-text">{quotedCleanCaption}</p>}
                   {quotedPost.media[0] && (
                     <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
                   )}

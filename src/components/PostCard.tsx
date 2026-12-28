@@ -103,6 +103,7 @@ export const PostCard: React.FC<{
   const menuRef = useRef<HTMLDivElement>(null);
   const repostRef = useRef<HTMLDivElement>(null);
   const lbTouchYRef = useRef<number | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
 
   const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
   const hasLocation = Boolean(post.location && post.location.trim());
@@ -156,6 +157,12 @@ export const PostCard: React.FC<{
       document.removeEventListener('keydown', onEsc);
     };
   }, [menuOpen, repostMenuOpen, lightboxOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    };
+  }, []);
 
   const author = getUser(post.userId);
   if (!author) return null;
@@ -603,15 +610,33 @@ export const PostCard: React.FC<{
               className="hy-media-frame"
               onClick={(e) => {
                 e.stopPropagation();
-                if (activeMedia.type === 'image') setLightboxOpen(true);
+                if (activeMedia.type !== 'image') return;
+                if (tapTimerRef.current !== null) {
+                  window.clearTimeout(tapTimerRef.current);
+                  tapTimerRef.current = null;
+                  triggerLike(true);
+                  return;
+                }
+                tapTimerRef.current = window.setTimeout(() => {
+                  tapTimerRef.current = null;
+                  setLightboxOpen(true);
+                }, 240);
               }}
-              onDoubleClick={() => triggerLike(true)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                if (tapTimerRef.current !== null) {
+                  window.clearTimeout(tapTimerRef.current);
+                  tapTimerRef.current = null;
+                }
+                triggerLike(true);
+              }}
               style={{ cursor: activeMedia.type === 'image' ? 'zoom-in' : undefined }}
             >
               {activeMedia.type === 'video' ? (
                 <video
                   src={activeMedia.src}
                   controls
+                  controlsList="nodownload"
                   muted
                   loop
                   playsInline
@@ -623,6 +648,7 @@ export const PostCard: React.FC<{
                   src={activeMedia.src}
                   alt={activeMedia.alt}
                   loading="lazy"
+                  draggable={false}
                   className={filterClass}
                   style={{ filter: customFilterStyle }}
                 />
@@ -953,6 +979,7 @@ export const PostCard: React.FC<{
             <img
               src={activeMedia.src}
               alt={activeMedia.alt}
+              draggable={false}
               className={filterClass}
               style={{ filter: customFilterStyle }}
             />

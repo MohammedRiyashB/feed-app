@@ -1,26 +1,35 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { User } from '../types/instagram';
-import type { SongTrack } from '../services/musicService';
+import {
+  stopSongPreview,
+  subscribeSongPlayer,
+  toggleSongPreview,
+  type SongTrack,
+} from '../services/musicService';
 import { detectCurrentLocationName } from '../services/locationService';
 import {
-  NOTE_BUBBLE_THEMES,
+  EMOJI_CATEGORIES,
+  NOTE_COLOR_PAGES,
   NOTE_TTL_MS,
   NOTE_VIBE_BADGES,
-  fetchLyricsSnippet,
   getNoteBubbleTheme,
   getNoteVibeBadge,
+  getRecentNoteEmojis,
+  pushRecentNoteEmoji,
   type NoteAudience,
   type UserNote,
 } from '../services/notesService';
 import {
   ArrowLeftIcon,
-  CheckIcon,
   CloseIcon,
   GifBadgeIcon,
   LocationPinIcon,
   MusicNoteIcon,
   PaletteIcon,
+  PauseIcon,
+  PlayIcon,
+  SearchIcon,
   StarIcon,
   TrashIcon,
   UsersGroupIcon,
@@ -52,34 +61,68 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
   const [text, setText] = useState('');
   const [themeId, setThemeId] = useState('obsidian');
   const [vibeId, setVibeId] = useState('none');
-  const [song, setSong] = useState<(SongTrack & { lyrics?: string }) | undefined>(undefined);
+  const [bubbleEmoji, setBubbleEmoji] = useState('');
+  const [song, setSong] = useState<SongTrack | undefined>(undefined);
   const [location, setLocation] = useState('');
   const [gifUrl, setGifUrl] = useState('');
   const [audience, setAudience] = useState<NoteAudience>('friends');
   const [view, setView] = useState<'compose' | 'palette' | 'audience'>('compose');
+  const [palettePage, setPalettePage] = useState(0);
+  const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
+  const [emojiQuery, setEmojiQuery] = useState('');
+  const [emojiCatId, setEmojiCatId] = useState('recent');
+  const [recentEmojis, setRecentEmojis] = useState<string[]>(() => getRecentNoteEmojis());
   const [musicOpen, setMusicOpen] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
   const [detectingLoc, setDetectingLoc] = useState(false);
-  const [fetchingLyrics, setFetchingLyrics] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [playingUrl, setPlayingUrl] = useState<string | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return subscribeSongPlayer((snap) => {
+      setPlayingUrl(snap.playing ? snap.url : null);
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setText(existingNote?.text || '');
     setThemeId(existingNote?.bubbleThemeId || 'obsidian');
     setVibeId(existingNote?.vibeBadgeId || 'none');
+    setBubbleEmoji(existingNote?.bubbleEmoji || '');
     setSong(existingNote?.song);
     setLocation(existingNote?.location || '');
     setGifUrl(existingNote?.gifUrl || '');
     setAudience(existingNote?.audience || 'friends');
     setView('compose');
+    setPalettePage(0);
+    setEmojiSheetOpen(false);
+    setRecentEmojis(getRecentNoteEmojis());
+    return () => {
+      stopSongPreview();
+    };
   }, [open, existingNote]);
+
+  const filteredEmojiCategories = useMemo(() => {
+    const q = emojiQuery.trim().toLowerCase();
+    if (!q) return EMOJI_CATEGORIES;
+    return EMOJI_CATEGORIES.filter((c) => c.label.toLowerCase().includes(q));
+  }, [emojiQuery]);
 
   if (!open) return null;
 
   const activeTheme = getNoteBubbleTheme(themeId);
   const activeVibe = getNoteVibeBadge(vibeId);
+  const displayCornerEmoji = bubbleEmoji || activeVibe?.emoji || '';
+  const hasStyleChanges = themeId !== 'obsidian' || vibeId !== 'none' || Boolean(bubbleEmoji);
   const canShare = Boolean(text.trim() || song || location.trim() || gifUrl);
+  const isSongPlaying = Boolean(song && playingUrl === song.previewUrl);
+
+  const handleClose = () => {
+    stopSongPreview();
+    onClose();
+  };
 
   const handlePickLocation = async () => {
     if (detectingLoc) return;
@@ -95,15 +138,18 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
     }
   };
 
-  const handlePickSong = async (picked: SongTrack) => {
+  const handlePickSong = (picked: SongTrack) => {
     setSong(picked);
     setGifUrl('');
-    setFetchingLyrics(true);
-    const lyrics = await fetchLyricsSnippet(picked.artist, picked.title);
-    setFetchingLyrics(false);
-    if (lyrics) {
-      setSong((prev) => (prev && prev.id === picked.id ? { ...prev, lyrics } : prev));
-    }
+    toggleSongPreview(picked.previewUrl, `note:${picked.id}`);
+  };
+
+  const handlePickEmoji = (emoji: string) => {
+    setBubbleEmoji(emoji);
+    setVibeId('none');
+    pushRecentNoteEmoji(emoji);
+    setRecentEmojis(getRecentNoteEmojis());
+    setEmojiSheetOpen(false);
   };
 
   const handleShare = async () => {
@@ -117,7 +163,8 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
         avatar: currentUser.avatar,
         text: text.trim().slice(0, 60),
         bubbleThemeId: themeId,
-        vibeBadgeId: vibeId !== 'none' ? vibeId : undefined,
+        vibeBadgeId: !bubbleEmoji && vibeId !== 'none' ? vibeId : undefined,
+        bubbleEmoji: bubbleEmoji || undefined,
         song,
         location: location.trim() || undefined,
         gifUrl: gifUrl || undefined,
@@ -127,7 +174,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
         updatedAtMs: now,
         expiresAtMs: now + NOTE_TTL_MS,
       });
-      onClose();
+      handleClose();
     } finally {
       setSaving(false);
     }
@@ -138,94 +185,139 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
     setSaving(true);
     try {
       await onDelete();
-      onClose();
+      handleClose();
     } finally {
       setSaving(false);
     }
   };
 
+  const scrollToPalettePage = (idx: number) => {
+    setPalettePage(idx);
+    const el = carouselRef.current;
+    if (!el) return;
+    el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+  };
+
+  const onCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el || !el.clientWidth) return;
+    const next = Math.round(el.scrollLeft / el.clientWidth);
+    if (next !== palettePage) setPalettePage(next);
+  };
+
+  const totalPalettePages = 1 + NOTE_COLOR_PAGES.length; // 5 pages
+
   return createPortal(
     <div className="fn-composer-backdrop" role="dialog" aria-modal="true" aria-label="Note composer">
-      {/* Bubble Editor Sub-View */}
       {view === 'palette' ? (
+        /* ============ Instagram-style Bubble Editor (Paged Carousel + Any-Emoji Sheet) ============ */
         <div className="fn-composer-panel">
           <header className="fn-composer-head">
             <button
               type="button"
-              className="fn-icon-btn"
+              className="fn-icon-btn is-bare"
               aria-label="Back"
               onClick={() => setView('compose')}
             >
-              <ArrowLeftIcon size={22} />
+              <ArrowLeftIcon size={24} />
             </button>
-            <h3>Bubble Style</h3>
+            <h3>Bubble Editor</h3>
             <span style={{ width: 38 }} />
           </header>
 
           <div className="fn-composer-stage">
             <div className="fn-preview-stack">
               <div
-                className="fn-preview-bubble"
+                className="fn-preview-bubble is-editor-pop"
                 style={{
                   background: activeTheme.background,
                   color: activeTheme.color,
                   border: activeTheme.border || 'none',
                 }}
               >
-                {activeVibe && (
-                  <span className="fn-vibe-badge is-lg" aria-hidden="true">
-                    {activeVibe.emoji}
-                  </span>
-                )}
-                <span>{text.trim() || 'Just curious…'}</span>
+                <button
+                  type="button"
+                  className="fn-emoji-trigger"
+                  aria-label="Choose any emoji"
+                  onClick={() => setEmojiSheetOpen(true)}
+                >
+                  {displayCornerEmoji ? (
+                    <span className="fn-emoji-trigger-val">{displayCornerEmoji}</span>
+                  ) : (
+                    <span className="fn-emoji-trigger-icon">☺+</span>
+                  )}
+                </button>
+                <span>{text.trim() || 'Ready for…'}</span>
               </div>
-              <img src={currentUser.avatar} alt={currentUser.username} className="fn-preview-avatar" />
+              <img
+                src={currentUser.avatar}
+                alt={currentUser.username}
+                className="fn-preview-avatar"
+                draggable={false}
+              />
             </div>
           </div>
 
           <div className="fn-editor-controls">
-            <div className="fn-editor-label">Colors &amp; Gradients</div>
-            <div className="fn-swatch-row no-scrollbar">
-              {NOTE_BUBBLE_THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`fn-swatch ${themeId === t.id ? 'is-active' : ''}`}
-                  style={{ background: t.background }}
-                  aria-label={t.label}
-                  title={t.label}
-                  onClick={() => setThemeId(t.id)}
-                >
-                  {themeId === t.id && (
-                    <span style={{ color: t.color, display: 'inline-flex' }}>
-                      <CheckIcon size={15} />
-                    </span>
-                  )}
-                </button>
+            {/* Horizontal Snap-Scroll Paged Swatches */}
+            <div
+              ref={carouselRef}
+              className="fn-palette-carousel no-scrollbar"
+              onScroll={onCarouselScroll}
+            >
+              {/* Page 1: Vibe/Mood Presets */}
+              <div className="fn-palette-page">
+                {NOTE_VIBE_BADGES.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`fn-swatch-tile is-vibe ${themeId === b.id ? 'is-active' : ''}`}
+                    style={{ background: b.swatchBg }}
+                    aria-label={b.label}
+                    onClick={() => {
+                      setThemeId(b.id);
+                      setVibeId(b.id);
+                      setBubbleEmoji('');
+                    }}
+                  >
+                    <span>{b.emoji}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Pages 2–5: Solid & Gradient Color Swatches */}
+              {NOTE_COLOR_PAGES.map((page, pIdx) => (
+                <div key={pIdx} className="fn-palette-page is-colors">
+                  {page.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`fn-swatch-tile ${themeId === t.id ? 'is-active' : ''}`}
+                      style={{ background: t.background }}
+                      aria-label={t.label}
+                      onClick={() => setThemeId(t.id)}
+                    />
+                  ))}
+                </div>
               ))}
             </div>
 
-            <div className="fn-editor-label" style={{ marginTop: 14 }}>
-              Mood Sticker
-            </div>
-            <div className="fn-swatch-row no-scrollbar">
-              {NOTE_VIBE_BADGES.map((b) => (
+            {/* Paged Dot Indicators */}
+            <div className="fn-palette-dots" role="tablist" aria-label="Bubble style pages">
+              {Array.from({ length: totalPalettePages }).map((_, i) => (
                 <button
-                  key={b.id}
+                  key={i}
                   type="button"
-                  className={`fn-vibe-pick ${vibeId === b.id ? 'is-active' : ''}`}
-                  onClick={() => setVibeId(b.id)}
-                  aria-label={b.label}
-                  title={b.label}
-                >
-                  {b.emoji || '∅'}
-                </button>
+                  className={`fn-dot ${palettePage === i ? 'is-active' : ''}`}
+                  aria-label={`Page ${i + 1}`}
+                  onClick={() => scrollToPalettePage(i)}
+                />
               ))}
             </div>
 
             <button
               type="button"
-              className="fn-apply-btn"
+              className={`fn-apply-btn ${hasStyleChanges ? 'is-ready' : ''}`}
               onClick={() => setView('compose')}
             >
               Apply
@@ -236,6 +328,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
               onClick={() => {
                 setThemeId('obsidian');
                 setVibeId('none');
+                setBubbleEmoji('');
               }}
             >
               Clear
@@ -243,13 +336,18 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
           </div>
         </div>
       ) : (
-        /* Main Note Composer View */
+        /* ============ Main Note Composer ============ */
         <div className="fn-composer-panel">
           <header className="fn-composer-head">
-            <button type="button" className="fn-icon-btn" aria-label="Close" onClick={onClose}>
-              <CloseIcon size={22} />
+            <button
+              type="button"
+              className="fn-icon-btn is-bare"
+              aria-label="Close"
+              onClick={handleClose}
+            >
+              <CloseIcon size={24} />
             </button>
-            <h3>New note</h3>
+            <span />
             {existingNote ? (
               <button
                 type="button"
@@ -267,22 +365,59 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
 
           <div className="fn-composer-stage">
             <div className="fn-preview-stack">
+              {/* Thought Bubble (Song animates inside top of bubble like screenshot 2!) */}
               <div
-                className="fn-preview-bubble is-editable"
+                className={`fn-preview-bubble is-editable ${song ? 'has-song' : ''}`}
                 style={{
                   background: activeTheme.background,
                   color: activeTheme.color,
                   border: activeTheme.border || 'none',
                 }}
               >
-                {activeVibe && (
-                  <span className="fn-vibe-badge is-lg" aria-hidden="true">
-                    {activeVibe.emoji}
-                  </span>
+                {displayCornerEmoji && !song && (
+                  <button
+                    type="button"
+                    className="fn-emoji-trigger is-set"
+                    aria-label="Change emoji"
+                    onClick={() => setView('palette')}
+                  >
+                    <span className="fn-emoji-trigger-val">{displayCornerEmoji}</span>
+                  </button>
                 )}
+
+                {song && (
+                  <>
+                    <button
+                      type="button"
+                      className="fn-bubble-x"
+                      aria-label="Remove song"
+                      onClick={() => {
+                        stopSongPreview();
+                        setSong(undefined);
+                      }}
+                    >
+                      <CloseIcon size={12} />
+                    </button>
+                    <div className="fn-bubble-in-song fn-slide-in">
+                      <button
+                        type="button"
+                        className="fn-song-disc-btn"
+                        aria-label={isSongPlaying ? 'Pause preview' : 'Play preview'}
+                        onClick={() => toggleSongPreview(song.previewUrl, `note:${song.id}`)}
+                      >
+                        {isSongPlaying ? <PauseIcon size={11} /> : <PlayIcon size={11} />}
+                      </button>
+                      <div className="fn-bubble-in-song-meta">
+                        <strong>{song.title}</strong>
+                        <small>{song.artist}</small>
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 {gifUrl && (
-                  <div className="fn-composer-gif-preview">
-                    <img src={gifUrl} alt="Selected GIF" />
+                  <div className="fn-composer-gif-preview fn-slide-in">
+                    <img src={gifUrl} alt="Selected GIF" draggable={false} />
                     <button
                       type="button"
                       className="fn-mini-x"
@@ -293,10 +428,11 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
                     </button>
                   </div>
                 )}
+
                 <textarea
                   value={text}
                   onChange={(e) => setText(e.target.value.slice(0, 60))}
-                  placeholder="Share a thought…"
+                  placeholder={song ? 'Add a thought…' : 'Note…'}
                   rows={2}
                   maxLength={60}
                   style={{ color: activeTheme.color }}
@@ -305,7 +441,12 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
               </div>
 
               <div className="fn-preview-avatar-box">
-                <img src={currentUser.avatar} alt={currentUser.username} className="fn-preview-avatar" />
+                <img
+                  src={currentUser.avatar}
+                  alt={currentUser.username}
+                  className="fn-preview-avatar"
+                  draggable={false}
+                />
                 <button
                   type="button"
                   className="fn-palette-fab"
@@ -317,88 +458,62 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
               </div>
             </div>
 
-            {/* Selected Song Chip + Lyrics Snippet */}
-            {song && (
-              <div className="fn-attach-card">
-                <div className="fn-attach-card-top">
-                  {song.artworkUrl ? (
-                    <img src={song.artworkUrl} alt="" className="fn-song-art" />
-                  ) : (
-                    <span className="fn-song-art is-empty"><MusicNoteIcon size={16} /></span>
-                  )}
-                  <div className="fn-song-copy">
-                    <strong>{song.title}</strong>
-                    <small>{song.artist}</small>
-                  </div>
-                  <button
-                    type="button"
-                    className="fn-mini-x is-inline"
-                    aria-label="Remove music"
-                    onClick={() => setSong(undefined)}
-                  >
-                    <CloseIcon size={13} />
-                  </button>
-                </div>
-                <textarea
-                  className="fn-lyrics-input"
-                  value={song.lyrics || ''}
-                  onChange={(e) =>
-                    setSong((prev) => (prev ? { ...prev, lyrics: e.target.value.slice(0, 240) } : prev))
-                  }
-                  placeholder={fetchingLyrics ? 'Fetching lyrics…' : 'Add optional lyrics line…'}
-                  rows={2}
-                />
-              </div>
-            )}
-
-            {/* Selected Location Pill */}
+            {/* Selected Location Pill directly below avatar (screenshot 3) */}
             {location && (
-              <div className="fn-loc-pill">
-                <LocationPinIcon size={14} />
+              <div className="fn-loc-under fn-slide-in">
+                <LocationPinIcon size={15} />
                 <span>{location}</span>
                 <button type="button" aria-label="Remove location" onClick={() => setLocation('')}>
-                  <CloseIcon size={12} />
+                  <CloseIcon size={14} />
                 </button>
               </div>
             )}
 
-            {/* Quick Tool Buttons: Music | Location | GIF */}
-            <div className="fn-tool-row">
-              <button
-                type="button"
-                className={`fn-tool-btn is-music ${song ? 'is-active' : ''}`}
-                onClick={() => setMusicOpen(true)}
-                aria-label="Add music"
-              >
-                <MusicNoteIcon size={20} />
-              </button>
-              <button
-                type="button"
-                className={`fn-tool-btn is-loc ${location ? 'is-active' : ''}`}
-                onClick={() => void handlePickLocation()}
-                disabled={detectingLoc}
-                aria-label="Add location"
-              >
-                <LocationPinIcon size={20} />
-              </button>
-              <button
-                type="button"
-                className={`fn-tool-btn is-gif ${gifUrl ? 'is-active' : ''}`}
-                onClick={() => setGifOpen(true)}
-                aria-label="Add GIF"
-              >
-                <GifBadgeIcon size={21} />
-              </button>
-            </div>
-
-            {location && (
-              <p className="fn-privacy-note">
-                Your note and location are visible to mutual friends only for 24 hours.
-              </p>
+            {/* Quick Tool Buttons (hidden once song or location is attached, matching IG screenshots 2 & 3) */}
+            {!song && !location && (
+              <div className="fn-tool-row">
+                <button
+                  type="button"
+                  className="fn-tool-btn is-music"
+                  onClick={() => setMusicOpen(true)}
+                  aria-label="Add music"
+                >
+                  <MusicNoteIcon size={20} />
+                </button>
+                <button
+                  type="button"
+                  className="fn-tool-btn is-loc"
+                  onClick={() => void handlePickLocation()}
+                  disabled={detectingLoc}
+                  aria-label="Add location"
+                >
+                  <LocationPinIcon size={20} />
+                </button>
+                <button
+                  type="button"
+                  className={`fn-tool-btn is-gif ${gifUrl ? 'is-active' : ''}`}
+                  onClick={() => setGifOpen(true)}
+                  aria-label="Add GIF"
+                >
+                  <GifBadgeIcon size={21} />
+                </button>
+              </div>
             )}
           </div>
 
-          {/* Bottom Bar: Audience Selector + Share Button */}
+          {/* Context Footer Hints (Screenshots 2 & 3) */}
+          {song && (
+            <p className="fn-foot-hint">
+              The song you choose might not be available in all countries.
+            </p>
+          )}
+          {!song && location && (
+            <p className="fn-foot-hint">
+              Your note and location will be visible to mutual friends for 24 hours.
+            </p>
+          )}
+
+          {/* Bottom Bar */}
           <footer className="fn-composer-foot">
             <button
               type="button"
@@ -432,12 +547,91 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
         </div>
       )}
 
-      {/* Share With Audience Bottom Sheet */}
-      {view === 'audience' && (
+      {/* Searchable Categorized Emoji Picker Sheet (Screenshot 7) */}
+      {emojiSheetOpen && (
         <div
           className="fn-sheet-backdrop"
-          onClick={() => setView('compose')}
+          onClick={() => setEmojiSheetOpen(false)}
         >
+          <div className="fn-emoji-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="rb-sheet-handle" />
+            <div className="fn-emoji-search">
+              <SearchIcon size={15} />
+              <input
+                type="search"
+                value={emojiQuery}
+                onChange={(e) => setEmojiQuery(e.target.value)}
+                placeholder="Search"
+              />
+            </div>
+
+            <div className="fn-emoji-scroll no-scrollbar">
+              {emojiCatId === 'recent' && !emojiQuery.trim() && (
+                <div className="fn-emoji-section">
+                  <h4>Recent</h4>
+                  <div className="fn-emoji-grid">
+                    {recentEmojis.map((em, idx) => (
+                      <button
+                        key={`rec-${idx}`}
+                        type="button"
+                        onClick={() => handlePickEmoji(em)}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(emojiQuery.trim()
+                ? filteredEmojiCategories
+                : EMOJI_CATEGORIES.filter((c) => emojiCatId === 'recent' || c.id === emojiCatId)
+              ).map((cat) => (
+                <div key={cat.id} className="fn-emoji-section">
+                  <h4>{cat.label}</h4>
+                  <div className="fn-emoji-grid">
+                    {cat.emojis.map((em, i) => (
+                      <button
+                        key={`${cat.id}-${i}`}
+                        type="button"
+                        onClick={() => handlePickEmoji(em)}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="fn-emoji-tabs">
+              <button
+                type="button"
+                className={emojiCatId === 'recent' ? 'is-active' : ''}
+                aria-label="Recent emojis"
+                onClick={() => setEmojiCatId('recent')}
+              >
+                🕒
+              </button>
+              {EMOJI_CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={emojiCatId === c.id ? 'is-active' : ''}
+                  aria-label={c.label}
+                  onClick={() => setEmojiCatId(c.id)}
+                >
+                  {c.icon}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Audience Picker Sheet */}
+      {view === 'audience' && (
+        <div className="fn-sheet-backdrop" onClick={() => setView('compose')}>
           <div className="fn-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="rb-sheet-handle" />
             <div className="fn-sheet-head">
@@ -445,7 +639,11 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
                 Cancel
               </button>
               <strong>Share with</strong>
-              <button type="button" className="fn-text-btn is-accent" onClick={() => setView('compose')}>
+              <button
+                type="button"
+                className="fn-text-btn is-accent"
+                onClick={() => setView('compose')}
+              >
                 Done
               </button>
             </div>
@@ -479,7 +677,9 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
               </span>
               <span className="fn-aud-copy">
                 <strong>Close Friends</strong>
-                <small>{closeFriendsCount} {closeFriendsCount === 1 ? 'person' : 'people'}</small>
+                <small>
+                  {closeFriendsCount} {closeFriendsCount === 1 ? 'person' : 'people'}
+                </small>
               </span>
               <span className={`fn-radio ${audience === 'close_friends' ? 'is-on' : ''}`} />
             </button>
@@ -490,7 +690,21 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
       <MusicPickerModal
         open={musicOpen}
         onClose={() => setMusicOpen(false)}
-        onSelect={(s) => void handlePickSong(s)}
+        onSelect={handlePickSong}
+        overlayHeader={
+          <div className="fn-picker-top-preview">
+            <div
+              className="fn-preview-bubble is-compact"
+              style={{
+                background: activeTheme.background,
+                color: activeTheme.color,
+              }}
+            >
+              <span>{text.trim() || 'Just curious…'}</span>
+            </div>
+            <img src={currentUser.avatar} alt="" className="fn-picker-avatar" draggable={false} />
+          </div>
+        }
       />
 
       <GifPickerModal

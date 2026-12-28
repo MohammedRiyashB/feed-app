@@ -5,10 +5,13 @@ import { formatCompactNumber } from '../services/instagramApi';
 import {
   cacheSong,
   extractSongFromCaption,
+  formatSongDuration,
   getCachedSongBySlug,
+  getSavedSongs,
   getSongSlug,
   isSongSaved,
   playSongForSource,
+  searchSongs,
   setMusicMuted,
   songMatchesSlug,
   stopSongPreview,
@@ -19,12 +22,14 @@ import {
 import {
   ArrowLeftIcon,
   BookmarkIcon,
-  MoreDotsIcon,
   MusicNoteIcon,
   PauseIcon,
   PlayIcon,
+  SearchIcon,
   ShareArrowIcon,
 } from './Icons';
+
+type SongHubTab = 'for_you' | 'trending' | 'saved' | 'posts';
 
 export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
   const { db, getUser, showToast } = useInstagram();
@@ -44,33 +49,59 @@ export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
   }, [db.stories, slug]);
 
   const song: SongTrack | null = useMemo(() => {
-    const fromPost = matchingPosts.find((m) => m.parsed.song?.artworkUrl)?.parsed.song
-      ?? matchingPosts[0]?.parsed.song;
+    const fromPost =
+      matchingPosts.find((m) => m.parsed.song?.artworkUrl)?.parsed.song ??
+      matchingPosts[0]?.parsed.song;
     if (fromPost) return fromPost;
     const fromStory = matchingStories[0]?.parsed.song;
     if (fromStory) return fromStory;
     return getCachedSongBySlug(slug);
   }, [matchingPosts, matchingStories, slug]);
 
+  const [tab, setTab] = useState<SongHubTab>('posts');
+  const [query, setQuery] = useState('');
+  const [related, setRelated] = useState<SongTrack[]>([]);
+  const [savedList, setSavedList] = useState<SongTrack[]>(() => getSavedSongs());
   const [player, setPlayer] = useState({ url: null as string | null, playing: false, muted: true });
   const [saved, setSaved] = useState(() => (song ? isSongSaved(song) : false));
 
-  useEffect(() => subscribeSongPlayer((snap) => {
-    setPlayer({ url: snap.url, playing: snap.playing, muted: snap.muted });
-  }), []);
+  useEffect(
+    () =>
+      subscribeSongPlayer((snap) => {
+        setPlayer({ url: snap.url, playing: snap.playing, muted: snap.muted });
+      }),
+    []
+  );
 
   useEffect(() => {
-    if (song) {
-      cacheSong(song);
-    }
+    if (song) cacheSong(song);
     return () => {
       stopSongPreview();
     };
   }, [song]);
 
+  useEffect(() => {
+    if (tab !== 'for_you' && tab !== 'trending') return;
+    let active = true;
+    const term = query.trim() || (tab === 'trending' ? 'Trending Tamil Hindi 2026' : song?.artist || 'A R Rahman');
+    const timer = window.setTimeout(() => {
+      void searchSongs(term)
+        .then((res) => {
+          if (active) setRelated(res);
+        })
+        .catch(() => {});
+    }, query.trim() ? 300 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [tab, query, song?.artist]);
+
+  const savedSlugs = useMemo(() => new Set(savedList.map((s) => getSongSlug(s))), [savedList]);
+
   if (!song) {
     return (
-      <div className="rb-page-col tr-media-hub">
+      <div className="rb-page-col fn-song-page">
         <header className="tr-hub-head">
           <button type="button" className="rb-icon-btn" aria-label="Back" onClick={() => goBack('/')}>
             <ArrowLeftIcon size={21} />
@@ -103,95 +134,65 @@ export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
     }
   };
 
+  const trackList = tab === 'saved' ? savedList : related;
+
   return (
-    <div className="rb-page-col tr-media-hub hy-view-enter">
+    <div className="rb-page-col fn-song-page hy-view-enter">
+      {/* Sleek dark audio header */}
       <header className="tr-hub-head">
         <button type="button" className="rb-icon-btn" aria-label="Back" onClick={() => goBack('/')}>
           <ArrowLeftIcon size={21} />
         </button>
-        <div className="tr-hub-head-right">
-          {isTrending && <span className="tr-hub-pill">↗ Trending</span>}
-          <button
-            type="button"
-            className="rb-icon-btn"
-            aria-label="Share song"
-            onClick={() => {
-              navigator.clipboard?.writeText(shareUrl).catch(() => {});
-              showToast('Audio link copied');
-            }}
-          >
-            <MoreDotsIcon size={20} />
-          </button>
-        </div>
-      </header>
-
-      <div className="tr-audio-hero">
+        <span className="fn-song-head-title">{isTrending ? '↗ Trending Audio' : 'Audio'}</span>
         <button
           type="button"
-          className={`tr-audio-cover ${isThisPlaying ? 'is-playing' : ''}`}
+          className="rb-icon-btn"
+          aria-label="Share song"
+          onClick={() => {
+            if (navigator.share) {
+              void navigator.share({ title: `${song.title} · ${song.artist}`, url: shareUrl }).catch(() => {});
+            } else {
+              navigator.clipboard?.writeText(shareUrl).catch(() => {});
+              showToast('Audio link copied');
+            }
+          }}
+        >
+          <ShareArrowIcon size={19} />
+        </button>
+      </header>
+
+      {/* Hero Track Card */}
+      <div className="fn-song-hero">
+        <button
+          type="button"
+          className={`fn-song-cover ${isThisPlaying ? 'is-playing' : ''}`}
           aria-label={isThisPlaying ? 'Pause audio' : 'Play audio'}
           onClick={handlePlayToggle}
         >
           {song.artworkUrl ? (
-            <img src={song.artworkUrl} alt={song.title} />
+            <img src={song.artworkUrl} alt={song.title} draggable={false} />
           ) : (
-            <div className="tr-audio-cover-fallback">
-              <MusicNoteIcon size={30} />
-            </div>
+            <MusicNoteIcon size={32} />
           )}
-          <span className="tr-audio-cover-ctrl">
+          <span className="fn-song-cover-btn">
             {isThisPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
           </span>
         </button>
 
-        <div className="tr-audio-meta">
+        <div className="fn-song-hero-meta">
           <h1>{song.title}</h1>
-          <div className="tr-audio-artist">
-            <MusicNoteIcon size={13} />
-            <span>{song.artist}</span>
-          </div>
+          <p>{song.artist} · {formatSongDuration(song.durationMs)}</p>
+          <span className="fn-song-hero-count">
+            {formatCompactNumber(totalUses)} {totalUses === 1 ? 'post' : 'posts'} using this audio
+          </span>
         </div>
       </div>
 
-      <div className="tr-audio-stats-row">
-        <span className="tr-audio-count">
-          0:30 · {formatCompactNumber(totalUses)} {totalUses === 1 ? 'post' : 'posts'}
-        </span>
-        <div className="tr-audio-actions">
-          <button
-            type="button"
-            className={`tr-audio-icon-btn ${saved ? 'is-active' : ''}`}
-            aria-label={saved ? 'Remove saved audio' : 'Save audio'}
-            onClick={() => {
-              const next = toggleSaveSong(song);
-              setSaved(next);
-              showToast(next ? 'Audio saved' : 'Removed from saved audio');
-            }}
-          >
-            <BookmarkIcon active={saved} size={18} />
-          </button>
-          <button
-            type="button"
-            className="tr-audio-icon-btn"
-            aria-label="Share audio"
-            onClick={() => {
-              if (navigator.share) {
-                void navigator.share({ title: `${song.title} · ${song.artist}`, url: shareUrl }).catch(() => {});
-              } else {
-                navigator.clipboard?.writeText(shareUrl).catch(() => {});
-                showToast('Audio link copied');
-              }
-            }}
-          >
-            <ShareArrowIcon size={18} />
-          </button>
-        </div>
-      </div>
-
-      <div className="tr-audio-cta-wrap">
+      {/* Action Pills */}
+      <div className="fn-song-actions">
         <button
           type="button"
-          className="tr-audio-use-btn"
+          className="fn-song-use-pill"
           onClick={() => {
             cacheSong(song);
             navigate(`/create?song=${encodeURIComponent(getSongSlug(song))}`);
@@ -199,37 +200,151 @@ export const SongPage: React.FC<{ slug: string }> = ({ slug }) => {
         >
           Use audio
         </button>
+        <button
+          type="button"
+          className={`fn-song-save-btn ${saved ? 'is-active' : ''}`}
+          aria-label={saved ? 'Remove saved audio' : 'Save audio'}
+          onClick={() => {
+            const next = toggleSaveSong(song);
+            setSaved(next);
+            setSavedList(getSavedSongs());
+            showToast(next ? 'Audio saved' : 'Removed from saved');
+          }}
+        >
+          <BookmarkIcon active={saved} size={20} />
+        </button>
       </div>
 
-      {/* 3-Column Grid of Posts Using This Song */}
-      {matchingPosts.length === 0 ? (
-        <div className="hy-empty" style={{ padding: '40px 20px' }}>
-          <p className="hy-empty-title">Be the first to use this audio</p>
-          <p className="hy-empty-sub">Tap &ldquo;Use audio&rdquo; above to add it to a post or story.</p>
+      {/* Search + Pill Tabs matching Screenshots 8 & 9 */}
+      <div className="fn-song-search-wrap">
+        <div className="fn-mp-search">
+          <SearchIcon size={15} />
+          <input
+            type="search"
+            placeholder="Search…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (tab === 'posts') setTab('for_you');
+            }}
+          />
         </div>
+      </div>
+
+      <div className="fn-mp-tabs no-scrollbar" style={{ padding: '0 14px 10px' }}>
+        {(
+          [
+            { id: 'posts', label: 'Posts' },
+            { id: 'for_you', label: 'For you' },
+            { id: 'trending', label: 'Trending' },
+            { id: 'saved', label: 'Saved' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`fn-mp-tab ${tab === t.id ? 'is-active' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      {tab === 'posts' ? (
+        matchingPosts.length === 0 ? (
+          <div className="hy-empty" style={{ padding: '36px 20px' }}>
+            <p className="hy-empty-title">Be the first to use this audio</p>
+            <p className="hy-empty-sub">Tap &ldquo;Use audio&rdquo; above to add it to a post or story.</p>
+          </div>
+        ) : (
+          <div className="tr-media-grid3">
+            {matchingPosts.map(({ post, parsed }) => {
+              const author = getUser(post.userId);
+              const cover = post.media[0]?.src;
+              return (
+                <button
+                  key={post.id}
+                  type="button"
+                  className="tr-media-tile"
+                  onClick={() => navigate(`/post/${post.id}`)}
+                >
+                  {cover ? (
+                    <img src={cover} alt={parsed.text.slice(0, 40)} loading="lazy" draggable={false} />
+                  ) : (
+                    <div className="tr-media-tile-text">
+                      <span>{parsed.text.slice(0, 72) || song.title}</span>
+                    </div>
+                  )}
+                  <span className="tr-media-tile-user">@{author?.username ?? 'user'}</span>
+                </button>
+              );
+            })}
+          </div>
+        )
       ) : (
-        <div className="tr-media-grid3">
-          {matchingPosts.map(({ post }) => {
-            const author = getUser(post.userId);
-            const cover = post.media[0]?.src;
-            return (
-              <button
-                key={post.id}
-                type="button"
-                className="tr-media-tile"
-                onClick={() => navigate(`/post/${post.id}`)}
-              >
-                {cover ? (
-                  <img src={cover} alt={post.caption.slice(0, 40)} loading="lazy" />
-                ) : (
-                  <div className="tr-media-tile-text">
-                    <span>{extractSongFromCaption(post.caption).text.slice(0, 72) || song.title}</span>
-                  </div>
-                )}
-                <span className="tr-media-tile-user">@{author?.username ?? 'user'}</span>
-              </button>
-            );
-          })}
+        <div className="fn-mp-list" style={{ padding: '0 14px 28px' }}>
+          {trackList.length === 0 ? (
+            <p className="fn-mp-empty">
+              {tab === 'saved' ? 'Bookmark songs to keep them here.' : 'No matching songs found.'}
+            </p>
+          ) : (
+            trackList.map((item, idx) => {
+              const itemPlaying = player.url === item.previewUrl && player.playing && !player.muted;
+              const isItemSaved = savedSlugs.has(getSongSlug(item));
+              return (
+                <div key={item.id} className="fn-mp-row">
+                  <button
+                    type="button"
+                    className="fn-mp-row-main"
+                    onClick={() => {
+                      cacheSong(item);
+                      navigate(`/audio/${encodeURIComponent(getSongSlug(item))}`);
+                    }}
+                  >
+                    <span
+                      className="fn-mp-art"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playSongForSource(item, `audio-page:${slug}`, !itemPlaying);
+                        if (itemPlaying) setMusicMuted(true);
+                      }}
+                    >
+                      {item.artworkUrl ? (
+                        <img src={item.artworkUrl} alt="" draggable={false} />
+                      ) : (
+                        <MusicNoteIcon size={18} />
+                      )}
+                      <span className={`fn-mp-art-ov ${itemPlaying ? 'is-on' : ''}`}>
+                        {itemPlaying ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
+                      </span>
+                    </span>
+                    <span className="fn-mp-meta">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {(tab === 'trending' || idx % 3 === 1) && <span className="fn-mp-trend">↗ </span>}
+                        {item.artist} · {formatSongDuration(item.durationMs)}
+                      </small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`fn-mp-bookmark ${isItemSaved ? 'is-active' : ''}`}
+                    aria-label={isItemSaved ? 'Remove bookmark' : 'Save song'}
+                    onClick={() => {
+                      toggleSaveSong(item);
+                      const nextSaved = getSavedSongs();
+                      setSavedList(nextSaved);
+                      setSaved(isSongSaved(song));
+                    }}
+                  >
+                    <BookmarkIcon active={isItemSaved} size={20} />
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       )}
     </div>

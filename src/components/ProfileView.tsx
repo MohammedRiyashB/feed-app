@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
+import { extractSongFromCaption } from '../services/musicService';
 import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
 import {
   CarouselBadgeIcon,
@@ -625,7 +626,7 @@ export const ProfileView: React.FC = () => {
                   <div className="hy-reply-content">
                     <span className="hy-reply-parent">
                       Replying to <strong>@{parentAuthor?.username ?? 'member'}</strong>
-                      {post.caption ? ` · ${post.caption.slice(0, 72)}` : ''}
+                      {extractSongFromCaption(post.caption).text ? ` · ${extractSongFromCaption(post.caption).text.slice(0, 72)}` : ''}
                     </span>
                     <span className="hy-reply-text">{reply.text}</span>
                     <span className="hy-muted">{reply.createdAt}</span>
@@ -654,13 +655,13 @@ export const ProfileView: React.FC = () => {
                   key={p.id}
                   type="button"
                   className="hy-media-tile"
-                  aria-label={`View post ${p.caption}`}
+                  aria-label={`View post ${extractSongFromCaption(p.caption).text}`}
                   onClick={() => setModal({ type: 'post', postId: p.id })}
                 >
                   {m.type === 'video' ? (
-                    <video src={m.src} muted playsInline preload="metadata" />
+                    <video src={m.src} muted playsInline preload="metadata" controlsList="nodownload" />
                   ) : (
-                    <img src={m.src} alt={m.alt} loading="lazy" />
+                    <img src={m.src} alt={m.alt} loading="lazy" draggable={false} />
                   )}
                   {p.media.length > 1 && (
                     <span className="hy-tile-badge">

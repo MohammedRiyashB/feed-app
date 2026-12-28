@@ -24,7 +24,9 @@ export interface NoteVibeBadge {
   id: string;
   emoji: string;
   label: string;
-  accent: string;
+  swatchBg: string;
+  bubbleBg: string;
+  bubbleColor: string;
 }
 
 export interface UserNote {
@@ -34,7 +36,8 @@ export interface UserNote {
   text: string;
   bubbleThemeId: string;
   vibeBadgeId?: string;
-  song?: SongTrack & { lyrics?: string };
+  bubbleEmoji?: string; // Any custom emoji selected from the Emoji Picker
+  song?: SongTrack;
   location?: string;
   gifUrl?: string;
   audience: NoteAudience;
@@ -46,87 +49,169 @@ export interface UserNote {
 
 export const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
 const LOCAL_NOTES_KEY = 'feed_notes_cache_v1';
+const RECENT_EMOJIS_KEY = 'feed_note_recent_emojis_v1';
 
-// Unique FEED gradient & glass bubble palette (distinct from Instagram)
-export const NOTE_BUBBLE_THEMES: NoteBubbleTheme[] = [
-  {
-    id: 'obsidian',
-    label: 'Obsidian',
-    background: 'rgba(30, 32, 39, 0.96)',
-    color: '#f5f6f8',
-    border: '1px solid rgba(255,255,255,0.1)',
-  },
-  {
-    id: 'aurora',
-    label: 'Aurora',
-    background: 'linear-gradient(135deg, #00d2a0 0%, #2b7fff 55%, #7c3aed 100%)',
-    color: '#ffffff',
-  },
-  {
-    id: 'emerald',
-    label: 'Emerald',
-    background: 'linear-gradient(135deg, #10b981 0%, #047857 100%)',
-    color: '#ffffff',
-  },
-  {
-    id: 'ocean',
-    label: 'Ocean',
-    background: 'linear-gradient(135deg, #38bdf8 0%, #1d4ed8 100%)',
-    color: '#ffffff',
-  },
-  {
-    id: 'sunset',
-    label: 'Sunset',
-    background: 'linear-gradient(135deg, #ff7e5f 0%, #f59e0b 100%)',
-    color: '#1b1108',
-  },
-  {
-    id: 'berry',
-    label: 'Berry',
-    background: 'linear-gradient(135deg, #f472b6 0%, #be185d 100%)',
-    color: '#ffffff',
-  },
-  {
-    id: 'lavender',
-    label: 'Cloud',
-    background: 'linear-gradient(160deg, #fce7f3 0%, #ffffff 72%)',
-    color: '#1f2330',
-    border: '1px solid rgba(244,114,182,0.28)',
-  },
-  {
-    id: 'mint',
-    label: 'Mint',
-    background: 'linear-gradient(135deg, #86efac 0%, #22c55e 100%)',
-    color: '#052e16',
-  },
-  {
-    id: 'cyber',
-    label: 'Cyber',
-    background: 'linear-gradient(135deg, #a855f7 0%, #ec4899 60%, #f97316 100%)',
-    color: '#ffffff',
-  },
-  {
-    id: 'slate',
-    label: 'Frost',
-    background: 'rgba(241, 245, 249, 0.96)',
-    color: '#0f172a',
-    border: '1px solid rgba(15,23,42,0.1)',
-  },
+// Instagram-style paged Bubble Editor colors (Pages 2–5)
+export const NOTE_COLOR_PAGES: NoteBubbleTheme[][] = [
+  // Page 2: Greens & Blues
+  [
+    { id: 'mint-soft', label: 'Mint Soft', background: '#6ee7a0', color: '#052e16' },
+    { id: 'emerald-bright', label: 'Emerald', background: '#16c95f', color: '#042612' },
+    { id: 'forest', label: 'Forest', background: '#0e7a37', color: '#ffffff' },
+    { id: 'sky', label: 'Sky', background: '#7ec8ff', color: '#082036' },
+    { id: 'azure', label: 'Azure', background: '#0095ff', color: '#ffffff' },
+    { id: 'cobalt', label: 'Cobalt', background: '#0f4fa8', color: '#ffffff' },
+  ],
+  // Page 3: Lavenders, Purples & Magentas
+  [
+    { id: 'lilac', label: 'Lilac', background: '#c4a4ff', color: '#1e1036' },
+    { id: 'violet', label: 'Violet', background: '#7c3aed', color: '#ffffff' },
+    { id: 'indigo', label: 'Indigo', background: '#4c1d95', color: '#ffffff' },
+    { id: 'orchid', label: 'Orchid', background: '#ff96ff', color: '#330633' },
+    { id: 'magenta', label: 'Magenta', background: '#d400c9', color: '#ffffff' },
+    { id: 'plum', label: 'Plum', background: '#7a0072', color: '#ffffff' },
+  ],
+  // Page 4: Pinks, Corals & Reds
+  [
+    { id: 'blush', label: 'Blush', background: '#ff98cf', color: '#360620' },
+    { id: 'hotpink', label: 'Hot Pink', background: '#ff0073', color: '#ffffff' },
+    { id: 'crimson-dark', label: 'Berry', background: '#940044', color: '#ffffff' },
+    { id: 'coral', label: 'Coral', background: '#ff8a92', color: '#38090c' },
+    { id: 'red', label: 'Crimson', background: '#ff232d', color: '#ffffff' },
+    { id: 'ruby', label: 'Ruby', background: '#b3000a', color: '#ffffff' },
+  ],
+  // Page 5: Sunset, Gold & Dark Neutral
+  [
+    { id: 'peach', label: 'Peach', background: '#ffb07c', color: '#331604' },
+    { id: 'amber', label: 'Amber', background: '#ff8800', color: '#1f0e00' },
+    { id: 'gold', label: 'Gold', background: '#facc15', color: '#271e00' },
+    { id: 'aurora', label: 'Aurora', background: 'linear-gradient(135deg, #00d2a0 0%, #2b7fff 55%, #7c3aed 100%)', color: '#ffffff' },
+    { id: 'cloud', label: 'Cloud', background: 'linear-gradient(160deg, #fce7f3 0%, #ffffff 78%)', color: '#1f2330' },
+    { id: 'obsidian', label: 'Default', background: '#26282e', color: '#f5f6f8', border: '1px solid rgba(255,255,255,0.09)' },
+  ],
 ];
 
+export const NOTE_BUBBLE_THEMES: NoteBubbleTheme[] = [
+  { id: 'obsidian', label: 'Default', background: '#26282e', color: '#f5f6f8', border: '1px solid rgba(255,255,255,0.09)' },
+  ...NOTE_COLOR_PAGES.flat(),
+];
+
+// Page 1: Vibe/Mood sticker preset tiles (matching Bubble Editor screenshots)
 export const NOTE_VIBE_BADGES: NoteVibeBadge[] = [
-  { id: 'none', emoji: '', label: 'None', accent: 'transparent' },
-  { id: 'battery', emoji: '🪫', label: '1%', accent: '#22c55e' },
-  { id: 'disco', emoji: '🪩', label: 'Party', accent: '#ec4899' },
-  { id: 'star', emoji: '🌟', label: 'Star', accent: '#facc15' },
-  { id: 'sleep', emoji: '💤', label: 'Sleepy', accent: '#c084fc' },
-  { id: 'coffee', emoji: '☕', label: 'Chill', accent: '#d97706' },
-  { id: 'fire', emoji: '🔥', label: 'Lit', accent: '#f97316' },
+  { id: 'battery', emoji: '🪫', label: '1%', swatchBg: 'linear-gradient(135deg, #22c55e, #86efac)', bubbleBg: 'linear-gradient(180deg, #bbf7d0 0%, #f0fdf4 100%)', bubbleColor: '#052e16' },
+  { id: 'disco', emoji: '🪩', label: 'Party', swatchBg: 'linear-gradient(135deg, #f472b6, #e879f9)', bubbleBg: 'linear-gradient(180deg, #ff70e0 0%, #f8fafc 75%)', bubbleColor: '#1f1629' },
+  { id: 'star', emoji: '🌟', label: 'Star', swatchBg: 'linear-gradient(135deg, #cbd5e1, #f8fafc)', bubbleBg: 'linear-gradient(180deg, #e2e8f0 0%, #ffffff 100%)', bubbleColor: '#0f172a' },
+  { id: 'fire', emoji: '🔥', label: 'Mood', swatchBg: 'linear-gradient(135deg, #bae6fd, #38bdf8)', bubbleBg: 'linear-gradient(180deg, #bae6fd 0%, #f0f9ff 100%)', bubbleColor: '#0c2740' },
+  { id: 'sleep', emoji: '💤', label: 'Sleepy', swatchBg: 'linear-gradient(135deg, #fce7f3, #f5f3ff)', bubbleBg: 'linear-gradient(180deg, #fce7f3 0%, #ffffff 78%)', bubbleColor: '#27272a' },
 ];
 
 export const NOTE_QUICK_REACTIONS = ['🥺', '😭', '😍', '🔥', '😂'];
 
+export interface EmojiCategory {
+  id: string;
+  label: string;
+  icon: string;
+  emojis: string[];
+}
+
+export const EMOJI_CATEGORIES: EmojiCategory[] = [
+  {
+    id: 'smileys',
+    label: 'Smileys & people',
+    icon: '😀',
+    emojis: [
+      '😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','🫠','😉','😊','😇','🥰','😍','🤩','😘',
+      '😗','😚','😙','🥲','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🫣','🤫','🤔','🫡','🤐','🤨',
+      '😐','😑','😶','🫥','😏','😒','🙄','😬','😮‍💨','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕',
+      '🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','🥸','😎','🤓','🧐','😕','🫤','😟','🙁',
+      '☹️','😮','😯','😲','😳','🥺','🥹','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞',
+      '😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','💩','🤡','👻','👽','🤖','❤️','🩷',
+      '🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','🔥',
+      '✨','💯','🙌','👏','🫶','🤝','👍','👎','✌️','🤞','🤟','🤘','👌','🤙','👋','🙏','💪','👀',
+    ],
+  },
+  {
+    id: 'animals',
+    label: 'Animals & nature',
+    icon: '🐶',
+    emojis: [
+      '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🙈','🙉','🙊',
+      '🐔','🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺','🐗','🐴','🦄','🐝','🦋','🐌','🐞','🐢','🐍',
+      '🐙','🐬','🐳','🦈','🐊','🌸','🌹','🌺','🌻','🌼','🌷','🌱','🌿','🍀','🍁','🍂','🌙','⭐',
+      '🌟','☀️','🌤️','⛈️','🌈','❄️','🌊','🔥',
+    ],
+  },
+  {
+    id: 'food',
+    label: 'Food & drink',
+    icon: '🍕',
+    emojis: [
+      '☕','🍵','🧋','🥤','🧃','🍺','🥂','🍷','🍾','🍕','🍔','🍟','🌭','🍿','🌮','🌯','🍜','🍝',
+      '🍣','🍱','🍚',' curry','🍩','🍪','🎂','🍰','🧁','🍫','🍬','🍭','🍦','🍨','🍓','🍉','🥭',
+      '🍍','🍌','🍎','🍊','🍋','🍇','🥑','🌶️','🥨','🥐',
+    ].map((e) => e.trim()).filter((e) => e !== 'curry'),
+  },
+  {
+    id: 'activity',
+    label: 'Activity',
+    icon: '🏀',
+    emojis: [
+      '⚽','🏀','🏈','⚾','🎾','🏐','🏏','🏓','🏸','🥊','🥋','🎯','🎮','🕹️','🎲','♟️','🎧','🎤',
+      '🎸','🎹','🥁','🎬','🎨','🎭','🏆','🥇','🎉','🎊','🪩','🎈','🎁','🪁','🏋️','🏃','🚴','🧘',
+    ],
+  },
+  {
+    id: 'travel',
+    label: 'Travel & places',
+    icon: '🚗',
+    emojis: [
+      '🚗','🚕','🏍️','🛵','🚲','🚌','🚆','✈️','🚀','🛸','⛵','🗺️','🧭','🏖️','🏝️','⛰️','🏕️','🏙️',
+      '🌆','🌃','🌉','🗼','🗽','⛩️','🕌','🏠','🏡','🏢','🎡','🎢','⛽','🚦','📍',
+    ],
+  },
+  {
+    id: 'objects',
+    label: 'Objects',
+    icon: '💡',
+    emojis: [
+      '💡','🔦','🕯️','📱','💻','⌚','📷','📸','🎥','📺','🔋','🪫','💎','💰','💳','🔑','🔒','🔓',
+      '📌','📎','📚','📝','✏️','🖊️','🎵','🎶','🔔','🔕','📢','💬','💭','⏰','⏳','🧸','🛍️','👓',
+    ],
+  },
+];
+
+export function getRecentNoteEmojis(): string[] {
+  if (typeof window === 'undefined') return ['🥵', '🔥', '😂', '❤️'];
+  try {
+    const raw = window.localStorage.getItem(RECENT_EMOJIS_KEY);
+    if (!raw) return ['🥵'];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed.slice(0, 12) : ['🥵'];
+  } catch {
+    return ['🥵'];
+  }
+}
+
+export function pushRecentNoteEmoji(emoji: string): void {
+  if (typeof window === 'undefined' || !emoji) return;
+  try {
+    const next = [emoji, ...getRecentNoteEmojis().filter((e) => e !== emoji)].slice(0, 12);
+    window.localStorage.setItem(RECENT_EMOJIS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
+
 export function getNoteBubbleTheme(themeId?: string): NoteBubbleTheme {
+  const vibe = NOTE_VIBE_BADGES.find((b) => b.id === themeId);
+  if (vibe) {
+    return {
+      id: vibe.id,
+      label: vibe.label,
+      background: vibe.bubbleBg,
+      color: vibe.bubbleColor,
+    };
+  }
   return NOTE_BUBBLE_THEMES.find((t) => t.id === themeId) ?? NOTE_BUBBLE_THEMES[0];
 }
 
@@ -137,7 +222,7 @@ export function getNoteVibeBadge(badgeId?: string): NoteVibeBadge | undefined {
 
 export function formatNoteRelativeTime(createdAtMs: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - createdAtMs) / 1000));
-  if (diffSec < 60) return 'now';
+  if (diffSec < 60) return 'Now';
   const min = Math.floor(diffSec / 60);
   if (min < 60) return `${min}m`;
   const hr = Math.floor(min / 60);
@@ -180,7 +265,7 @@ function normalizeNoteDoc(id: string, data: Record<string, unknown>): UserNote |
           artist: String(rawSong.artist || '').slice(0, 80),
           previewUrl: String(rawSong.previewUrl),
           ...(typeof rawSong.artworkUrl === 'string' ? { artworkUrl: rawSong.artworkUrl } : {}),
-          ...(typeof rawSong.lyrics === 'string' ? { lyrics: rawSong.lyrics.slice(0, 280) } : {}),
+          ...(typeof rawSong.durationMs === 'number' ? { durationMs: rawSong.durationMs } : {}),
         }
       : undefined;
 
@@ -191,6 +276,9 @@ function normalizeNoteDoc(id: string, data: Record<string, unknown>): UserNote |
     text: String(data.text || '').slice(0, 100),
     bubbleThemeId: String(data.bubbleThemeId || 'obsidian'),
     ...(typeof data.vibeBadgeId === 'string' ? { vibeBadgeId: data.vibeBadgeId } : {}),
+    ...(typeof data.bubbleEmoji === 'string' && data.bubbleEmoji.trim()
+      ? { bubbleEmoji: data.bubbleEmoji.trim().slice(0, 16) }
+      : {}),
     ...(song ? { song } : {}),
     ...(typeof data.location === 'string' && data.location.trim()
       ? { location: data.location.trim().slice(0, 72) }
@@ -225,7 +313,6 @@ export function subscribeNotes(onNotes: (notes: UserNote[]) => void): Unsubscrib
         onNotes(list);
       },
       () => {
-        // Gracefully keep local cache if Firestore notes rule hasn't been pasted yet
         onNotes(readLocalNotes());
       }
     );
@@ -246,6 +333,7 @@ export async function publishUserNote(note: UserNote): Promise<{ synced: boolean
       text: note.text.slice(0, 100),
       bubbleThemeId: note.bubbleThemeId,
       ...(note.vibeBadgeId ? { vibeBadgeId: note.vibeBadgeId } : {}),
+      ...(note.bubbleEmoji ? { bubbleEmoji: note.bubbleEmoji } : {}),
       ...(note.song
         ? {
             song: {
@@ -254,7 +342,7 @@ export async function publishUserNote(note: UserNote): Promise<{ synced: boolean
               artist: note.song.artist.slice(0, 80),
               previewUrl: note.song.previewUrl,
               ...(note.song.artworkUrl ? { artworkUrl: note.song.artworkUrl } : {}),
-              ...(note.song.lyrics ? { lyrics: note.song.lyrics.slice(0, 280) } : {}),
+              ...(note.song.durationMs ? { durationMs: note.song.durationMs } : {}),
             },
           }
         : {}),
@@ -272,7 +360,7 @@ export async function publishUserNote(note: UserNote): Promise<{ synced: boolean
     if (code === 'permission-denied') {
       return {
         synced: false,
-        error: 'Saved on this device. Paste updated firestore.rules to sync Notes to friends.',
+        error: 'Saved on this device. Updating Firestore rules enables cross-device sync.',
       };
     }
     return { synced: false, error: 'Saved locally — will sync when back online.' };
@@ -311,34 +399,5 @@ export async function reactToUserNote(
     });
   } catch {
     // ignore if rules pending
-  }
-}
-
-/**
- * Fetches a concise 2–4 line lyrics snippet for a selected song (best-effort, 3.5s timeout).
- */
-export async function fetchLyricsSnippet(artist: string, title: string): Promise<string> {
-  const cleanArtist = artist.split(',')[0].trim();
-  const cleanTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').trim();
-  if (!cleanArtist || !cleanTitle) return '';
-
-  const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), 3500);
-  try {
-    const res = await fetch(
-      `https://api.lyrics.ovh/v1/${encodeURIComponent(cleanArtist)}/${encodeURIComponent(cleanTitle)}`,
-      { signal: ctrl.signal }
-    );
-    if (!res.ok) return '';
-    const data = (await res.json()) as { lyrics?: string };
-    const lines = String(data.lyrics || '')
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l && !/^paroles de la chanson/i.test(l));
-    return lines.slice(0, 4).join('\n').slice(0, 240);
-  } catch {
-    return '';
-  } finally {
-    window.clearTimeout(timer);
   }
 }
