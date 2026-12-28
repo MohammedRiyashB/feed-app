@@ -20,6 +20,8 @@ import {
   MenuBarsIcon,
   MessagesIcon,
   PlusIcon,
+  CreateIcon,
+  ProfileIcon,
   QrCodeIcon,
   SearchIcon,
   SettingsGearIcon,
@@ -183,7 +185,7 @@ export const NavigationShell: React.FC = () => {
       ))}
       <button type="button" className="rb-menu-item" onClick={() => go('/chat')}>
         <span className="rb-menu-item-left">
-          <MessagesIcon size={18} />
+          <MessagesIcon active={isChat} size={18} />
           <span>Messages</span>
         </span>
         {unreadMessages > 0 && <span className="rb-menu-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
@@ -334,7 +336,7 @@ export const NavigationShell: React.FC = () => {
             title="Create (/create)"
             aria-label="Create post"
           >
-            <PlusIcon size={22} />
+            <CreateIcon size={23} />
           </button>
 
           <button
@@ -357,12 +359,11 @@ export const NavigationShell: React.FC = () => {
             type="button"
             className={`rb-rail-btn ${isReels ? 'is-active' : ''}`}
             onClick={() => go('/reels')}
-            title="Reels Beta (/reels)"
-            aria-label="Reels Beta"
-            style={{ position: 'relative' }}
+            title="Reels (/reels)"
+            aria-label="Reels"
           >
             <ReelsIcon active={isReels} size={25} />
-            <span style={{ position: 'absolute', top: -5, right: -9, padding: '1px 4px', borderRadius: 5, background: '#7656e8', color: '#fff', fontSize: 7, lineHeight: 1.25, fontWeight: 800, letterSpacing: '.03em' }}>BETA</span>
+            
           </button>
 
           <button
@@ -392,9 +393,7 @@ export const NavigationShell: React.FC = () => {
             title={`Profile (/@${currentUser.username}) · Hold to switch accounts`}
             aria-label="Profile"
           >
-            <span className={`rb-profile-orbit rb-profile-orbit--rail ${isProfile ? 'is-active' : ''}`}>
-              <img src={currentUser.avatar} alt={currentUser.username} className="rb-rail-avatar" />
-            </span>
+            <ProfileIcon active={isProfile} size={25} />
           </button>
         </nav>
 
@@ -437,7 +436,7 @@ export const NavigationShell: React.FC = () => {
         title="New post (/create)"
         onClick={() => go('/create')}
       >
-        <PlusIcon size={24} />
+        <CreateIcon size={25} />
       </button>
 
       {/* Mobile Solid Opaque Top Bar (Home only — sub-pages show their own Back header) */}
@@ -541,7 +540,7 @@ export const NavigationShell: React.FC = () => {
         aria-label="New post"
         onClick={() => go('/create')}
       >
-        <PlusIcon size={22} />
+        <CreateIcon size={23} />
       </button>
 
       {/* Mobile 5-Slot Borderless Auto-Hide Bottom Tab Dock (hidden on /create full-screen composer) */}
@@ -563,13 +562,12 @@ export const NavigationShell: React.FC = () => {
           id="mobile-reels-btn"
           type="button"
           className={`rb-dock-btn ${isReels ? 'is-active' : ''}`}
-          aria-label="Reels Beta"
-          title="Reels Beta"
+          aria-label="Reels"
+          title="Reels"
           onClick={() => go('/reels')}
-          style={{ position: 'relative' }}
         >
           <ReelsIcon active={isReels} size={24} />
-          <span style={{ position: 'absolute', top: -5, right: -9, padding: '1px 4px', borderRadius: 5, background: '#7656e8', color: '#fff', fontSize: 7, lineHeight: 1.25, fontWeight: 800, letterSpacing: '.03em' }}>BETA</span>
+          
         </button>
 
         <button
@@ -578,7 +576,7 @@ export const NavigationShell: React.FC = () => {
           aria-label="Create post"
           onClick={() => go('/create')}
         >
-          <PlusIcon size={22} />
+          <CreateIcon size={23} />
         </button>
 
         <button
@@ -609,9 +607,7 @@ export const NavigationShell: React.FC = () => {
           }}
           onClick={handleProfClick}
         >
-          <span className={`rb-profile-orbit rb-profile-orbit--dock ${isProfile ? 'is-active' : ''}`}>
-            <img src={currentUser.avatar} alt={currentUser.username} className="rb-dock-avatar" />
-          </span>
+          <ProfileIcon active={isProfile} size={24} />
         </button>
       </nav>
       )}

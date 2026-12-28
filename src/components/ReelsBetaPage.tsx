@@ -581,7 +581,6 @@ export const ReelsBetaPage: React.FC = () => {
           <button type="button" role="tab" aria-selected={feedMode === 'foryou'} className={feedMode === 'foryou' ? 'is-active' : ''} onClick={() => setFeedMode('foryou')}>For you</button>
           <button type="button" role="tab" aria-selected={feedMode === 'following'} className={feedMode === 'following' ? 'is-active' : ''} onClick={() => setFeedMode('following')}>Following</button>
         </div>
-        <span className="fr-beta-label">BETA</span>
         <button type="button" className="fr-create-button" onClick={() => { setError(''); setComposerOpen(true); }} aria-label="Create a Reel" title="Create a Reel">
           <ReelGlyph name="plus" size={25} />
         </button>
@@ -639,7 +638,7 @@ export const ReelsBetaPage: React.FC = () => {
             <div className="fr-comments-empty">
               <ReelGlyph name="comment" size={34} />
               <strong>Comments are coming soon</strong>
-              <span>Reel comments are not enabled in this beta yet.</span>
+              <span>Reel comments are not available yet.</span>
             </div>
           </section>
         </div>

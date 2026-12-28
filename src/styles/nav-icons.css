@@ -97,3 +97,21 @@
     transition: none !important;
   }
 }
+
+/* Premium compose mark interaction */
+.rb-rail-btn.is-compose svg,
+.rb-dock-create svg,
+.rb-fab svg,
+.rb-mob-fab svg {
+  transition: transform 190ms cubic-bezier(.2,.8,.2,1), filter 190ms ease;
+}
+.rb-rail-btn.is-compose:active svg,
+.rb-dock-create:active svg,
+.rb-fab:active svg,
+.rb-mob-fab:active svg {
+  transform: scale(.88) rotate(-5deg);
+}
+.rb-rail-btn.is-compose.is-active svg,
+.rb-dock-create:active svg {
+  filter: drop-shadow(0 2px 5px rgba(118,86,232,.22));
+}
