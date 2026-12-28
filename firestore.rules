@@ -76,7 +76,13 @@ service cloud.firestore {
         && (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0))
         && (!('note' in data) || (data.note is string && data.note.size() <= 60))
         && (!('isOnline' in data) || data.isOnline is bool)
-        && (!('updatedAtMs' in data) || (data.updatedAtMs is int && data.updatedAtMs > 0));
+        && (!('updatedAtMs' in data) || (data.updatedAtMs is int && data.updatedAtMs > 0))
+        && (!('pinnedPostId' in data) || (data.pinnedPostId is string && data.pinnedPostId.size() <= 128))
+        && (!('closeFriendIds' in data) || (
+          data.closeFriendIds is list
+          && data.closeFriendIds.size() <= 500
+          && data.closeFriendIds.toSet().size() == data.closeFriendIds.size()
+        ));
     }
 
     function isValidFollowEdge(data, edgeId) {
@@ -271,6 +277,701 @@ service cloud.firestore {
         && data.text is string && data.text.size() > 0 && data.text.size() <= 200
         && data.read is bool
         && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+
+    // ---------------------------------------------------------------------
+    // Additional validators for the current Communities, Notes and Spaces
+    // client data models. All client-owned identity fields are bound to auth.
+    // ---------------------------------------------------------------------
+    function isValidCommunity(data) {
+      return data.keys().hasAll([
+          'name', 'description', 'accent', 'bannerGradient',
+          'creatorId', 'memberIds', 'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'name', 'description', 'accent', 'bannerGradient',
+          'creatorId', 'memberIds', 'rules', 'createdAtMs'
+        ])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 40
+        && data.description is string && data.description.size() <= 180
+        && data.accent is string && data.accent.size() > 0 && data.accent.size() <= 64
+        && data.bannerGradient is string && data.bannerGradient.size() > 0 && data.bannerGradient.size() <= 180
+        && data.creatorId is string && data.creatorId.size() > 0 && data.creatorId.size() <= 128
+        && data.memberIds is list && data.memberIds.size() <= 2000
+        && data.memberIds.toSet().size() == data.memberIds.size()
+        && (data.creatorId in data.memberIds)
+        && (!('rules' in data) || (data.rules is string && data.rules.size() <= 260))
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isValidSpaceReaction(reaction, actorId) {
+      return reaction is map
+        && reaction.keys().hasAll(['id', 'userId', 'emoji', 'ts'])
+        && reaction.keys().hasOnly(['id', 'userId', 'emoji', 'ts'])
+        && reaction.id is string && reaction.id.size() > 0 && reaction.id.size() <= 64
+        && reaction.userId is string && reaction.userId == actorId
+        && reaction.emoji is string && reaction.emoji.size() > 0 && reaction.emoji.size() <= 16
+        && reaction.ts is int && reaction.ts > 0;
+    }
+
+    function isValidSpace(data, spaceId) {
+      return data.keys().hasAll([
+          'id', 'title', 'topic', 'description', 'hostId',
+          'hostUsername', 'hostName', 'hostAvatar', 'hostVerified',
+          'status', 'isRecording', 'allowRecording', 'allowAnonymous',
+          'scheduledForMs', 'createdAtMs', 'updatedAtMs',
+          'listenersCount', 'reminderIds', 'gradient'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'topic', 'description', 'hostId',
+          'hostUsername', 'hostName', 'hostAvatar', 'hostVerified',
+          'status', 'isRecording', 'allowRecording', 'allowAnonymous',
+          'scheduledForMs', 'createdAtMs', 'updatedAtMs',
+          'listenersCount', 'reminderIds', 'gradient', 'lastReaction'
+        ])
+        && data.id is string && data.id == spaceId
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 120
+        && data.topic is string && data.topic.size() <= 40
+        && data.description is string && data.description.size() <= 160
+        && data.hostId is string && data.hostId.size() > 0 && data.hostId.size() <= 128
+        && data.hostUsername is string && data.hostUsername.size() > 0 && data.hostUsername.size() <= 40
+        && data.hostName is string && data.hostName.size() > 0 && data.hostName.size() <= 80
+        && data.hostAvatar is string && data.hostAvatar.size() <= 200000
+        && data.hostVerified is bool
+        && data.status in ['live', 'scheduled', 'ended']
+        && data.isRecording is bool
+        && data.allowRecording is bool
+        && data.allowAnonymous is bool
+        && data.scheduledForMs is int && data.scheduledForMs >= 0
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.updatedAtMs is int && data.updatedAtMs > 0
+        && data.listenersCount is int && data.listenersCount >= 1 && data.listenersCount <= 2000
+        && data.reminderIds is list && data.reminderIds.size() <= 2000
+        && data.reminderIds.toSet().size() == data.reminderIds.size()
+        && data.gradient is string && data.gradient.size() > 0 && data.gradient.size() <= 200
+        && (!('lastReaction' in data) || isValidSpaceReaction(data.lastReaction, data.lastReaction.userId));
+    }
+
+    function isSpaceHost(spaceId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/spaces/$(spaceId))
+        && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId == request.auth.uid;
+    }
+
+    function isValidSpaceParticipant(data, participantUid, spaceId) {
+      return data.keys().hasAll([
+          'userId', 'username', 'fullName', 'avatar', 'role',
+          'muted', 'handRaised', 'anonymous', 'joinedAtMs'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'username', 'fullName', 'avatar', 'verified',
+          'role', 'muted', 'handRaised', 'anonymous', 'joinedAtMs'
+        ])
+        && data.userId is string && data.userId == participantUid
+        && participantUid == request.auth.uid
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 40
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 80
+        && data.avatar is string && data.avatar.size() <= 200000
+        && (!('verified' in data) || data.verified is bool)
+        && data.role in ['host', 'listener']
+        && data.muted is bool
+        && data.handRaised is bool
+        && data.anonymous is bool
+        && data.joinedAtMs is int && data.joinedAtMs > 0
+        && exists(/databases/$(database)/documents/spaces/$(spaceId))
+        && (
+          (data.role == 'host'
+            && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId == request.auth.uid)
+          || (data.role == 'listener'
+            && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId != request.auth.uid)
+        );
+    }
+
+    function isSpaceParticipantCountJoin(spaceId) {
+      return request.resource.data.listenersCount == resource.data.listenersCount + 1
+        && !exists(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid)).data.userId == request.auth.uid;
+    }
+
+    function isSpaceParticipantCountLeave(spaceId) {
+      return request.resource.data.listenersCount == resource.data.listenersCount - 1
+        && exists(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid))
+        && get(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid)).data.userId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid));
+    }
+
+    function isMutualNoteFriend(ownerId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + ownerId))
+        && exists(/databases/$(database)/documents/follows/$(ownerId + '_' + request.auth.uid));
+    }
+
+    function canReactToNote(note) {
+      return isAuthenticated()
+        && (
+          request.auth.uid == note.userId
+          || (note.audience == 'friends' && isMutualNoteFriend(note.userId))
+          || (
+            note.audience == 'close_friends'
+            && isMutualNoteFriend(note.userId)
+            && exists(/databases/$(database)/documents/closeFriends/$(note.userId + '_' + request.auth.uid))
+          )
+        );
+    }
+
+    function isValidNoteSong(song) {
+      return song is map
+        && song.keys().hasAll(['id', 'title', 'artist', 'previewUrl'])
+        && song.keys().hasOnly(['id', 'title', 'artist', 'previewUrl', 'artworkUrl', 'durationMs'])
+        && song.id is string && song.id.size() > 0 && song.id.size() <= 128
+        && song.title is string && song.title.size() > 0 && song.title.size() <= 80
+        && song.artist is string && song.artist.size() <= 80
+        && song.previewUrl is string && song.previewUrl.size() > 0 && song.previewUrl.size() <= 2048
+        && (!('artworkUrl' in song) || (song.artworkUrl is string && song.artworkUrl.size() <= 2048))
+        && (!('durationMs' in song) || (song.durationMs is int && song.durationMs > 0 && song.durationMs <= 600000));
+    }
+
+    function isValidNote(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'username', 'avatar', 'text', 'bubbleThemeId',
+          'audience', 'createdAtMs', 'updatedAtMs', 'expiresAtMs'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'username', 'avatar', 'text', 'bubbleThemeId',
+          'vibeBadgeId', 'bubbleEmoji', 'song', 'location', 'gifUrl',
+          'audience', 'reactions', 'createdAtMs', 'updatedAtMs', 'expiresAtMs'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 40
+        && data.username.matches('^[a-z0-9._]+
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('followersCount', 0) <= 1
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'verified', 'followersCount']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && username.matches('^[a-z0-9._]{3,30}$')
+        && request.resource.data.keys().hasAll(['uid', 'createdAtMs'])
+        && request.resource.data.keys().hasOnly(['uid', 'createdAtMs'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAtMs is int;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    match /follows/{edgeId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidFollowEdge(request.resource.data, edgeId);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.followerId == request.auth.uid;
+    }
+
+    match /posts/{postId} {
+      allow get, list: if isAuthenticated() && resource.data.isPublic == true;
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.isPublic == true
+        && isValidFeedPost(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isValidFeedPost(request.resource.data)
+        && areImmutableFieldsUnchanged(['authorId', 'timestampMs', 'isPublic']);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && isValidPostComment(request.resource.data)
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.get('commentsDisabled', false) == false;
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isValidPostComment(request.resource.data)
+        && areImmutableFieldsUnchanged(['authorId', 'postId', 'createdAtMs', 'likedByIds']);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+
+    match /likes/{likeId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && likeId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPostLike(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && likeId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPostLike(request.resource.data)
+        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /reposts/{repostId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && repostId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidRepost(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /pollVotes/{voteId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && voteId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPollVote(request.resource.data)
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.pollOptions is list
+        && request.resource.data.optionIndex < get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.pollOptions.size();
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && voteId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidPollVote(request.resource.data)
+        && areImmutableFieldsUnchanged(['postId', 'ownerId', 'createdAtMs'])
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.pollOptions is list
+        && request.resource.data.optionIndex < get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.pollOptions.size();
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /saves/{saveId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && saveId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidSavedPost(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && saveId == (request.resource.data.postId + '_' + request.auth.uid)
+        && isValidSavedPost(request.resource.data)
+        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /collections/{collectionId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSavedCollection(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidSavedCollection(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAtMs']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+
+      match /items/{postId} {
+        allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+        allow create: if isAuthenticated()
+          && request.resource.data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/collections/$(collectionId))
+          && get(/databases/$(database)/documents/collections/$(collectionId)).data.ownerId == request.auth.uid
+          && isValidCollectionItem(request.resource.data, postId);
+        allow update: if isAuthenticated()
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.ownerId == request.auth.uid
+          && isValidCollectionItem(request.resource.data, postId)
+          && areImmutableFieldsUnchanged(['ownerId', 'postId']);
+        allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /{path=**}/items/{postId} {
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /stories/{storyId} {
+      allow get, list: if isAuthenticated() && resource.data.isPublic == true;
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.isPublic == true
+        && isValidStory(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isValidStory(request.resource.data)
+        && areImmutableFieldsUnchanged(['authorId', 'createdAtMs', 'isPublic']);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+
+    match /storyLikes/{likeId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidStoryEngagement(request.resource.data, likeId, 'ownerId');
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /storyViews/{viewId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidStoryEngagement(request.resource.data, viewId, 'ownerId');
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow get, list: if isAuthenticated() && (request.auth.uid in resource.data.participants);
+      allow create: if isAuthenticated()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.recipientId != request.auth.uid
+        && request.resource.data.get('seen', false) == false
+        && isValidDirectMessage(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (
+          (request.auth.uid in resource.data.participants)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction'])
+          && (!('reaction' in request.resource.data) || (request.resource.data.reaction is string && request.resource.data.reaction.size() <= 16))
+        )
+        || (
+          request.auth.uid == resource.data.recipientId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
+          && request.resource.data.seen == true
+        )
+      );
+      allow delete: if isAuthenticated() && resource.data.senderId == request.auth.uid;
+    }
+
+    function isValidGroup(data) {
+      return hasRequiredFields(['name', 'adminId', 'memberIds', 'createdByLink', 'createdAtMs', 'updatedAtMs'])
+        && hasOnlyAllowedFields(['name', 'adminId', 'memberIds', 'inviteCode', 'createdByLink', 'createdAtMs', 'updatedAtMs'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.adminId is string && data.adminId.size() > 0 && data.adminId.size() <= 128
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 2000
+        && (data.adminId in data.memberIds)
+        && data.createdByLink is bool
+        && (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 32))
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.updatedAtMs is int && data.updatedAtMs > 0;
+    }
+
+    function isValidGroupMessage(data) {
+      return hasRequiredFields(['senderId', 'createdAtMs'])
+        && hasOnlyAllowedFields(['senderId', 'text', 'imageSrc', 'sharedPostId', 'reaction', 'seenByIds', 'createdAtMs'])
+        && data.senderId is string && data.senderId == request.auth.uid
+        && (!('text' in data) || (data.text is string && data.text.size() <= 1000))
+        && (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 450000))
+        && (!('sharedPostId' in data) || (data.sharedPostId is string && data.sharedPostId.size() <= 128))
+        && (!('reaction' in data) || (data.reaction is string && data.reaction.size() <= 16))
+        && (!('seenByIds' in data) || data.seenByIds is list)
+        && (
+          ('text' in data && data.text.size() > 0)
+          || ('imageSrc' in data && data.imageSrc.size() > 0)
+          || ('sharedPostId' in data && data.sharedPostId.size() > 0)
+        )
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
+    function isGroupMember(groupId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/groups/$(groupId))
+        && (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds);
+    }
+
+    match /groups/{groupId} {
+      allow list: if isAuthenticated() && (request.auth.uid in resource.data.memberIds);
+      allow get: if isAuthenticated() && (
+        (request.auth.uid in resource.data.memberIds)
+        || resource.data.createdByLink == true
+      );
+      allow create: if isAuthenticated()
+        && request.resource.data.adminId == request.auth.uid
+        && (request.auth.uid in request.resource.data.memberIds)
+        && isValidGroup(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (
+          resource.data.adminId == request.auth.uid
+          && isValidGroup(request.resource.data)
+          && areImmutableFieldsUnchanged(['adminId', 'createdAtMs'])
+        )
+        || (
+          (request.auth.uid in resource.data.memberIds)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAtMs'])
+          && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0
+        )
+        || (
+          resource.data.createdByLink == true
+          && !(request.auth.uid in resource.data.memberIds)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAtMs'])
+          && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+          && request.resource.data.memberIds.size() <= 2000
+          && (request.auth.uid in request.resource.data.memberIds)
+          && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0
+        )
+      );
+      allow delete: if isAuthenticated() && resource.data.adminId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get, list: if isGroupMember(groupId);
+        allow create: if isGroupMember(groupId) && isValidGroupMessage(request.resource.data);
+        allow update: if isGroupMember(groupId) && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction'])
+            && (!('reaction' in request.resource.data) || (request.resource.data.reaction is string && request.resource.data.reaction.size() <= 16))
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenByIds'])
+            && request.resource.data.seenByIds is list
+            && (request.auth.uid in request.resource.data.seenByIds)
+          )
+        );
+        allow delete: if isGroupMember(groupId) && (
+          resource.data.senderId == request.auth.uid
+          || get(/databases/$(database)/documents/groups/$(groupId)).data.adminId == request.auth.uid
+        );
+      }
+    }
+
+    match /users/{userId}/chatPrefs/{threadId} {
+      allow get, list: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && hasRequiredFields(['state', 'updatedAtMs'])
+        && hasOnlyAllowedFields(['state', 'updatedAtMs'])
+        && request.resource.data.state in ['accepted', 'hidden']
+        && request.resource.data.updatedAtMs is int && request.resource.data.updatedAtMs > 0;
+      allow delete: if isOwner(userId);
+    }
+
+    match /notifications/{notifId} {
+      allow get, list: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+    }
+
+
+    match /notes/{userId} {
+      // Existing client subscribes to the notes collection globally. Keep this read
+      // behavior until it is migrated to per-friend queries; audience is not a
+      // server-enforced confidentiality boundary yet.
+      allow get, list: if isAuthenticated();
+
+      allow create: if isOwner(userId)
+        && isValidNote(request.resource.data, userId)
+        && (!('reactions' in request.resource.data) || request.resource.data.reactions.size() == 0);
+
+      allow update: if (
+          isOwner(userId)
+          && isValidNote(request.resource.data, userId)
+          && areImmutableFieldsUnchanged(['userId', 'createdAtMs', 'reactions'])
+        )
+        || (
+          canReactToNote(resource.data)
+          && isValidNote(request.resource.data, userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && request.resource.data.reactions is map
+          && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+          && (
+            !(request.auth.uid in request.resource.data.reactions)
+            || (
+              request.resource.data.reactions[request.auth.uid] is string
+              && request.resource.data.reactions[request.auth.uid].size() > 0
+              && request.resource.data.reactions[request.auth.uid].size() <= 16
+            )
+          )
+        );
+
+      allow delete: if isOwner(userId);
+    }
+
+
+    match /communities/{communityId} {
+      allow get, list: if isAuthenticated();
+
+      allow create: if isAuthenticated()
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() == 1
+        && request.auth.uid in request.resource.data.memberIds
+        && isValidCommunity(request.resource.data);
+
+      allow update: if isAuthenticated() && (
+        (
+          resource.data.creatorId == request.auth.uid
+          && isValidCommunity(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'description', 'accent', 'bannerGradient', 'rules'])
+          && areImmutableFieldsUnchanged(['creatorId', 'memberIds', 'createdAtMs'])
+        )
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+          && request.resource.data.memberIds is list
+          && request.resource.data.memberIds.size() <= 2000
+          && request.resource.data.memberIds.toSet().size() == request.resource.data.memberIds.size()
+          && (
+            (
+              !(request.auth.uid in resource.data.memberIds)
+              && request.auth.uid in request.resource.data.memberIds
+              && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+              && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+            )
+            || (
+              request.auth.uid in resource.data.memberIds
+              && !(request.auth.uid in request.resource.data.memberIds)
+              && resource.data.memberIds.size() == request.resource.data.memberIds.size() + 1
+              && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+            )
+          )
+        )
+      );
+
+      allow delete: if isAuthenticated() && resource.data.creatorId == request.auth.uid;
+    }
+
+
+    match /spaces/{spaceId} {
+      allow get, list: if isAuthenticated();
+
+      allow create: if isAuthenticated()
+        && request.resource.data.hostId == request.auth.uid
+        && isValidSpace(request.resource.data, spaceId);
+
+      allow update: if isAuthenticated() && (
+        (
+          resource.data.hostId == request.auth.uid
+          && isValidSpace(request.resource.data, spaceId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'topic', 'description', 'hostUsername', 'hostName',
+            'hostAvatar', 'hostVerified', 'status', 'isRecording',
+            'allowRecording', 'allowAnonymous', 'scheduledForMs',
+            'gradient', 'updatedAtMs'
+          ])
+          && areImmutableFieldsUnchanged(['id', 'hostId', 'createdAtMs', 'listenersCount', 'reminderIds'])
+        )
+        || (
+          isValidSpace(request.resource.data, spaceId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastReaction', 'updatedAtMs'])
+          && isValidSpaceReaction(request.resource.data.lastReaction, request.auth.uid)
+        )
+        || (
+          isValidSpace(request.resource.data, spaceId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reminderIds', 'updatedAtMs'])
+          && request.resource.data.reminderIds is list
+          && request.resource.data.reminderIds.size() <= 2000
+          && request.resource.data.reminderIds.toSet().size() == request.resource.data.reminderIds.size()
+          && (
+            (
+              !(request.auth.uid in resource.data.reminderIds)
+              && request.auth.uid in request.resource.data.reminderIds
+              && request.resource.data.reminderIds.size() == resource.data.reminderIds.size() + 1
+              && request.resource.data.reminderIds.hasAll(resource.data.reminderIds)
+            )
+            || (
+              request.auth.uid in resource.data.reminderIds
+              && !(request.auth.uid in request.resource.data.reminderIds)
+              && resource.data.reminderIds.size() == request.resource.data.reminderIds.size() + 1
+              && resource.data.reminderIds.hasAll(request.resource.data.reminderIds)
+            )
+          )
+        )
+        || (
+          isValidSpace(request.resource.data, spaceId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['listenersCount', 'updatedAtMs'])
+          && (
+            isSpaceParticipantCountJoin(spaceId)
+            || isSpaceParticipantCountLeave(spaceId)
+          )
+        )
+      );
+
+      allow delete: if isAuthenticated() && resource.data.hostId == request.auth.uid;
+
+      match /participants/{participantUid} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if isAuthenticated()
+          && isValidSpaceParticipant(request.resource.data, participantUid, spaceId);
+
+        allow update: if isAuthenticated()
+          && resource.data.userId == participantUid
+          && (
+            (
+              isSpaceHost(spaceId)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['role', 'muted', 'handRaised'])
+              && request.resource.data.role in ['host', 'speaker', 'listener']
+              && request.resource.data.muted is bool
+              && request.resource.data.handRaised is bool
+            )
+            || (
+              request.auth.uid == participantUid
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['muted', 'handRaised'])
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.muted is bool
+              && request.resource.data.handRaised is bool
+            )
+          );
+
+        allow delete: if isAuthenticated() && (
+          request.auth.uid == participantUid
+          || isSpaceHost(spaceId)
+        );
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && data.avatar is string && data.avatar.size() > 0 && data.avatar.size() <= 200000
+        && data.text is string && data.text.size() <= 100
+        && data.bubbleThemeId is string && data.bubbleThemeId.size() > 0 && data.bubbleThemeId.size() <= 40
+        && (!('vibeBadgeId' in data) || (data.vibeBadgeId is string && data.vibeBadgeId.size() <= 40))
+        && (!('bubbleEmoji' in data) || (data.bubbleEmoji is string && data.bubbleEmoji.size() <= 16))
+        && (!('song' in data) || isValidNoteSong(data.song))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 72))
+        && (!('gifUrl' in data) || (data.gifUrl is string && data.gifUrl.size() > 0 && data.gifUrl.size() <= 2048))
+        && data.audience in ['friends', 'close_friends']
+        && (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 500))
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.updatedAtMs is int && data.updatedAtMs > 0
+        && data.expiresAtMs is int
+        && data.expiresAtMs > data.createdAtMs
+        && data.expiresAtMs <= data.createdAtMs + 86400000;
+    }
+
+
+    match /closeFriends/{edgeId} {
+      allow get: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || resource.data.friendId == request.auth.uid);
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasAll(['ownerId', 'friendId', 'createdAtMs'])
+        && request.resource.data.keys().hasOnly(['ownerId', 'friendId', 'createdAtMs'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.friendId is string
+        && request.resource.data.friendId.size() > 0
+        && request.resource.data.friendId.size() <= 128
+        && request.resource.data.friendId != request.auth.uid
+        && edgeId == (request.auth.uid + '_' + request.resource.data.friendId)
+        && request.resource.data.createdAtMs is int
+        && request.resource.data.createdAtMs > 0;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
     match /users/{userId} {
