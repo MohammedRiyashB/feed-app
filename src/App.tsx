@@ -90,6 +90,12 @@ const VerifiedInfoPage = lazy(() =>
 const GetVerifiedPage = lazy(() =>
   import('./components/pages/GetVerifiedPage').then((m) => ({ default: m.GetVerifiedPage }))
 );
+const AuthHandoffPage = lazy(() =>
+  import('./components/pages/AuthHandoffPage').then((m) => ({ default: m.AuthHandoffPage }))
+);
+const AuthCallbackPage = lazy(() =>
+  import('./components/pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage }))
+);
 
 const PageFallback: React.FC = () => (
   <div className="rb-page-col" style={{ padding: 24, display: 'grid', gap: 12 }}>
@@ -221,9 +227,24 @@ const RouterBridge: React.FC = () => {
 };
 
 const AppWorkspace: React.FC = () => {
-  const { authUser, authReady, toast, authBannerUrl, dismissAuthBanner, modal } = useInstagram();
-  const { parsed } = useRouter();
+  const { authUser, authReady, toast, authBannerUrl, dismissAuthBanner, modal, completeGoogleHandoff } =
+    useInstagram();
+  const { parsed, navigate } = useRouter();
   const [updateHash, setUpdateHash] = React.useState<string | null>(null);
+
+  // Handle live deep-link OAuth callbacks dispatched straight from Android onNewIntent
+  useEffect(() => {
+    const onNativeAuthCallback = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ hash?: string; search?: string }>).detail || {};
+      void completeGoogleHandoff(detail.hash || '', detail.search || '').then((res) => {
+        if (res.ok) {
+          navigate('/', { replace: true });
+        }
+      });
+    };
+    window.addEventListener('feed:auth-callback', onNativeAuthCallback);
+    return () => window.removeEventListener('feed:auth-callback', onNativeAuthCallback);
+  }, [completeGoogleHandoff, navigate]);
 
   // Prefetch core lazy route chunks silently right after startup so tab switching is instant
   useEffect(() => {
@@ -392,6 +413,36 @@ const AppWorkspace: React.FC = () => {
         return <AboutPage standalone={standalone} />;
     }
   };
+
+  if (parsed.page === 'authHandoff') {
+    return (
+      <>
+        <Suspense fallback={<PageFallback />}>
+          <AuthHandoffPage />
+        </Suspense>
+        {toast && (
+          <div className="ig-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (parsed.page === 'authCallback') {
+    return (
+      <>
+        <Suspense fallback={<PageFallback />}>
+          <AuthCallbackPage />
+        </Suspense>
+        {toast && (
+          <div className="ig-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
 
   if (!authUser) {
     if (parsed.page === 'info') {

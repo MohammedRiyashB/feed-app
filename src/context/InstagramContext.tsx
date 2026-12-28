@@ -5,6 +5,8 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithCredential,
   signInWithPopup,
   signOut,
   updateProfile as updateFirebaseProfile,
@@ -27,6 +29,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, firestoreDb, googleProvider } from '../firebase';
+import { verifyAndConsumeAuthCallback } from '../services/authHandoff';
 import { formatRelativeTime } from '../services/instagramApi';
 import {
   encodeCallLog,
@@ -158,6 +161,7 @@ interface InstagramContextValue {
   isFollowing: (targetId: string) => boolean;
 
   signInWithGoogle: (loginHint?: string) => Promise<FirebaseUser | null>;
+  completeGoogleHandoff: (rawHash?: string, rawSearch?: string) => Promise<{ ok: boolean; error?: string }>;
   signInWithEmail: (identifier: string, password: string) => Promise<AuthActionResult>;
   signUpWithEmail: (payload: SignUpPayload) => Promise<AuthActionResult>;
   sendPasswordReset: (email: string) => Promise<AuthActionResult>;
@@ -1451,6 +1455,28 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return null;
     }
   }, [showToast]);
+
+  const completeGoogleHandoff = useCallback(
+    async (rawHash?: string, rawSearch?: string): Promise<{ ok: boolean; error?: string }> => {
+      const check = await verifyAndConsumeAuthCallback(rawHash, rawSearch);
+      if (!check.ok) {
+        showToast(check.error);
+        return { ok: false, error: check.error };
+      }
+      try {
+        const credential = GoogleAuthProvider.credential(check.idToken);
+        const res = await signInWithCredential(auth, credential);
+        setAuthBannerUrl(null);
+        showToast(`Signed in as ${res.user.displayName || res.user.email || 'member'}`);
+        return { ok: true };
+      } catch (err: unknown) {
+        const msg = mapAuthErrorMessage(err);
+        showToast(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [showToast]
+  );
 
   const signInWithEmail = useCallback(
     async (identifier: string, password: string): Promise<AuthActionResult> => {
@@ -3258,6 +3284,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     getUserByUsername,
     isFollowing,
     signInWithGoogle,
+    completeGoogleHandoff,
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
