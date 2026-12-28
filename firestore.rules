@@ -481,6 +481,62 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    // Reels Beta: Telegram-backed video records only. Regular posts/stories are untouched.
+    match /reels/{reelId} {
+      allow get: if isAuthenticated()
+        && (resource.data.visibility == 'public' || resource.data.ownerId == request.auth.uid);
+      allow list: if isAuthenticated() && resource.data.visibility == 'public';
+
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'ownerUsername', 'ownerName', 'ownerAvatar', 'caption',
+          'createdAtMs', 'visibility', 'telegramFileId', 'telegramFileUniqueId',
+          'telegramMessageId', 'telegramThumbnailFileId', 'mediaType',
+          'sizeBytes', 'durationSeconds', 'width', 'height'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'ownerUsername', 'ownerName', 'ownerAvatar', 'caption',
+          'createdAtMs', 'visibility', 'telegramFileId', 'telegramFileUniqueId',
+          'telegramMessageId', 'telegramThumbnailFileId', 'mediaType',
+          'sizeBytes', 'durationSeconds', 'width', 'height'
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerUsername is string
+        && request.resource.data.ownerUsername.size() <= 30
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.ownerAvatar is string
+        && request.resource.data.ownerAvatar.size() <= 2048
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 1000
+        && request.resource.data.createdAtMs is int
+        && request.resource.data.createdAtMs > 0
+        && request.resource.data.visibility == 'public'
+        && request.resource.data.telegramFileId is string
+        && request.resource.data.telegramFileId.size() > 10
+        && request.resource.data.telegramFileUniqueId is string
+        && request.resource.data.telegramMessageId is int
+        && request.resource.data.telegramMessageId > 0
+        && request.resource.data.telegramThumbnailFileId is string
+        && request.resource.data.mediaType == 'video/mp4'
+        && request.resource.data.sizeBytes is int
+        && request.resource.data.sizeBytes > 0
+        && request.resource.data.sizeBytes <= 20971520
+        && request.resource.data.durationSeconds is int
+        && request.resource.data.durationSeconds >= 0
+        && request.resource.data.width is int
+        && request.resource.data.height is int;
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caption'])
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 1000;
+
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
     match /usernames/{username} {
       allow get: if true;
       allow list: if false;
