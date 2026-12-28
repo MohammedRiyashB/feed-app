@@ -306,3 +306,30 @@ test('close-friend edges are owner-controlled', async () => {
     }),
   );
 });
+
+
+test('group read receipts can only append the requesting member', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'groups', 'group-1'), {
+      name: 'Test group',
+      adminId: 'sender',
+      memberIds: ['sender', 'reader'],
+      createdByLink: false,
+      createdAtMs: 1_700_000_000_000,
+      updatedAtMs: 1_700_000_000_000,
+    });
+    await setDoc(doc(db, 'groups', 'group-1', 'messages', 'message-1'), {
+      senderId: 'sender',
+      text: 'hello',
+      seenByIds: ['sender'],
+      createdAtMs: 1_700_000_000_000,
+    });
+  });
+
+  const readerDb = dbFor('reader');
+  const messageRef = doc(readerDb, 'groups', 'group-1', 'messages', 'message-1');
+  await assertSucceeds(updateDoc(messageRef, { seenByIds: ['sender', 'reader'] }));
+  await assertFails(
+    updateDoc(messageRef, { seenByIds: ['sender', 'reader', 'someone-else'] }),
+  );
+});
