@@ -384,13 +384,16 @@ export const ReelsBetaPage: React.FC = () => {
   const onScroll = () => {
     const root = scrollRef.current;
     if (!root) return;
-    const slides = Array.from(root.querySelectorAll<HTMLElement>('.fr-slide'));
+    const slides = Array.from(root.querySelectorAll<HTMLElement>('.fr-slide-wrap'));
     if (!slides.length) return;
-    const center = root.scrollTop + root.clientHeight * 0.5;
+    const rootRect = root.getBoundingClientRect();
+    const center = rootRect.top + root.clientHeight * 0.5;
     let closest = slides[0];
-    let distance = Math.abs(closest.offsetTop + closest.offsetHeight * 0.5 - center);
+    const firstRect = closest.getBoundingClientRect();
+    let distance = Math.abs(firstRect.top + firstRect.height * 0.5 - center);
     for (let i = 1; i < slides.length; i += 1) {
-      const nextDistance = Math.abs(slides[i].offsetTop + slides[i].offsetHeight * 0.5 - center);
+      const rect = slides[i].getBoundingClientRect();
+      const nextDistance = Math.abs(rect.top + rect.height * 0.5 - center);
       if (nextDistance < distance) {
         closest = slides[i];
         distance = nextDistance;
