@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDoc,
   collection,
@@ -398,7 +398,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             {reel.ownerAvatar ? <img src={reel.ownerAvatar} alt="" /> : <span>{(reel.ownerName || 'F').slice(0,1)}</span>}
             <i aria-hidden="true" />
           </button>
-        </aside></aside>
+        </aside>
 
         <div className="fr-reel-details">
           <div className="fr-owner-row">
@@ -576,15 +576,18 @@ export const ReelsBetaPage: React.FC = () => {
   }, [selectedFile]);
 
   useEffect(() => {
-    if (!composerOpen && !commentsReel) return;
+    if (!composerOpen && !commentsReel && !shareReelTarget) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previous; };
-  }, [composerOpen, commentsReel]);
+  }, [composerOpen, commentsReel, shareReelTarget]);
 
-  const visibleReels = feedMode === 'following'
-    ? reels.filter((reel) => followedIds.includes(reel.ownerId) || reel.ownerId === currentUser.id)
-    : reels;
+  const visibleReels = useMemo(
+    () => feedMode === 'following'
+      ? reels.filter((reel) => followedIds.includes(reel.ownerId) || reel.ownerId === currentUser.id)
+      : reels,
+    [feedMode, reels, followedIds, currentUser.id]
+  );
   const activeReelIndex = Math.max(0, visibleReels.findIndex((reel) => reel.id === activeReelId));
   const prefetchAhead = getReelPrefetchAhead();
 
