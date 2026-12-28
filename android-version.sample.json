@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "2.0.4",
-  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.4-release.apk",
-  "notes": "Direct Chrome/default-browser Google Sign-In with zero account-selection popup, chat-only FLAG_SECURE screenshot & screen-recording block, Story Camera hybrid hardware + digital zoom with pinch-to-zoom, profile navigation fix, and HD audio/video call optimizations.",
+  "versionCode": 7,
+  "versionName": "2.0.5",
+  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.5-release.apk",
+  "notes": "Store-compliant v2.0.5 release: removed unused/restricted permissions, lowered minSdk to Android 7.0 (API 24), universal v1+v2+v3 SHA-256 signing, Instagram-style randomized discovery algorithm, overlay & routing fixes, and clean song metadata.",
   "mandatory": false
 }
