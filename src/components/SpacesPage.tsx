@@ -507,7 +507,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
     return pc;
   };
 
-  const attachSpaceMicTrack = (pc: RTCPeerConnection): boolean => {
+  const attachSpaceMicTrack = async (pc: RTCPeerConnection): Promise<boolean> => {
     const stream = micStreamRef.current;
     const track = stream?.getAudioTracks()[0];
     if (!stream || !track || !canSpeakRef.current) return false;
@@ -516,7 +516,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
     if (audioTransceiver) {
       const hadTrack = Boolean(audioTransceiver.sender.track);
       if (audioTransceiver.sender.track?.id !== track.id) {
-        void audioTransceiver.sender.replaceTrack(track).catch(() => {});
+        await audioTransceiver.sender.replaceTrack(track);
       }
       if (audioTransceiver.direction === 'recvonly') audioTransceiver.direction = 'sendrecv';
       return !hadTrack;
@@ -548,7 +548,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
             for (const candidate of queued) {
               await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
             }
-            attachSpaceMicTrack(pc);
+            await attachSpaceMicTrack(pc);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             const description = pc.localDescription
@@ -607,13 +607,23 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
     roomParts.forEach((participant) => {
       if (participant.userId === currentUser.id) return;
       const peerIsSpeaker = participant.role === 'host' || participant.role === 'speaker';
-      if (peerIsSpeaker && currentUser.id.localeCompare(participant.userId) > 0 && !spacePeerConnectionsRef.current.has(participant.userId)) return;
-
       const pc = ensureSpacePeer(participant.userId);
-      if (pc.localDescription || pc.signalingState !== 'stable') return;
-      attachSpaceMicTrack(pc);
       void (async () => {
         try {
+          const hasLocalDescription = Boolean(pc.localDescription);
+          if (hasLocalDescription) {
+            // Only renegotiate an existing peer when this user is newly able to publish.
+            if (!canSpeak || pc.signalingState !== 'stable' || !pc.remoteDescription) return;
+            const alreadyPublishing = pc.getSenders().some((sender) => sender.track?.kind === 'audio');
+            if (alreadyPublishing) return;
+            await attachSpaceMicTrack(pc);
+          } else {
+            // Initial speaker-to-speaker offers are initiated by the lower user ID.
+            if (peerIsSpeaker && currentUser.id.localeCompare(participant.userId) > 0) return;
+            if (pc.signalingState !== 'stable') return;
+            await attachSpaceMicTrack(pc);
+          }
+
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           const description = pc.localDescription
