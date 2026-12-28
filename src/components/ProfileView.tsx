@@ -1,6 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import { firestoreDb } from '../firebase';
 import { useInstagram } from '../context/InstagramContext';
+import { getReelPlaybackInfo, type ReelAuthUser } from '../services/reelsPlayback';
 import { formatCompactNumber } from '../services/instagramApi';
 import { extractSongFromCaption, formatCleanAltText, playSongForSource } from '../services/musicService';
 import { getInitialsAvatarDataUrl, uploadMediaFile } from '../services/mediaStorage';
@@ -14,6 +17,7 @@ import {
   LinkChainIcon,
   LockShieldIcon,
   PlusIcon,
+  ReelsIcon,
   SettingsGearIcon,
   ShareArrowIcon,
   StarIcon,
@@ -25,10 +29,43 @@ import { PostCard } from './PostCard';
 import { useRouter } from '../context/RouterContext';
 import { useSettings } from '../context/SettingsContext';
 
+interface ProfileReelRecord {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  ownerName: string;
+  ownerAvatar: string;
+  caption: string;
+  createdAtMs: number;
+}
+
+const ProfileReelTile: React.FC<{
+  reel: ProfileReelRecord;
+  authUser: ReelAuthUser;
+  onOpen: () => void;
+}> = ({ reel, authUser, onOpen }) => {
+  const [posterUrl, setPosterUrl] = useState('');
+  useEffect(() => {
+    let alive = true;
+    getReelPlaybackInfo(reel.id, authUser)
+      .then((info) => { if (alive) setPosterUrl(info.posterUrl); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [reel.id, authUser]);
+
+  return (
+    <button type="button" className="hy-reel-profile-tile" onClick={onOpen} aria-label={'Watch Reel by ' + reel.ownerUsername}>
+      {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" /> : <span className="hy-reel-profile-placeholder"><ReelsIcon size={26} /></span>}
+      <span className="hy-reel-profile-play"><ReelsIcon size={17} /></span>
+    </button>
+  );
+};
+
 export const ProfileView: React.FC = () => {
   const {
     db,
     currentUser,
+    authUser,
     profileUserId,
     profileTab,
     setProfileTab,
@@ -49,6 +86,8 @@ export const ProfileView: React.FC = () => {
   const { parsed, navigate } = useRouter();
   const { settings } = useSettings();
 
+  const [profileReels, setProfileReels] = useState<ProfileReelRecord[]>([]);
+  const [profileReelsLoading, setProfileReelsLoading] = useState(false);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [newCollectionName, setNewCollectionName] = useState('');
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
@@ -119,9 +158,9 @@ export const ProfileView: React.FC = () => {
       [
         { id: 'posts' as const, label: 'Posts' },
         { id: 'replies' as const, label: 'Replies' },
-        { id: 'media' as const, label: 'Media' },
+        { id: 'media' as const, label: 'Reels' },
         { id: 'reposts' as const, label: 'Reposts' },
-        ...(isMe ? [{ id: 'likes' as const, label: 'Likes' }] : []),
+        ...(isMe ? [{ id: 'likes' as const, label: 'Media' }] : []),
         ...(isMe ? [{ id: 'saved' as const, label: 'Saved' }] : []),
       ],
     [isMe]
@@ -178,7 +217,43 @@ export const ProfileView: React.FC = () => {
     return allSaved.filter((p) => col.postIds.includes(p.id));
   }, [db.posts, db.collections, currentUser.id, selectedCollectionId]);
 
-  const userStories = db.stories.filter((s) => s.userId === user.id);
+  const userStories = useMemo(
+    () => db.stories
+      .filter((story) => story.userId === user.id)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [db.stories, user.id]
+  );
+  const userStoryHasUnseen = userStories.some((story) => !story.viewedByIds.includes(currentUser.id));
+
+  useEffect(() => {
+    if (!authUser) {
+      setProfileReels([]);
+      return;
+    }
+    let alive = true;
+    setProfileReelsLoading(true);
+    getDocs(query(
+      collection(firestoreDb, 'reels'),
+      where('visibility', '==', 'public'),
+      where('ownerId', '==', user.id),
+      limit(60)
+    )).then((snapshot) => {
+      if (!alive) return;
+      const records = snapshot.docs.map((item) => ({
+        id: item.id,
+        ...(item.data() as Omit<ProfileReelRecord, 'id'>),
+      })).sort((a, b) => b.createdAtMs - a.createdAtMs);
+      setProfileReels(records);
+    }).catch((error) => {
+      if (alive) {
+        setProfileReels([]);
+        console.warn('Profile Reels could not be loaded:', error);
+      }
+    }).finally(() => {
+      if (alive) setProfileReelsLoading(false);
+    });
+    return () => { alive = false; };
+  }, [authUser, user.id]);
 
   const followerAvatars = useMemo(
     () =>
@@ -283,7 +358,7 @@ export const ProfileView: React.FC = () => {
           />
           <button
             type="button"
-            className={`hy-prof-avatar ${userStories.length > 0 ? 'has-story nool-avatar-ring' : ''}`}
+            className={`hy-prof-avatar ${userStories.length > 0 ? 'has-story nool-avatar-ring' : ''} ${userStories.length > 0 && !userStoryHasUnseen ? 'is-seen' : ''}`}
             onPointerDown={startAvatarHold}
             onPointerUp={cancelAvatarHold}
             onPointerLeave={cancelAvatarHold}
@@ -306,7 +381,7 @@ export const ProfileView: React.FC = () => {
             }}
             aria-label={userStories.length > 0 ? `View ${user.username}'s story` : `${user.username}'s avatar (hold for photo options)`}
           >
-            {userStories.length > 0 && <span className="nool-thread-orbit" aria-hidden="true" />}
+            {userStories.length > 0 && userStoryHasUnseen && <span className="nool-thread-orbit" aria-hidden="true" />}
             <img src={user.avatar} alt={user.username} />
             {updatingAvatar && <span className="tr-edit-avatar-busy">…</span>}
           </button>
@@ -661,47 +736,27 @@ export const ProfileView: React.FC = () => {
         )
       )}
 
-      {/* Media Tab (Instagram 3-col photo grid) */}
+      {/* Reels Tab — vertical previews of this profile's Telegram-backed Reels */}
       {tab === 'media' && (
-        mediaPosts.length === 0 ? (
+        profileReelsLoading ? (
+          <div className="hy-empty"><p className="hy-empty-sub">Loading Reels…</p></div>
+        ) : profileReels.length === 0 ? (
           <div className="hy-empty">
-            <p className="hy-empty-title">No photos yet</p>
-            <p className="hy-empty-sub">Posts containing photos or videos appear in this grid.</p>
+            <ReelsIcon size={34} />
+            <p className="hy-empty-title">No Reels yet</p>
+            <p className="hy-empty-sub">{isMe ? 'Your published Reels will appear here.' : 'This account has not shared any Reels yet.'}</p>
+            {isMe && <button type="button" className="hy-prof-btn" onClick={() => navigate('/reels')}>Open Reels</button>}
           </div>
         ) : (
-          <div className="hy-media-grid">
-            {mediaPosts.map((p) => {
-              const m = p.media[0];
-              if (!m) return null;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="hy-media-tile"
-                  aria-label={`View post ${extractSongFromCaption(p.caption).text}`}
-                  onClick={() => setModal({ type: 'post', postId: p.id })}
-                >
-                  {m.type === 'video' ? (
-                    <video src={m.src} muted playsInline preload="metadata" controlsList="nodownload" />
-                  ) : (
-                    <img src={m.src} alt={formatCleanAltText(m.alt || p.caption, 'Shared photo', 140)} loading="eager" decoding="async" draggable={false} />
-                  )}
-                  {p.media.length > 1 && (
-                    <span className="hy-tile-badge">
-                      <CarouselBadgeIcon size={16} />
-                    </span>
-                  )}
-                  <div className="hy-tile-hover">
-                    <span>
-                      <HeartIcon active size={16} color="#fff" /> {formatCompactNumber(p.likedByIds.length)}
-                    </span>
-                    <span>
-                      <CommentIcon size={16} /> {formatCompactNumber(p.comments.length)}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+          <div className="hy-reels-profile-grid">
+            {profileReels.map((reel) => (
+              <ProfileReelTile
+                key={reel.id}
+                reel={reel}
+                authUser={authUser as ReelAuthUser}
+                onOpen={() => navigate('/reels?reel=' + encodeURIComponent(reel.id))}
+              />
+            ))}
           </div>
         )
       )}
@@ -722,29 +777,37 @@ export const ProfileView: React.FC = () => {
         )
       )}
 
-      {/* Likes Tab (Own profile) */}
+      {/* Media Tab (Own profile) */}
       {tab === 'likes' && isMe && (
-        <>
-          {settings.privateLikes && (
-            <div className="tr-feed-subbar">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <LockShieldIcon size={13} /> Private likes enabled — only you see this tab
-              </span>
-            </div>
-          )}
-          {likedPosts.length === 0 ? (
-            <div className="hy-empty">
-              <p className="hy-empty-title">No liked posts yet</p>
-              <p className="hy-empty-sub">Posts you like appear here for quick access.</p>
-            </div>
-          ) : (
-            <div className="hy-stream">
-              {likedPosts.map((p, i) => (
-                <PostCard key={p.id} post={p} index={i} />
-              ))}
-            </div>
-          )}
-        </>
+        mediaPosts.length === 0 ? (
+          <div className="hy-empty">
+            <p className="hy-empty-title">No media posts yet</p>
+            <p className="hy-empty-sub">Photos and videos shared in your posts appear here.</p>
+          </div>
+        ) : (
+          <div className="hy-media-grid">
+            {mediaPosts.map((p) => {
+              const m = p.media[0];
+              if (!m) return null;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="hy-media-tile"
+                  aria-label={`View post ${extractSongFromCaption(p.caption).text}`}
+                  onClick={() => setModal({ type: 'post', postId: p.id })}
+                >
+                  {m.type === 'video' ? (
+                    <video src={m.src} muted playsInline preload="metadata" controlsList="nodownload" />
+                  ) : (
+                    <img src={m.src} alt={formatCleanAltText(m.alt || p.caption, 'Shared photo', 140)} loading="lazy" decoding="async" draggable={false} />
+                  )}
+                  {p.media.length > 1 && <span className="hy-tile-badge"><CarouselBadgeIcon size={16} /></span>}
+                </button>
+              );
+            })}
+          </div>
+        )
       )}
 
       {/* Saved Tab */}
