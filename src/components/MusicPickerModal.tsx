@@ -188,7 +188,6 @@ export const MusicPickerModal: React.FC<{
                     type="button"
                     className="fn-mp-row-main"
                     onClick={() => {
-                      stopSongPreview();
                       onSelect(song);
                       onClose();
                     }}

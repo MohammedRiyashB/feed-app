@@ -1,46 +1,28 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
-import {
-  formatGhostRemaining,
-  isGhostPost,
-  useSettings,
-} from '../context/SettingsContext';
+import { useSettings } from '../context/SettingsContext';
 import { formatCompactNumber } from '../services/instagramApi';
 import { uploadMediaFile } from '../services/mediaStorage';
 import {
   BookmarkIcon,
-  CameraIcon,
   ChartIcon,
   CloseIcon,
   DraftsIcon,
-  GalleryIcon,
   GhostIcon,
-  GifBadgeIcon,
   HeartIcon,
   LinkChainIcon,
   LockShieldIcon,
-  MapPinIcon,
-  MusicNoteIcon,
-  PollIcon,
   StarIcon,
   TrashIcon,
   VerifiedBadge,
 } from './Icons';
-import { GifPickerModal } from './GifPickerModal';
-import { MusicPickerModal } from './MusicPickerModal';
+import { NewFeedComposer } from './NewFeedComposer';
+import { StoryComposePage } from './StoryComposePage';
 import { PageHeader } from './NavigationShell';
 import { PostCard } from './PostCard';
 import { RichText } from './RichText';
 import { SmartAutocomplete } from './SmartAutocomplete';
-import { SongPill } from './SongPill';
-import { detectCurrentLocationName } from '../services/locationService';
-import {
-  attachSongToCaption,
-  extractSongFromCaption,
-  getCachedSongBySlug,
-  type SongTrack,
-} from '../services/musicService';
 
 /* ======================== /post/:postId ======================== */
 export const PostPermalinkPage: React.FC<{ postId: string }> = ({ postId }) => {
@@ -547,7 +529,7 @@ export const CloseFriendsPage: React.FC = () => {
   );
 };
 
-/* ======================== /create & /compose/story ======================== */
+/* ======================== /create (New Feed ONLY) & /compose/story (Profile Story) ======================== */
 export const CreatePage: React.FC<{
   initialMode: 'post' | 'story';
   quotedPostId?: string;
@@ -559,505 +541,20 @@ export const CreatePage: React.FC<{
   initialSongSlug,
   initialLocation,
 }) => {
-  const { db, currentUser, createPost, createStory, setModal, showToast, allHashtags } = useInstagram();
-  const { navigate } = useRouter();
-  const { pendingDraftToLoad, consumePendingDraft, saveDraft, deleteDraft } = useSettings();
-
-  const [mode, setMode] = useState<'post' | 'story'>(initialMode);
-  const [caption, setCaption] = useState(() => pendingDraftToLoad?.caption ?? '');
-  const [topic, setTopic] = useState(() => pendingDraftToLoad?.topic ?? '');
-  const [location, setLocation] = useState(() => initialLocation ?? '');
-  const [showLocationInput, setShowLocationInput] = useState(() => Boolean(initialLocation));
-  const [locating, setLocating] = useState(false);
-  const [isGhost, setIsGhost] = useState(() => pendingDraftToLoad?.isGhost ?? false);
-  const [isCloseFriends, setIsCloseFriends] = useState(false);
-  const [stickerText, setStickerText] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [showPoll, setShowPoll] = useState(() => Boolean(pendingDraftToLoad && pendingDraftToLoad.pollOptions.length >= 2));
-  const [pollOptions, setPollOptions] = useState<string[]>(() =>
-    pendingDraftToLoad && pendingDraftToLoad.pollOptions.length >= 2 ? pendingDraftToLoad.pollOptions : ['', '']
-  );
-  const [draftId, setDraftId] = useState<string | undefined>(() => pendingDraftToLoad?.id);
-  const [selectedSong, setSelectedSong] = useState<SongTrack | null>(() =>
-    initialSongSlug ? getCachedSongBySlug(initialSongSlug) : null
-  );
-  const [musicOpen, setMusicOpen] = useState(false);
-  const [gifOpen, setGifOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [posting, setPosting] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  React.useEffect(() => {
-    if (pendingDraftToLoad) consumePendingDraft();
-  }, [pendingDraftToLoad, consumePendingDraft]);
-
-  const quotedPost = quotedPostId ? db.posts.find((p) => p.id === quotedPostId) : undefined;
-
-  const handleDetectLocation = async () => {
-    if (locating) return;
-    setShowLocationInput(true);
-    setLocating(true);
-    try {
-      const geo = await detectCurrentLocationName();
-      setLocation(geo.displayName);
-      showToast(`Location set: ${geo.displayName}`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not detect location.');
-    } finally {
-      setLocating(false);
-    }
-  };
-
-  const MAX_POST_PHOTOS = 7;
-
-  const pickFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const remaining = mode === 'story' ? 1 : Math.max(0, MAX_POST_PHOTOS - photos.length);
-    const files = Array.from(e.target.files ?? []).slice(0, remaining);
-    e.target.value = '';
-    if (files.length === 0) return;
-    setUploading(true);
-    try {
-      const purpose = mode === 'story' ? 'story' : files.length + photos.length > 1 ? 'carousel' : 'post';
-      const uploaded = await Promise.all(files.map((f) => uploadMediaFile(f, purpose)));
-      setPhotos((prev) =>
-        mode === 'story'
-          ? [uploaded[0].url]
-          : [...prev, ...uploaded.map((u) => u.url)].slice(0, MAX_POST_PHOTOS)
-      );
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not attach image.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const canPublish =
-    !posting &&
-    !uploading &&
-    (mode === 'story'
-      ? photos.length > 0
-      : caption.trim().length > 0 ||
-        photos.length > 0 ||
-        Boolean(selectedSong) ||
-        Boolean(quotedPost) ||
-        (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
-
-  const publish = async () => {
-    if (!canPublish) return;
-    setPosting(true);
-    try {
-      if (mode === 'story') {
-        const cleanLoc = location.trim();
-        await createStory({
-          mediaSrc: photos[0],
-          caption: attachSongToCaption(caption.trim(), selectedSong, 300),
-          stickerText: cleanLoc ? `📍 ${cleanLoc.slice(0, 76)}` : stickerText.trim(),
-          filter: 'normal',
-          isCloseFriends,
-        });
-        navigate('/');
-      } else {
-        const finalTopic = isGhost ? 'Ghost' : topic.trim();
-        await createPost({
-          kind: photos.length > 1 ? 'carousel' : photos.length === 0 ? 'thread' : 'post',
-          images: photos,
-          aspect: '4/5',
-          filter: 'normal',
-          brightness: 1,
-          contrast: 1,
-          saturate: 1,
-          caption: attachSongToCaption(caption, selectedSong, 2200),
-          topic: finalTopic,
-          location: location.trim(),
-          category: finalTopic || 'General',
-          quotedPostId: quotedPost?.id,
-          pollOptions: showPoll ? pollOptions.filter((o) => o.trim()) : undefined,
-          commentsDisabled: false,
-        });
-        if (draftId) deleteDraft(draftId);
-        navigate(isGhost ? '/ghost' : '/');
-      }
-    } catch {
-      // handled with toast
-    } finally {
-      setPosting(false);
-    }
-  };
-
-  const maxChars = mode === 'story' ? 300 : 2200;
-  const charsLeft = maxChars - caption.length;
-  const charPct = Math.min(100, (caption.length / maxChars) * 100);
-
+  if (initialMode === 'story') {
+    return (
+      <StoryComposePage
+        initialSongSlug={initialSongSlug}
+        initialLocation={initialLocation}
+      />
+    );
+  }
   return (
-    <div className="rb-page-col rb-compose-page tr-studio-page">
-      <PageHeader
-        title={mode === 'story' ? 'New story' : isGhost ? 'New Ghost post' : 'Studio'}
-        backTo="/"
-        right={
-          <button
-            type="button"
-            className="tr-studio-cam-pill"
-            onClick={() => setModal({ type: 'create', initialMode: mode, quotedPostId })}
-          >
-            <CameraIcon size={15} />
-            <span>Camera</span>
-          </button>
-        }
-      />
-
-      {/* Clean segmented Post / Story switch */}
-      <div className="tr-studio-tabs-wrap">
-        <div className="tr-studio-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'post'}
-            className={`tr-studio-tab ${mode === 'post' ? 'is-active' : ''}`}
-            onClick={() => setMode('post')}
-          >
-            Post
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'story'}
-            className={`tr-studio-tab ${mode === 'story' ? 'is-active' : ''}`}
-            onClick={() => setMode('story')}
-          >
-            Story
-          </button>
-        </div>
-      </div>
-
-      <div className="tr-studio-body">
-        {mode === 'story' && photos[0] && (
-          <div className="tr-studio-story-preview">
-            <img src={photos[0]} alt="Story preview" />
-            <div className="tr-studio-story-preview-top">
-              <img src={currentUser.avatar} alt="" />
-              <div>
-                <strong>{currentUser.username}</strong>
-                {selectedSong && (
-                  <small>♫ {selectedSong.artist} · {selectedSong.title}</small>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label="Remove story media"
-                onClick={() => setPhotos([])}
-              >
-                <CloseIcon size={14} />
-              </button>
-            </div>
-            {(location.trim() || stickerText.trim()) && (
-              <span className="tr-studio-story-sticker">
-                {location.trim() ? `📍 ${location.trim()}` : stickerText.trim()}
-              </span>
-            )}
-            {caption.trim() && (
-              <p className="tr-studio-story-cap">{caption.trim()}</p>
-            )}
-          </div>
-        )}
-
-        <div className="tr-studio-card">
-          <img src={currentUser.avatar} alt={currentUser.username} className="tr-studio-avatar" />
-          <div className="tr-studio-main">
-            <div className="tr-studio-author-row">
-              <strong>{currentUser.username}</strong>
-              {mode === 'post' && (
-                <input
-                  type="text"
-                  className="tr-studio-topic-input"
-                  placeholder="› Add topic"
-                  value={isGhost ? 'Ghost' : topic}
-                  disabled={isGhost}
-                  maxLength={32}
-                  onChange={(e) => setTopic(e.target.value)}
-                />
-              )}
-              {mode === 'post' && photos.length > 0 && (
-                <span className="tr-studio-photo-count">
-                  {photos.length} / {MAX_POST_PHOTOS}
-                </span>
-              )}
-            </div>
-
-            <SmartAutocomplete value={caption} onSelect={setCaption} users={db.users} hashtags={allHashtags} position="below" />
-            <textarea
-              className="rb-compose-textarea tr-studio-textarea"
-              maxLength={maxChars}
-              placeholder={mode === 'story' ? 'Add a caption to your story…' : isGhost ? 'Share a 24h disappearing thought…' : "What's new?"}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              autoFocus
-            />
-
-            {selectedSong && (
-              <SongPill song={selectedSong} onRemove={() => setSelectedSong(null)} />
-            )}
-
-            {location && (
-              <div className="tr-loc-draft-pill">
-                <MapPinIcon size={13} />
-                <span>{location}</span>
-                <button
-                  type="button"
-                  aria-label="Remove location"
-                  onClick={() => setLocation('')}
-                >
-                  ×
-                </button>
-              </div>
-            )}
-
-            {mode === 'post' && photos.length > 0 && (
-              <div className="tr-studio-media-strip">
-                {photos.map((src, idx) => (
-                  <div key={`${idx}-${src.slice(-10)}`} className="tr-studio-media-card">
-                    <img src={src} alt={`Attachment ${idx + 1}`} />
-                    <span className="tr-studio-media-idx">{idx + 1}</span>
-                    <button
-                      type="button"
-                      aria-label="Remove"
-                      onClick={() => setPhotos((p) => p.filter((_, i) => i !== idx))}
-                    >
-                      <CloseIcon size={12} />
-                    </button>
-                  </div>
-                ))}
-                {photos.length < MAX_POST_PHOTOS && (
-                  <button
-                    type="button"
-                    className="tr-studio-media-add"
-                    aria-label="Add another photo"
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    <span>+</span>
-                    <small>{MAX_POST_PHOTOS - photos.length} left</small>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {mode === 'story' && photos.length === 0 && (
-              <button
-                type="button"
-                className="tr-studio-story-drop"
-                onClick={() => fileRef.current?.click()}
-              >
-                <GalleryIcon size={24} />
-                <strong>{uploading ? 'Uploading…' : 'Choose a photo or GIF for your story'}</strong>
-                <small>Or tap Camera above to snap live</small>
-              </button>
-            )}
-
-            {(showLocationInput || mode === 'post') && (
-              <div className="tr-loc-input-row">
-                <input
-                  type="text"
-                  className="tr-studio-field"
-                  placeholder={locating ? 'Detecting location…' : 'Location (optional)'}
-                  maxLength={76}
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="tr-studio-detect-btn"
-                  disabled={locating}
-                  onClick={() => void handleDetectLocation()}
-                >
-                  <MapPinIcon size={14} /> {locating ? 'Finding…' : 'Detect'}
-                </button>
-              </div>
-            )}
-
-            {mode === 'story' && (
-              <div className="tr-studio-story-opts">
-                <input
-                  type="text"
-                  className="tr-studio-field"
-                  placeholder={location.trim() ? 'Location badge will appear on story' : 'Optional sticker text (e.g. Weekend vibes)'}
-                  value={stickerText}
-                  disabled={Boolean(location.trim())}
-                  maxLength={60}
-                  onChange={(e) => setStickerText(e.target.value)}
-                />
-                <label className="tr-studio-cf-toggle">
-                  <input type="checkbox" checked={isCloseFriends} onChange={(e) => setIsCloseFriends(e.target.checked)} />
-                  <StarIcon size={14} filled={isCloseFriends} />
-                  <span>Close Friends only</span>
-                </label>
-              </div>
-            )}
-
-            {mode === 'post' && showPoll && (
-              <div className="hy-composer-poll">
-                {pollOptions.map((opt, idx) => (
-                  <input
-                    key={idx}
-                    type="text"
-                    className="tr-studio-field"
-                    maxLength={60}
-                    placeholder={`Option ${idx + 1}`}
-                    value={opt}
-                    onChange={(e) => setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
-                  />
-                ))}
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                  {pollOptions.length < 4 ? (
-                    <button type="button" className="hy-link-btn" onClick={() => setPollOptions((p) => [...p, ''])}>+ Add option</button>
-                  ) : <span />}
-                  <button type="button" className="hy-muted-btn" onClick={() => { setShowPoll(false); setPollOptions(['', '']); }}>
-                    Remove poll
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {quotedPost && (
-              <div className="hy-quote-card">
-                <small style={{ color: 'var(--rb-ink-2)' }}>Quoting {isGhostPost(quotedPost) ? `Ghost (${formatGhostRemaining(quotedPost.timestampMs)})` : 'post'}</small>
-                <p className="hy-quote-text">{extractSongFromCaption(quotedPost.caption).text.slice(0, 180)}</p>
-              </div>
-            )}
-
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple={mode === 'post'}
-              style={{ display: 'none' }}
-              onChange={(e) => void pickFiles(e)}
-            />
-
-            <div className="tr-studio-toolbar">
-              <button
-                type="button"
-                className="tr-studio-tool-btn"
-                aria-label={uploading ? 'Uploading photo' : 'Attach photos (up to 7)'}
-                title="Photos (max 7)"
-                disabled={mode === 'post' && photos.length >= MAX_POST_PHOTOS}
-                onClick={() => fileRef.current?.click()}
-              >
-                <GalleryIcon size={19} />
-              </button>
-              <button
-                type="button"
-                className="tr-studio-tool-btn"
-                aria-label="Open camera"
-                title="Camera"
-                onClick={() => setModal({ type: 'create', initialMode: mode, quotedPostId })}
-              >
-                <CameraIcon size={19} />
-              </button>
-              <button
-                type="button"
-                className="tr-studio-tool-btn"
-                aria-label="Add GIF"
-                title="GIF"
-                disabled={mode === 'post' && photos.length >= MAX_POST_PHOTOS}
-                onClick={() => setGifOpen(true)}
-              >
-                <GifBadgeIcon size={20} />
-              </button>
-              <button
-                type="button"
-                className={`tr-studio-tool-btn ${selectedSong ? 'is-active' : ''}`}
-                aria-label="Add song"
-                title="Add song"
-                onClick={() => setMusicOpen(true)}
-              >
-                <MusicNoteIcon size={19} />
-              </button>
-              <button
-                type="button"
-                className={`tr-studio-tool-btn ${location || locating ? 'is-active' : ''}`}
-                aria-label="Detect current location"
-                title="Location"
-                onClick={() => void handleDetectLocation()}
-              >
-                <MapPinIcon size={19} />
-              </button>
-              {mode === 'post' && (
-                <>
-                  <button
-                    type="button"
-                    className={`tr-studio-tool-btn ${showPoll ? 'is-active' : ''}`}
-                    aria-label="Create poll"
-                    title="Poll"
-                    onClick={() => setShowPoll((v) => !v)}
-                  >
-                    <PollIcon size={19} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`tr-studio-tool-btn ${isGhost ? 'is-active' : ''}`}
-                    aria-label="Toggle 24h Ghost post"
-                    title="Ghost 24h"
-                    onClick={() => setIsGhost((v) => !v)}
-                  >
-                    <GhostIcon size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className="tr-composer-chip"
-                    onClick={() => setCaption((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}||spoiler||`)}
-                  >
-                    || Spoiler
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="tr-studio-foot">
-        <div className="tr-studio-foot-left">
-          {mode === 'post' && (
-            <button
-              type="button"
-              className="tr-studio-draft-btn"
-              disabled={!caption.trim() && pollOptions.every((o) => !o.trim())}
-              onClick={() => {
-                const saved = saveDraft({ caption, topic, isGhost, pollOptions: showPoll ? pollOptions : [] }, draftId);
-                setDraftId(saved.id);
-                navigate('/drafts');
-              }}
-            >
-              <DraftsIcon size={14} /> Draft
-            </button>
-          )}
-          <span
-            className={`tr-studio-char-ring ${charsLeft < 40 ? 'is-low' : ''}`}
-            style={{ background: `conic-gradient(currentColor ${charPct}%, rgba(128,128,128,0.22) 0)` }}
-            title={`${charsLeft} characters left`}
-          >
-            <span>{charsLeft < 100 ? charsLeft : ''}</span>
-          </span>
-        </div>
-        <button type="button" className="tr-studio-publish-btn" disabled={!canPublish} onClick={() => void publish()}>
-          {posting ? 'Publishing…' : mode === 'story' ? 'Share story' : isGhost ? 'Post Ghost' : 'Post'}
-        </button>
-      </div>
-
-      <MusicPickerModal
-        open={musicOpen}
-        onClose={() => setMusicOpen(false)}
-        onSelect={setSelectedSong}
-      />
-      <GifPickerModal
-        open={gifOpen}
-        onClose={() => setGifOpen(false)}
-        onSelect={(gifUrl) => {
-          setPhotos((prev) =>
-            mode === 'story' ? [gifUrl] : [...prev, gifUrl].slice(0, MAX_POST_PHOTOS)
-          );
-        }}
-      />
-    </div>
+    <NewFeedComposer
+      quotedPostId={quotedPostId}
+      initialSongSlug={initialSongSlug}
+      initialLocation={initialLocation}
+    />
   );
 };
 

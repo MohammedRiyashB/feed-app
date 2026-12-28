@@ -65,8 +65,8 @@
 
 /* ---- Motion Keyframes ---- */
 @keyframes rbPageIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes rbPopoverIn {
   from { opacity: 0; transform: scale(0.93) translateY(6px); }
@@ -818,12 +818,11 @@ html, body {
 .rb-main--chat .msg-shell {
   width: 100%;
   max-width: 1120px;
-  height: 100vh !important;
   margin: 0 auto !important;
 }
 @media (min-width: 769px) {
   .rb-main--chat .msg-shell {
-    height: calc(100vh - 16px) !important;
+    height: calc(100dvh - 16px) !important;
     margin-top: 8px !important;
     border-radius: 22px;
     border: 1px solid var(--rb-line);

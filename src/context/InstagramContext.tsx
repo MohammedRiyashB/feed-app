@@ -186,7 +186,7 @@ interface InstagramContextValue {
   markStoryViewed: (storyId: string) => void;
   toggleLikeStory: (storyId: string) => void;
   replyToStory: (userId: string, text: string) => Promise<boolean>;
-  createPost: (payload: CreatePostPayload) => Promise<void>;
+  createPost: (payload: CreatePostPayload) => Promise<string | undefined>;
   createStory: (payload: CreateStoryPayload) => Promise<void>;
   sendMessage: (
     threadId: string,
@@ -2665,7 +2665,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           : 'post';
 
       try {
-        await addDoc(collection(firestoreDb, 'posts'), {
+        const ref = await addDoc(collection(firestoreDb, 'posts'), {
           authorId: user.uid,
           authorUsername: safeUsername,
           authorName: currentUser.fullName.slice(0, 80),
@@ -2686,6 +2686,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setModal({ type: 'none' });
         setRouteState('home');
         showToast(cleanQuote ? 'Quote posted' : kind === 'thread' ? 'Posted to Feed' : 'Your post has been shared');
+        return ref.id;
       } catch (err) {
         console.error('Create post error:', err);
         showToast('Failed to publish. Try a smaller photo or try again.');

@@ -295,6 +295,7 @@ function hardStop() {
 
 function inferMode(sourceKey: string): AudioContextMode {
   if (sourceKey.startsWith('story:')) return 'story';
+  if (sourceKey.startsWith('note:')) return 'note';
   if (sourceKey.startsWith('audio-page:')) return 'audio-page';
   if (sourceKey.startsWith('lightbox:')) return 'lightbox';
   if (sourceKey.startsWith('post:')) return 'feed';
@@ -302,7 +303,9 @@ function inferMode(sourceKey: string): AudioContextMode {
 }
 
 function modeAllowed(requested: AudioContextMode): boolean {
+  if (requested === 'note') return true;
   if (activeMode === 'story') return requested === 'story';
+  if (activeMode === 'note') return false;
   if (activeMode === 'lightbox') return requested === 'lightbox';
   if (activeMode === 'audio-page') return requested === 'audio-page';
   if (activeMode === 'feed') return requested === 'feed';
@@ -380,7 +383,7 @@ export function setAudioContext(next: AudioContextMode): void {
     emit();
     return;
   }
-  if (next === 'audio-page') {
+  if (next === 'audio-page' || next === 'note') {
     hardStop();
     emit();
     return;
@@ -471,8 +474,11 @@ export function playSongForSource(
   const reqMode = inferMode(sourceKey);
   if (forceUnmute) {
     globalMuted = false;
+    if (reqMode === 'note' || reqMode === 'story' || reqMode === 'audio-page' || reqMode === 'lightbox') {
+      activeMode = reqMode;
+    }
   }
-  // Never allow feed posts to steal playback from story, audio-page, lightbox, or non-feed tabs
+  // Never allow feed posts to steal playback from story, note, audio-page, lightbox, or non-feed tabs
   if (!modeAllowed(reqMode)) {
     return;
   }
@@ -484,6 +490,8 @@ export function playSongForSource(
     return;
   }
   const audio = getAudio();
+  audio.muted = false;
+  audio.volume = 1;
   const changingTrack = currentUrl !== song.previewUrl;
   currentSourceKey = sourceKey;
   if (changingTrack) {
@@ -513,6 +521,7 @@ export function resumeSongPlayback(expectedPrefix?: string): void {
   if (expectedPrefix && currentSourceKey && !currentSourceKey.startsWith(expectedPrefix)) {
     return;
   }
+  sharedAudio.muted = false;
   void sharedAudio.play().catch(() => {
     isPlaying = false;
     emit();
@@ -526,7 +535,14 @@ export function toggleSongPreview(previewUrl: string, sourceKey?: string): void 
     return;
   }
   globalMuted = false;
-  currentSourceKey = sourceKey ?? previewUrl;
+  audio.muted = false;
+  audio.volume = 1;
+  const nextKey = sourceKey ?? `note:${previewUrl}`;
+  const reqMode = inferMode(nextKey);
+  if (reqMode === 'note' || reqMode === 'audio-page' || reqMode === 'story') {
+    activeMode = reqMode;
+  }
+  currentSourceKey = nextKey;
   if (currentUrl !== previewUrl) {
     currentUrl = previewUrl;
     audio.src = previewUrl;

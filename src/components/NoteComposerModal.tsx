@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { User } from '../types/instagram';
 import {
+  playSongForSource,
   stopSongPreview,
   subscribeSongPlayer,
   toggleSongPreview,
@@ -141,7 +142,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({
   const handlePickSong = (picked: SongTrack) => {
     setSong(picked);
     setGifUrl('');
-    toggleSongPreview(picked.previewUrl, `note:${picked.id}`);
+    playSongForSource(picked, `note:${picked.id}`, true);
   };
 
   const handlePickEmoji = (emoji: string) => {

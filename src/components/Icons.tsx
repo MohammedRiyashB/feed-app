@@ -670,6 +670,7 @@ export const MapPinIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
 );
 
 export const LocationPinIcon = MapPinIcon;
+export const SlidersIcon = FilterSlidersIcon;
 
 export const PaletteIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
