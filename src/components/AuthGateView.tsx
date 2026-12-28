@@ -8,6 +8,7 @@ import {
   SunMoonIcon,
 } from './Icons';
 import { consumeSwitchEmail } from '../services/accountRegistry';
+import { clearPendingAuthHandoff, createAuthHandoffRequest } from '../services/authHandoff';
 
 const MONTHS = [
   'January',
@@ -265,6 +266,37 @@ export const AuthGateView: React.FC = () => {
 
   const handleGoogleContinue = async () => {
     setErrorMsg(null);
+    const bridge = (
+      window as Window & {
+        FeedAndroid?: { openExternalBrowser?: (url: string) => boolean; pickGoogleAccount?: () => void };
+      }
+    ).FeedAndroid;
+
+    // Feed Android v2.0.3+: launch default system browser (Chrome) with SHA-256 state hash + nonce
+    if (bridge?.openExternalBrowser) {
+      setSubmitting(true);
+      try {
+        const { handoffUrl } = await createAuthHandoffRequest();
+        const launched = bridge.openExternalBrowser(handoffUrl);
+        if (launched) {
+          setErrorMsg(null);
+          // Reset button cleanly if user returns without completing sign-in
+          const onVis = () => {
+            if (!document.hidden) {
+              document.removeEventListener('visibilitychange', onVis);
+              window.setTimeout(() => setSubmitting(false), 1200);
+            }
+          };
+          document.addEventListener('visibilitychange', onVis);
+          window.setTimeout(() => setSubmitting(false), 6000);
+          return;
+        }
+        clearPendingAuthHandoff();
+      } catch {
+        clearPendingAuthHandoff();
+      }
+    }
+
     setSubmitting(true);
     try {
       const pick = await pickNativeGoogleAccount();
