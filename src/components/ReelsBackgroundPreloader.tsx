@@ -13,6 +13,7 @@ import { useRouter } from '../context/RouterContext';
 import {
   getReelBackgroundWarmCount,
   getReelPlaybackInfo,
+  prefetchReelBytes,
   randomizedReelOrder,
   setPrewarmedReelFeed,
   type ReelAuthUser,
@@ -45,6 +46,7 @@ export const ReelsBackgroundPreloader: React.FC = () => {
       void Promise.all(selected.map(async (reel) => {
         try {
           const info = await getReelPlaybackInfo(reel.id, authUser as ReelAuthUser);
+          void prefetchReelBytes(info.url);
           return { id: reel.id, info };
         } catch {
           return null;
@@ -119,7 +121,7 @@ export const ReelsBackgroundPreloader: React.FC = () => {
           poster={info.posterUrl || undefined}
           muted
           playsInline
-          preload="auto"
+          preload="metadata"
           width={360}
           height={640}
           tabIndex={-1}

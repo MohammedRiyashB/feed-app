@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collection,
   getDocs,
+  getDocsFromCache,
   limit,
   query,
   where,
@@ -14,6 +15,7 @@ import {
   getCachedReelPlaybackInfo,
   getReelPlaybackInfo,
   getReelPrefetchAhead,
+  prefetchReelBytes,
   getPrewarmedReelFeed,
   randomizedReelOrder,
   setPrewarmedReelFeed,
@@ -22,7 +24,6 @@ import {
 } from '../services/reelsPlayback';
 
 
-const REELS_API_BASE = 'https://feed-akol.onrender.com';
 const MAX_REEL_BYTES = 20 * 1024 * 1024;
 
 interface ReelRecord {
@@ -114,6 +115,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
         if (alive) {
           setVideoUrl(info.url);
           setPosterUrl(info.posterUrl);
+          if (prefetch) void prefetchReelBytes(info.url);
         }
       })
       .catch(() => {
@@ -171,7 +173,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           playsInline
           loop
           muted={muted}
-          preload={active || prefetch ? 'auto' : 'none'}
+          preload={active ? 'auto' : prefetch ? 'metadata' : 'none'}
           width={reel.width || 360}
           height={reel.height || 640}
           onClick={togglePlayback}

@@ -9,7 +9,6 @@ export interface ReelFeedItem {
   ownerId?: string;
   ownerUsername?: string;
   createdAtMs?: number;
-  [key: string]: unknown;
 }
 
 export interface ReelPlaybackInfo {
@@ -90,6 +89,38 @@ export async function getReelPlaybackInfo(
       playbackInfoRequests.delete(reelId);
     }
   }
+}
+
+
+const warmedByteRanges = new Map<string, Promise<void>>();
+
+// Cache only the first 512 KB of each upcoming MP4. Full adaptive buffering starts
+// when a Reel becomes active, avoiding a multi-video bulk download on the Home tab.
+export function prefetchReelBytes(url: string): Promise<void> {
+  if (!url || warmedByteRanges.has(url)) {
+    return warmedByteRanges.get(url) || Promise.resolve();
+  }
+
+  const request = (async () => {
+    try {
+      const response = await fetch(url, {
+        headers: { Range: 'bytes=0-524287' },
+        cache: 'force-cache',
+        mode: 'cors',
+      });
+      if (response.ok || response.status === 206) {
+        await response.arrayBuffer();
+      }
+    } catch {
+      // The visible player will retry through the normal media pipeline.
+    }
+  })();
+  warmedByteRanges.set(url, request);
+  if (warmedByteRanges.size > 500) {
+    const oldest = warmedByteRanges.keys().next().value;
+    if (oldest) warmedByteRanges.delete(oldest);
+  }
+  return request;
 }
 
 export function getReelPrefetchAhead(): number {
