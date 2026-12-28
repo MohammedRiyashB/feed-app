@@ -81,7 +81,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const [typing, setTyping] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [muted, setMuted] = useState(false); // Music ON by default when opening a story
-  const [audioPulse, setAudioPulse] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [sendPop, setSendPop] = useState(false);
@@ -99,7 +98,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const swipedRef = useRef(false);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'right' });
   const singleTapTimerRef = useRef<number | null>(null);
-  const audioPulseTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const paused = holding || typing || menuOpen;
@@ -135,7 +133,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     return () => {
       if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
       if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
-      if (audioPulseTimerRef.current) window.clearTimeout(audioPulseTimerRef.current);
       stopSongPreview();
     };
   }, []);
@@ -248,9 +245,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     mutedRef.current = next;
     setMuted(next);
     setAudioMutedOnly(next);
-    setAudioPulse(true);
-    if (audioPulseTimerRef.current) window.clearTimeout(audioPulseTimerRef.current);
-    audioPulseTimerRef.current = window.setTimeout(() => setAudioPulse(false), 620);
   };
 
   useEffect(() => {

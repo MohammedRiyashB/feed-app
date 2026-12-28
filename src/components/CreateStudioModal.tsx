@@ -663,6 +663,7 @@ export const CreateStudioModal: React.FC<{
           stickerText,
           filter,
           isCloseFriends,
+          durationMs: 5000,
         });
       } else {
         const hasVideo = selectedAssets[0]?.isVideo;
