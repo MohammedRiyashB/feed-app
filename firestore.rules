@@ -479,7 +479,9 @@ service cloud.firestore {
 
     match /follows/{edgeId} {
       allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidFollowEdge(request.resource.data, edgeId);
+      allow create: if isAuthenticated()
+        && isValidFollowEdge(request.resource.data, edgeId)
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.targetId));
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.followerId == request.auth.uid;
     }
@@ -518,13 +520,17 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && likeId == (request.resource.data.postId + '_' + request.auth.uid)
-        && isValidPostLike(request.resource.data);
+        && isValidPostLike(request.resource.data)
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true;
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && likeId == (request.resource.data.postId + '_' + request.auth.uid)
         && isValidPostLike(request.resource.data)
-        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+        && areImmutableFieldsUnchanged(['postId', 'ownerId', 'createdAtMs'])
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true;
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
@@ -533,7 +539,9 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && repostId == (request.resource.data.postId + '_' + request.auth.uid)
-        && isValidRepost(request.resource.data);
+        && isValidRepost(request.resource.data)
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true;
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
@@ -567,13 +575,17 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && saveId == (request.resource.data.postId + '_' + request.auth.uid)
-        && isValidSavedPost(request.resource.data);
+        && isValidSavedPost(request.resource.data)
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true;
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && saveId == (request.resource.data.postId + '_' + request.auth.uid)
         && isValidSavedPost(request.resource.data)
-        && areImmutableFieldsUnchanged(['postId', 'ownerId']);
+        && areImmutableFieldsUnchanged(['postId', 'ownerId', 'createdAtMs'])
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.isPublic == true;
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
@@ -594,12 +606,16 @@ service cloud.firestore {
           && request.resource.data.ownerId == request.auth.uid
           && exists(/databases/$(database)/documents/collections/$(collectionId))
           && get(/databases/$(database)/documents/collections/$(collectionId)).data.ownerId == request.auth.uid
-          && isValidCollectionItem(request.resource.data, postId);
+          && isValidCollectionItem(request.resource.data, postId)
+          && exists(/databases/$(database)/documents/posts/$(postId))
+          && get(/databases/$(database)/documents/posts/$(postId)).data.isPublic == true;
         allow update: if isAuthenticated()
           && resource.data.ownerId == request.auth.uid
           && request.resource.data.ownerId == request.auth.uid
           && isValidCollectionItem(request.resource.data, postId)
-          && areImmutableFieldsUnchanged(['ownerId', 'postId']);
+          && areImmutableFieldsUnchanged(['ownerId', 'postId', 'createdAtMs'])
+          && exists(/databases/$(database)/documents/posts/$(postId))
+          && get(/databases/$(database)/documents/posts/$(postId)).data.isPublic == true;
         allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       }
     }
@@ -623,14 +639,20 @@ service cloud.firestore {
 
     match /storyLikes/{likeId} {
       allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidStoryEngagement(request.resource.data, likeId, 'ownerId');
+      allow create: if isAuthenticated()
+        && isValidStoryEngagement(request.resource.data, likeId, 'ownerId')
+        && exists(/databases/$(database)/documents/stories/$(request.resource.data.storyId))
+        && get(/databases/$(database)/documents/stories/$(request.resource.data.storyId)).data.isPublic == true;
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
     match /storyViews/{viewId} {
       allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidStoryEngagement(request.resource.data, viewId, 'ownerId');
+      allow create: if isAuthenticated()
+        && isValidStoryEngagement(request.resource.data, viewId, 'ownerId')
+        && exists(/databases/$(database)/documents/stories/$(request.resource.data.storyId))
+        && get(/databases/$(database)/documents/stories/$(request.resource.data.storyId)).data.isPublic == true;
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
