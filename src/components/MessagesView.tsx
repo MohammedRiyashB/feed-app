@@ -2416,13 +2416,7 @@ export const MessagesView: React.FC = () => {
                     ref={inputRef}
                     id="dm-message-input"
                     type="text"
-                    placeholder={
-                      uploadingPhoto
-                        ? 'Uploading media…'
-                        : dmE2eeEnabled && dmAesKey
-                        ? '🔒 Encrypted message…'
-                        : 'Message…'
-                    }
+                    placeholder="Message…"
                     value={draft}
                     onChange={(e) => {
                       const val = e.target.value;
