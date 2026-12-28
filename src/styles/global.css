@@ -3060,7 +3060,7 @@ select:focus-visible,
 textarea:focus-visible,
 [role='button']:focus-visible {
   outline: none;
-  box-shadow: var(--ig-focus-ring);
+  box-shadow: none;
 }
 
 /* Smooth Route & Element Motion Keyframes */

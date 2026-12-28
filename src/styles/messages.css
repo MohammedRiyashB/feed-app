@@ -116,9 +116,8 @@
 }
 
 .msg-search-box:focus-within {
-  border-color: var(--hy-blue);
+  border-color: var(--rb-line-strong, rgba(255, 255, 255, 0.18));
   background: var(--hy-col-bg);
-  color: var(--hy-blue);
 }
 
 .msg-search-box input {
@@ -1038,7 +1037,7 @@
 }
 
 .msg-link-field:focus-within {
-  border-color: var(--hy-blue);
+  border-color: var(--rb-line-strong, rgba(255, 255, 255, 0.18));
 }
 
 .msg-link-field label {
@@ -1461,7 +1460,7 @@
 }
 
 .msg-composer-box:focus-within {
-  border-color: var(--hy-blue);
+  border-color: var(--rb-line-strong, rgba(255, 255, 255, 0.18));
 }
 
 .msg-composer-box input {

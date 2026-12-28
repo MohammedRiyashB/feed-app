@@ -770,7 +770,7 @@ body,
 }
 
 .hy-composer-poll-row input:focus {
-  border-color: var(--hy-blue);
+  border-color: var(--ig-input-border);
 }
 
 .hy-composer-poll-row button {
@@ -2581,7 +2581,7 @@ body,
 }
 
 .ig-dm-inbox-search:focus-within {
-  box-shadow: 0 0 0 1.5px var(--hy-blue);
+  box-shadow: none;
 }
 
 .ig-dm-inbox-search input {
