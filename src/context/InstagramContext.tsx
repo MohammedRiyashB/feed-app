@@ -611,16 +611,23 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           typeof story.mediaSrc === 'string' && story.mediaSrc.length > 0 && story.mediaSrc.length <= 450000
         );
         if (!highlight.id || !highlight.title || safeItems.length === 0) return;
-        const createdAtMs = Date.now();
-        await setDoc(doc(firestoreDb, 'highlights', highlight.id), {
-          userId: uid,
-          title: highlight.title.slice(0, 28),
-          createdAtMs,
-          updatedAtMs: createdAtMs,
-        }, { merge: true });
-        await Promise.all(safeItems.map((story, order) => setDoc(
-          doc(firestoreDb, 'highlightItems', `${highlight.id}_${story.id}`),
-          {
+        const metaRef = doc(firestoreDb, 'highlights', highlight.id);
+        const existingMeta = await getDocFromServer(metaRef).catch(() => null);
+        if (!existingMeta?.exists()) {
+          const createdAtMs = Date.now();
+          await setDoc(metaRef, {
+            userId: uid,
+            title: highlight.title.slice(0, 28),
+            createdAtMs,
+            updatedAtMs: createdAtMs,
+          });
+        }
+        await Promise.all(safeItems.map(async (story, order) => {
+          const itemRef = doc(firestoreDb, 'highlightItems', `${highlight.id}_${story.id}`);
+          const existingItem = await getDocFromServer(itemRef).catch(() => null);
+          if (existingItem?.exists()) return;
+          const createdAtMs = Number(story.createdAtMs) || Date.now();
+          await setDoc(itemRef, {
             highlightId: highlight.id,
             userId: uid,
             storyId: story.id,
@@ -631,10 +638,9 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             filter: story.filter || 'normal',
             isCloseFriends: Boolean(story.isCloseFriends),
             durationMs: [5000, 10000, 15000, 30000].includes(Number(story.durationMs)) ? Number(story.durationMs) : 5000,
-            createdAtMs: Number(story.createdAtMs) || createdAtMs,
-          },
-          { merge: true }
-        )));
+            createdAtMs,
+          });
+        }));
       })).catch((err) => console.warn('Legacy Highlight sync failed:', err));
     } catch {
       setUserHighlights([]);
