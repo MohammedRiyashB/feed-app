@@ -248,7 +248,7 @@ export async function toggleCommunityMembership(
         }
 
         const remoteMembers = Array.isArray(snapshot.data().memberIds)
-          ? snapshot.data().memberIds.filter((id): id is string => typeof id === 'string')
+          ? snapshot.data().memberIds.filter((id: unknown): id is string => typeof id === 'string')
           : [];
         const alreadyJoined = remoteMembers.includes(userId);
         joined = !alreadyJoined;
