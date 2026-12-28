@@ -62,7 +62,7 @@ On the operator host, copy operator-node/.env.example to .env, set:
 - NODE_NAME to a unique peer name.
 - GATEWAY_DOMAIN to a public DNS name for that operator's gateway.
 - CLUSTER_SECRET to the private cluster secret.
-- CLUSTER_PEER_ADDRESSES to a JSON array containing the bootstrap multiaddress.
+- CLUSTER_PEER_ADDRESSES to the bootstrap multiaddress as plain text (no JSON brackets or quotes). Separate multiple multiaddresses with commas.
 - CLUSTER_TRUSTED_PEERS to the trusted-peer policy supplied by the cluster administrator.
 - IPFS_STORAGE_MAX to the amount of local disk this operator is willing to dedicate.
 
