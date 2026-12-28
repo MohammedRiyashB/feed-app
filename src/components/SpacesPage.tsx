@@ -195,7 +195,29 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
   const startMicMonitor = async (): Promise<MediaStream | null> => {
     if (!navigator.mediaDevices?.getUserMedia) return null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            sampleRate: { ideal: 48000 },
+            sampleSize: { ideal: 16 },
+            channelCount: { ideal: 1 },
+          },
+          video: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      stream.getAudioTracks().forEach((t) => {
+        try {
+          t.contentHint = 'speech';
+        } catch {
+          // ignore
+        }
+      });
       micStreamRef.current = stream;
       const AudioCtor =
         window.AudioContext ||
@@ -235,7 +257,9 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
         : MediaRecorder.isTypeSupported('audio/mp4')
         ? 'audio/mp4'
         : '';
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const recorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 128_000 })
+        : new MediaRecorder(stream, { audioBitsPerSecond: 128_000 });
       recChunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) recChunksRef.current.push(ev.data);

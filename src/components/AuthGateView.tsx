@@ -21,38 +21,6 @@ const COMPACT_FOOTER_LINKS: { label: string; path: string }[] = [
   { label: 'Storage', path: '/storage' },
 ];
 
-type NativePickResult = { email?: string; cancelled?: boolean; fallback?: boolean };
-
-function pickNativeGoogleAccount(): Promise<NativePickResult> {
-  const bridge = (
-    window as Window & { FeedAndroid?: { pickGoogleAccount?: () => void } }
-  ).FeedAndroid;
-  if (!bridge?.pickGoogleAccount) {
-    return Promise.resolve({ fallback: true });
-  }
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (res: NativePickResult) => {
-      if (settled) return;
-      settled = true;
-      window.removeEventListener('feed:google-account', onPick);
-      window.clearTimeout(timer);
-      resolve(res);
-    };
-    const onPick = (ev: Event) => {
-      const detail = (ev as CustomEvent<NativePickResult>).detail;
-      finish(detail || { fallback: true });
-    };
-    const timer = window.setTimeout(() => finish({ fallback: true }), 45_000);
-    window.addEventListener('feed:google-account', onPick);
-    try {
-      bridge.pickGoogleAccount?.();
-    } catch {
-      finish({ fallback: true });
-    }
-  });
-}
-
 function getPasswordStrength(pw: string): { level: 0 | 1 | 2 | 3; label: string } {
   if (!pw) return { level: 0, label: '' };
   let score = 0;
@@ -331,12 +299,18 @@ export const AuthGateView: React.FC = () => {
     setErrorMsg(null);
     const bridge = (
       window as Window & {
-        FeedAndroid?: { openExternalBrowser?: (url: string) => boolean; pickGoogleAccount?: () => void };
+        FeedAndroid?: { openExternalBrowser?: (url: string) => boolean };
       }
     ).FeedAndroid;
 
-    // Feed Android v2.0.3+: launch default system browser (Chrome) with SHA-256 state hash + nonce
-    if (bridge?.openExternalBrowser) {
+    // Inside Feed Android APK: go straight to Chrome / default browser with SHA-256 handoff (no account popup)
+    if (bridge) {
+      if (!bridge.openExternalBrowser) {
+        setErrorMsg(
+          'Please install Feed v2.0.4 to sign in directly via Chrome/your default browser.'
+        );
+        return;
+      }
       setSubmitting(true);
       try {
         const { handoffUrl } = await createAuthHandoffRequest();
@@ -354,19 +328,20 @@ export const AuthGateView: React.FC = () => {
           return;
         }
         clearPendingAuthHandoff();
+        setSubmitting(false);
+        setErrorMsg('Could not open your browser. Please make sure Chrome or a default browser is enabled.');
+        return;
       } catch {
         clearPendingAuthHandoff();
+        setSubmitting(false);
+        setErrorMsg('Could not start browser login. Please try again.');
+        return;
       }
     }
 
     setSubmitting(true);
     try {
-      const pick = await pickNativeGoogleAccount();
-      if (pick.cancelled) {
-        setSubmitting(false);
-        return;
-      }
-      const user = await signInWithGoogle(pick.email || undefined);
+      const user = await signInWithGoogle();
       setSubmitting(false);
       if (!user) {
         setErrorMsg('Google Sign-In could not complete. Please try again.');

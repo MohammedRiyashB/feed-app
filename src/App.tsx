@@ -114,6 +114,7 @@ const RouterBridge: React.FC = () => {
     currentUser,
     authUser,
     route,
+    profileUserId,
     setRoute,
     openProfile,
     openExploreTag,
@@ -124,11 +125,19 @@ const RouterBridge: React.FC = () => {
   } = useInstagram();
   const { setSettingsSection } = useSettings();
   const prevCtxRouteRef = useRef(route);
+  const prevProfileUserIdRef = useRef(profileUserId);
   const prevPathRef = useRef<string>('');
 
-  // Sync URL -> Context when browser URL changes (initial load, click, Back/Forward)
+  // Sync URL -> Context when browser URL changes (initial load, click, Back/Forward, user hydration)
   useEffect(() => {
-    const sig = JSON.stringify(parsed);
+    const resolvedProfileTarget =
+      parsed.page === 'profile'
+        ? (parsed.userId ? db.users.find((u) => u.id === parsed.userId) : undefined) ||
+          (parsed.username ? getUserByUsername(parsed.username) : undefined)
+        : undefined;
+    const profileKey =
+      parsed.page === 'profile' ? `:target=${resolvedProfileTarget?.id ?? 'pending'}` : '';
+    const sig = `${JSON.stringify(parsed)}${profileKey}`;
     if (prevPathRef.current === sig) return;
     prevPathRef.current = sig;
 
@@ -140,34 +149,49 @@ const RouterBridge: React.FC = () => {
     switch (parsed.page) {
       case 'home':
         setRoute('home');
+        prevCtxRouteRef.current = 'home';
         break;
       case 'explore':
         openExploreTag(parsed.query || null);
+        prevCtxRouteRef.current = 'explore';
         break;
       case 'activity':
         setRoute('activity');
+        prevCtxRouteRef.current = 'activity';
         break;
       case 'chat':
         setRoute('messages');
+        prevCtxRouteRef.current = 'messages';
         if (parsed.threadId) setActiveThreadId(parsed.threadId);
         break;
       case 'settings':
         setRoute('settings');
+        prevCtxRouteRef.current = 'settings';
         if (parsed.section) setSettingsSection(parsed.section);
         break;
       case 'profile': {
-        const target =
-          (parsed.userId ? db.users.find((u) => u.id === parsed.userId) : undefined) ||
-          (parsed.username ? getUserByUsername(parsed.username) : undefined) ||
-          currentUser;
-        if (parsed.sub === 'qr') {
-          openProfile(target.id, 'posts');
-          setModal({ type: 'profileQr', userId: target.id });
-        } else if (parsed.sub === 'followers' || parsed.sub === 'following') {
-          openProfile(target.id, 'posts');
-          setModal({ type: 'followers', userId: target.id, tab: parsed.sub });
+        const isExplicitOther =
+          (Boolean(parsed.userId) && parsed.userId !== currentUser.id) ||
+          (Boolean(parsed.username) &&
+            parsed.username!.toLowerCase() !== currentUser.username.toLowerCase());
+        const targetId =
+          resolvedProfileTarget?.id ||
+          (isExplicitOther ? parsed.userId || '' : currentUser.id);
+        prevCtxRouteRef.current = 'profile';
+        if (targetId) {
+          prevProfileUserIdRef.current = targetId;
+          if (parsed.sub === 'qr') {
+            openProfile(targetId, 'posts');
+            setModal({ type: 'profileQr', userId: targetId });
+          } else if (parsed.sub === 'followers' || parsed.sub === 'following') {
+            openProfile(targetId, 'posts');
+            setModal({ type: 'followers', userId: targetId, tab: parsed.sub });
+          } else {
+            openProfile(targetId, parsed.tab);
+          }
         } else {
-          openProfile(target.id, parsed.tab);
+          // Wait for db.users to hydrate instead of bouncing to currentUser
+          setRoute('profile');
         }
         break;
       }
@@ -193,21 +217,42 @@ const RouterBridge: React.FC = () => {
     navigate,
   ]);
 
-  // Sync legacy context-driven route jumps -> real browser URLs
+  // Sync legacy context-driven route & profileUserId jumps -> real browser URLs
   useEffect(() => {
     if (!authUser) return;
-    if (prevCtxRouteRef.current === route) return;
+    const routeChanged = prevCtxRouteRef.current !== route;
+    const profileChanged =
+      route === 'profile' && prevProfileUserIdRef.current !== profileUserId;
+    if (!routeChanged && !profileChanged) return;
     prevCtxRouteRef.current = route;
+    prevProfileUserIdRef.current = profileUserId;
+
     if (route === 'messages' && parsed.page !== 'chat') navigate('/chat');
     else if (route === 'explore' && parsed.page !== 'explore') navigate('/search');
     else if (route === 'activity' && parsed.page !== 'activity') navigate('/activity');
     else if (route === 'settings' && parsed.page !== 'settings') navigate('/settings');
-    else if (route === 'profile' && parsed.page !== 'profile') {
-      navigate(`/@${currentUser.username}`);
+    else if (route === 'profile') {
+      const targetUser = profileUserId
+        ? db.users.find((u) => u.id === profileUserId)
+        : currentUser;
+      const targetPath = targetUser?.username
+        ? `/@${targetUser.username}`
+        : profileUserId
+        ? `/profile/${encodeURIComponent(profileUserId)}`
+        : `/@${currentUser.username}`;
+      const isSameProfile =
+        parsed.page === 'profile' &&
+        !parsed.sub &&
+        ((targetUser?.username &&
+          parsed.username?.toLowerCase() === targetUser.username.toLowerCase()) ||
+          (profileUserId && parsed.userId === profileUserId));
+      if (!isSameProfile) {
+        navigate(targetPath);
+      }
     } else if (route === 'home' && parsed.page !== 'home') {
       navigate('/');
     }
-  }, [route, authUser, parsed.page, navigate, currentUser.username]);
+  }, [route, profileUserId, authUser, parsed, navigate, db.users, currentUser]);
 
   // Open shared story deep link (?story=<storyId>) once stories load
   useEffect(() => {
@@ -327,6 +372,29 @@ const AppWorkspace: React.FC = () => {
     }
     setAudioContext('none');
   }, [parsed.page, modal.type]);
+
+  // Hard Android FLAG_SECURE screenshot & screen-recording block ONLY inside /chat
+  useEffect(() => {
+    const bridge = (
+      window as Window & { FeedAndroid?: { setSecureScreen?: (enabled: boolean) => void } }
+    ).FeedAndroid;
+    if (!bridge?.setSecureScreen) return;
+    const lockChat = Boolean(authUser && parsed.page === 'chat');
+    try {
+      bridge.setSecureScreen(lockChat);
+    } catch {
+      // ignore bridge error
+    }
+    return () => {
+      if (lockChat) {
+        try {
+          bridge.setSecureScreen?.(false);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [authUser, parsed.page]);
 
   // Reset tracked feed posts when switching between For you / Following / Ghost / custom feed
   useEffect(() => {

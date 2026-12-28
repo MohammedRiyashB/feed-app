@@ -14,6 +14,8 @@ export function getCallIceServers(): RTCIceServer[] {
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:global.stun.twilio.com:3478' },
   ];
@@ -40,24 +42,24 @@ export function getHdAudioConstraints(): MediaTrackConstraints {
     autoGainControl: true,
     sampleRate: { ideal: 48000 },
     sampleSize: { ideal: 16 },
-    channelCount: { ideal: 2 },
+    channelCount: { ideal: 1 },
   };
 }
 
 export function getHdVideoConstraints(facingMode: 'user' | 'environment' = 'user'): MediaTrackConstraints {
   return {
     facingMode: { ideal: facingMode },
-    width: { ideal: 1920, min: 640 },
-    height: { ideal: 1080, min: 360 },
-    frameRate: { ideal: 30, max: 60 },
+    width: { ideal: 1280, min: 640 },
+    height: { ideal: 720, min: 360 },
+    frameRate: { ideal: 30, max: 30 },
   };
 }
 
 export function get720pVideoConstraints(facingMode: 'user' | 'environment' = 'user'): MediaTrackConstraints {
   return {
     facingMode: { ideal: facingMode },
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
+    width: { ideal: 960 },
+    height: { ideal: 540 },
     frameRate: { ideal: 30 },
   };
 }
@@ -98,7 +100,7 @@ function tagTracksForHd(stream: MediaStream): MediaStream {
 }
 
 /**
- * Acquires Full-HD (1080p) -> HD (720p) -> default audio/video media with fast progressive fallback.
+ * Acquires HD (720p@30fps) -> qHD (540p) -> default audio/video media with fast progressive fallback.
  */
 export async function acquireCallMediaWithFallback(
   isVideo: boolean,
@@ -175,7 +177,7 @@ export async function acquireCameraTrackWithFallback(
   throw new Error(describeMediaError(lastErr));
 }
 
-/** Prefer H264 / VP9 for crisp hardware-accelerated HD video decoding on mobile & desktop. */
+/** Prefer hardware-accelerated H.264 first on mobile & desktop, then VP9 / VP8 for smooth HD video. */
 export function preferHdVideoCodecs(pc: RTCPeerConnection): void {
   try {
     if (typeof RTCRtpReceiver.getCapabilities !== 'function') return;
@@ -183,8 +185,8 @@ export function preferHdVideoCodecs(pc: RTCPeerConnection): void {
     if (!caps?.codecs?.length) return;
     const score = (mime: string) => {
       const m = mime.toLowerCase();
-      if (m.includes('vp9')) return 3;
-      if (m.includes('h264')) return 2;
+      if (m.includes('h264')) return 3;
+      if (m.includes('vp9')) return 2;
       if (m.includes('vp8')) return 1;
       return 0;
     };
@@ -204,7 +206,7 @@ export function preferHdVideoCodecs(pc: RTCPeerConnection): void {
 }
 
 /**
- * Tunes SDP for HD Voice (Opus 48 kHz Stereo, 160 kbps, in-band FEC) and Full-HD video (up to 4.5 Mbps).
+ * Tunes SDP for crisp HD Voice (Opus 48 kHz, 128 kbps, in-band FEC) and smooth HD video (up to 3.5 Mbps).
  */
 export function tuneSdpForHdMedia(rawSdp: string, isVideo: boolean): string {
   const lines = rawSdp.replace(/\r\n/g, '\n').split('\n');
@@ -245,11 +247,12 @@ export function tuneSdpForHdMedia(rawSdp: string, isVideo: boolean): string {
         const [k, v] = part.trim().split('=');
         if (k && v !== undefined) params.set(k.trim(), v.trim());
       });
-      params.set('maxaveragebitrate', '160000');
+      params.set('maxaveragebitrate', '128000');
       params.set('maxplaybackrate', '48000');
       params.set('sprop-maxcapturerate', '48000');
-      params.set('stereo', '1');
-      params.set('sprop-stereo', '1');
+      params.set('minptime', '10');
+      params.set('stereo', '0');
+      params.set('sprop-stereo', '0');
       params.set('useinbandfec', '1');
       params.set('usedtx', '0');
       params.set('cbr', '0');
@@ -260,20 +263,20 @@ export function tuneSdpForHdMedia(rawSdp: string, isVideo: boolean): string {
       continue;
     }
 
-    // Hint minimum/start high bitrate to Google/Chromium WebRTC video congestion controller
+    // Hint fast-ramp HD bitrate to WebRTC congestion controller
     const fmtpMatch = inVideoSection ? line.match(/^a=fmtp:(\d+)\s+(.*)$/) : null;
     if (isVideo && fmtpMatch && videoPts.includes(fmtpMatch[1]) && !fmtpMatch[2].includes('x-google-start-bitrate')) {
       const suffix = fmtpMatch[2].endsWith(';') ? '' : ';';
       out.push(
-        `a=fmtp:${fmtpMatch[1]} ${fmtpMatch[2]}${suffix}x-google-min-bitrate=1000;x-google-start-bitrate=2200;x-google-max-bitrate=4500`
+        `a=fmtp:${fmtpMatch[1]} ${fmtpMatch[2]}${suffix}x-google-min-bitrate=500;x-google-start-bitrate=1500;x-google-max-bitrate=3500`
       );
       continue;
     }
 
     if (isVideo && inVideoSection && !videoBwInserted && line.startsWith('c=IN ')) {
       out.push(line);
-      out.push('b=AS:4500');
-      out.push('b=TIAS:4500000');
+      out.push('b=AS:3500');
+      out.push('b=TIAS:3500000');
       videoBwInserted = true;
       continue;
     }
@@ -297,17 +300,17 @@ export async function applyHdSenderParameters(
         params.encodings = [{}];
       }
       if (sender.track.kind === 'audio') {
-        params.encodings[0].maxBitrate = 160_000;
+        params.encodings[0].maxBitrate = 128_000;
         (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).priority = 'high';
         (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).networkPriority = 'high';
       } else if (sender.track.kind === 'video' && isVideo) {
-        params.encodings[0].maxBitrate = 4_500_000;
+        params.encodings[0].maxBitrate = 3_500_000;
         params.encodings[0].maxFramerate = 30;
         params.encodings[0].scaleResolutionDownBy = 1;
         (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).priority = 'high';
         (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string; networkPriority?: string }).networkPriority = 'high';
         (params as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference =
-          'maintain-resolution';
+          'balanced';
       }
       await sender.setParameters(params);
     } catch {

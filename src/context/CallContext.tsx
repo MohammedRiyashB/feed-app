@@ -160,6 +160,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const decryptedReceiversRef = useRef<WeakSet<RTCRtpReceiver>>(new WeakSet());
 
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const pendingEncryptedIceRef = useRef<NonNullable<CallSignalEnvelope['enc']>[]>([]);
+  const lastIceRestartAtRef = useRef<number>(0);
   const sentSigDocIdsRef = useRef<string[]>([]);
   const assemblerRef = useRef(new SignalAssembler());
   const ringTimerRef = useRef<number | null>(null);
@@ -282,6 +284,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pcRef.current.onicecandidate = null;
       pcRef.current.ontrack = null;
       pcRef.current.onconnectionstatechange = null;
+      pcRef.current.oniceconnectionstatechange = null;
       pcRef.current.close();
       pcRef.current = null;
     }
@@ -300,6 +303,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     cryptoSessionRef.current = null;
     useFrameE2eeRef.current = false;
     pendingIceRef.current = [];
+    pendingEncryptedIceRef.current = [];
+    lastIceRestartAtRef.current = 0;
     incomingInviteRef.current = null;
     prevBytesRef.current = { bytes: 0, ts: 0 };
 
@@ -451,38 +456,80 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       };
 
+      const triggerIceRestart = () => {
+        const now = Date.now();
+        if (now - lastIceRestartAtRef.current < 4000) return;
+        lastIceRestartAtRef.current = now;
+        if (isCallerRef.current) {
+          void (async () => {
+            try {
+              const offer = await pc.createOffer({ iceRestart: true });
+              const tunedSdp = tuneSdpForHdMedia(offer.sdp || '', callTypeRef.current === 'video');
+              await pc.setLocalDescription({ type: 'offer', sdp: tunedSdp });
+              const enc = await encryptSignalPayload(session.signalingKey, {
+                type: 'offer',
+                sdp: tunedSdp,
+              });
+              await sendEnvelope(targetPeerId, {
+                v: 1,
+                callId: activeCallId,
+                kind: 'offer',
+                ts: Date.now(),
+                enc,
+              });
+            } catch {
+              // Fall back to graceful timeout check
+            }
+          })();
+        } else {
+          void sendEnvelope(targetPeerId, {
+            v: 1,
+            callId: activeCallId,
+            kind: 'ice_restart',
+            ts: Date.now(),
+          });
+        }
+      };
+
+      const markConnectedIfNeeded = () => {
+        if (callIdRef.current !== activeCallId) return;
+        if (callStateRef.current !== 'connected') {
+          setCallState('connected');
+          callAudio.playConnectedChime();
+          startConnectedTimers();
+          void applyHdSenderParameters(pc, callTypeRef.current === 'video');
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (callIdRef.current !== activeCallId) return;
+        const ist = pc.iceConnectionState;
+        if (ist === 'connected' || ist === 'completed') {
+          markConnectedIfNeeded();
+        } else if (ist === 'failed') {
+          triggerIceRestart();
+        }
+      };
+
       pc.onconnectionstatechange = () => {
         if (callIdRef.current !== activeCallId) return;
         const st = pc.connectionState;
         if (st === 'connected') {
-          if (callStateRef.current !== 'connected') {
-            setCallState('connected');
-            callAudio.playConnectedChime();
-            startConnectedTimers();
-            void applyHdSenderParameters(pc, callTypeRef.current === 'video');
-          }
+          markConnectedIfNeeded();
         } else if (st === 'failed') {
-          try {
-            pc.restartIce();
-          } catch {
-            // ignore
-          }
+          triggerIceRestart();
           window.setTimeout(() => {
             if (pcRef.current === pc && pc.connectionState === 'failed') {
               finishCall('Connection lost', 'ended');
             }
-          }, 5000);
+          }, 10000);
         } else if (st === 'disconnected') {
-          try {
-            pc.restartIce();
-          } catch {
-            // ignore
-          }
+          triggerIceRestart();
           window.setTimeout(() => {
             if (pcRef.current === pc && pc.connectionState === 'disconnected') {
               finishCall('Connection lost', 'ended');
             }
-          }, 8000);
+          }, 12000);
         }
       };
 
@@ -509,6 +556,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const flushPendingIce = useCallback(async (pc: RTCPeerConnection) => {
+    const session = cryptoSessionRef.current;
+    if (session && pendingEncryptedIceRef.current.length > 0) {
+      const encQueued = [...pendingEncryptedIceRef.current];
+      pendingEncryptedIceRef.current = [];
+      for (const blob of encQueued) {
+        try {
+          const candidate = await decryptSignalPayload<RTCIceCandidateInit>(session.signalingKey, blob);
+          pendingIceRef.current.push(candidate);
+        } catch {
+          // Ignore malformed/expired encrypted ICE candidate
+        }
+      }
+    }
     const queued = [...pendingIceRef.current];
     pendingIceRef.current = [];
     for (const candidate of queued) {
@@ -666,6 +726,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStreamRef.current = stream;
       setLocalStream(stream);
       setFacingMode('user');
+      startLevelMonitors(stream, null);
 
       cryptoSessionRef.current = session;
       setE2eeActive(true);
@@ -695,7 +756,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       finishCall('Permission required', undefined);
     }
-  }, [acquireLocalMedia, createPeerConnection, finishCall, sendEnvelope, showToast]);
+  }, [acquireLocalMedia, createPeerConnection, finishCall, sendEnvelope, showToast, startLevelMonitors]);
 
   const declineCall = useCallback(async () => {
     const cid = callIdRef.current;
@@ -776,6 +837,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           encryptedSendersRef.current.add(sender);
           attachSenderFrameEncryptor(sender, session.mediaKey, 'video');
         }
+        preferHdVideoCodecs(pc);
         await applyHdSenderParameters(pc, true);
         const offer = await pc.createOffer();
         const tunedSdp = tuneSdpForHdMedia(offer.sdp || '', true);
@@ -824,9 +886,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const oldTrack = oldStream?.getVideoTracks()[0];
 
       if (pc) {
-        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+        const videoSender =
+          pc.getSenders().find((s) => s.track?.kind === 'video') ||
+          pc.getTransceivers().find((tr) => tr.receiver.track?.kind === 'video')?.sender;
         if (videoSender) {
           await videoSender.replaceTrack(newTrack);
+          await applyHdSenderParameters(pc, true);
         }
       }
       if (oldStream && oldTrack) {
@@ -1011,6 +1076,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const answer = await pc.createAnswer();
           const tunedSdp = tuneSdpForHdMedia(answer.sdp || '', callTypeRef.current === 'video');
           await pc.setLocalDescription({ type: 'answer', sdp: tunedSdp });
+          void applyHdSenderParameters(pc, callTypeRef.current === 'video');
           const enc = await encryptSignalPayload(session.signalingKey, {
             type: 'answer',
             sdp: tunedSdp,
@@ -1039,8 +1105,37 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
           await pc.setRemoteDescription(new RTCSessionDescription(desc));
           await flushPendingIce(pc);
+          void applyHdSenderParameters(pc, callTypeRef.current === 'video');
         } catch {
           finishCall('Encryption handshake failed', 'ended');
+        }
+        return;
+      }
+
+      if (env.kind === 'ice_restart' && isCallerRef.current) {
+        const session = cryptoSessionRef.current;
+        const pc = pcRef.current;
+        if (!session || !pc) return;
+        const now = Date.now();
+        if (now - lastIceRestartAtRef.current < 4000) return;
+        lastIceRestartAtRef.current = now;
+        try {
+          const offer = await pc.createOffer({ iceRestart: true });
+          const tunedSdp = tuneSdpForHdMedia(offer.sdp || '', callTypeRef.current === 'video');
+          await pc.setLocalDescription({ type: 'offer', sdp: tunedSdp });
+          const enc = await encryptSignalPayload(session.signalingKey, {
+            type: 'offer',
+            sdp: tunedSdp,
+          });
+          await sendEnvelope(msg.senderId, {
+            v: 1,
+            callId: env.callId,
+            kind: 'offer',
+            ts: Date.now(),
+            enc,
+          });
+        } catch {
+          // ignore transient restart failure
         }
         return;
       }
@@ -1048,7 +1143,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (env.kind === 'ice' && env.enc) {
         const session = cryptoSessionRef.current;
         const pc = pcRef.current;
-        if (!session) return;
+        if (!session) {
+          pendingEncryptedIceRef.current.push(env.enc);
+          return;
+        }
         try {
           const candidate = await decryptSignalPayload<RTCIceCandidateInit>(
             session.signalingKey,
