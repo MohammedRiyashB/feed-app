@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  addDoc,
   collection,
+  doc,
+  getDoc,
   getDocs,
   getDocsFromCache,
   limit,
   query,
+  setDoc,
   where,
 } from 'firebase/firestore';
 import { firestoreDb } from '../firebase';
@@ -44,8 +48,25 @@ interface ReelRecord {
 type AuthUser = ReelAuthUser;
 type FeedMode = 'foryou' | 'following';
 
+interface ReelInteractionState {
+  liked: boolean;
+  reposted: boolean;
+  saved: boolean;
+}
+
+interface ReelCommentRecord {
+  id: string;
+  reelId: string;
+  ownerId: string;
+  ownerUsername: string;
+  ownerName: string;
+  ownerAvatar: string;
+  text: string;
+  createdAtMs: number;
+}
+
 const ReelGlyph: React.FC<{
-  name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
+  name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'repost' | 'save' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
   size?: number;
   filled?: boolean;
 }> = ({ name, size = 25, filled = false }) => {
@@ -66,6 +87,8 @@ const ReelGlyph: React.FC<{
   if (name === 'heart') return <svg {...common} fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'currentColor' : 'currentColor'}><path d="M20.8 8.7c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z" /></svg>;
   if (name === 'comment') return <svg {...common}><path d="M20.2 11.2a8.2 8.2 0 0 1-8.2 8.2 8.8 8.8 0 0 1-4-.9L3 20l1.5-4.1a8.2 8.2 0 1 1 15.7-4.7Z" /></svg>;
   if (name === 'share') return <svg {...common}><path d="m21 3-7.3 18-3.9-7.8L2 9.3 21 3Z" /><path d="M9.8 13.2 21 3" /></svg>;
+  if (name === 'repost') return <svg {...common}><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></svg>;
+  if (name === 'save') return <svg {...common} fill={filled ? 'currentColor' : 'none'}><path d="M6 3.8A1.8 1.8 0 0 1 7.8 2h8.4A1.8 1.8 0 0 1 18 3.8V22l-6-4-6 4V3.8Z" /></svg>;
   if (name === 'more') return <svg {...common} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>;
   if (name === 'volume') return <svg {...common}><path d="M4 10v4h3l5 4V6l-5 4H4Z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>;
   if (name === 'mute') return <svg {...common}><path d="M4 10v4h3l5 4V6l-5 4H4Z" /><path d="m17 9 5 6m0-6-5 6" /></svg>;
@@ -81,10 +104,13 @@ interface ReelSlideProps {
   currentUserId: string;
   active: boolean;
   prefetch: boolean;
+  muted: boolean;
+  onMutedChange: (muted: boolean) => void;
+  onAutoplayBlocked: () => void;
   onComments: (reel: ReelRecord) => void;
-  onDelete: (id: string) => void;
   onShare: (reel: ReelRecord) => void;
   onProfile: (username: string) => void;
+  showToast: (message: string) => void;
 }
 
 const ReelSlide: React.FC<ReelSlideProps> = ({
@@ -93,20 +119,77 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   currentUserId,
   active,
   prefetch,
+  muted,
+  onMutedChange,
+  onAutoplayBlocked,
   onComments,
-  onDelete,
   onShare,
   onProfile,
+  showToast,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
   const [videoReady, setVideoReady] = useState(false);
-  const [muted, setMuted] = useState(true);
   const [liked, setLiked] = useState(false);
+  const [reposted, setReposted] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [paused, setPaused] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
+  const tapTimerRef = useRef<number | null>(null);
+  const heartTimerRef = useRef<number | null>(null);
+  const interactionsRef = useRef<ReelInteractionState>({ liked: false, reposted: false, saved: false });
+
+  useEffect(() => {
+    let alive = true;
+    getDoc(doc(firestoreDb, 'reelInteractions', reel.id + '_' + currentUserId))
+      .then((snapshot) => {
+        if (!alive || !snapshot.exists()) return;
+        const data = snapshot.data();
+        const state = {
+          liked: data.liked === true,
+          reposted: data.reposted === true,
+          saved: data.saved === true,
+        };
+        interactionsRef.current = state;
+        setLiked(state.liked);
+        setReposted(state.reposted);
+        setSaved(state.saved);
+      })
+      .catch(() => {
+        // Interaction rules may not yet be published; playback remains available.
+      });
+    return () => { alive = false; };
+  }, [reel.id, currentUserId]);
+
+  const updateInteraction = async (patch: Partial<ReelInteractionState>) => {
+    const previous = interactionsRef.current;
+    const next = { ...previous, ...patch };
+    interactionsRef.current = next;
+    setLiked(next.liked);
+    setReposted(next.reposted);
+    setSaved(next.saved);
+    try {
+      await setDoc(
+        doc(firestoreDb, 'reelInteractions', reel.id + '_' + currentUserId),
+        {
+          reelId: reel.id,
+          ownerId: currentUserId,
+          ...next,
+          updatedAtMs: Date.now(),
+        },
+        { merge: true }
+      );
+    } catch (interactionError) {
+      interactionsRef.current = previous;
+      setLiked(previous.liked);
+      setReposted(previous.reposted);
+      setSaved(previous.saved);
+      showToast('Could not save this Reel action. Firestore rules may need publishing.');
+      console.error('Reel interaction error:', interactionError);
+    }
+  };
 
   useEffect(() => {
     if ((!active && !prefetch) || videoUrl) return;
@@ -131,11 +214,26 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     video.muted = muted;
     if (active && videoUrl) {
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) setVideoReady(false);
-      video.play().then(() => setPaused(false)).catch(() => setPaused(true));
+      video.play()
+        .then(() => setPaused(false))
+        .catch(() => {
+          if (!muted) {
+            // Audible autoplay can be blocked until a user gesture. Keep playback alive silently.
+            video.muted = true;
+            onAutoplayBlocked();
+          } else {
+            setPaused(true);
+          }
+        });
     } else {
       video.pause();
     }
-  }, [active, muted, videoUrl]);
+  }, [active, muted, videoUrl, onAutoplayBlocked]);
+
+  useEffect(() => () => {
+    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
+  }, []);
 
   const togglePlayback = () => {
     const video = videoRef.current;
@@ -149,9 +247,38 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   };
 
   const like = () => {
-    setLiked(true);
+    void updateInteraction({ liked: true });
     setHeartBurst(true);
-    window.setTimeout(() => setHeartBurst(false), 760);
+    if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
+    heartTimerRef.current = window.setTimeout(() => setHeartBurst(false), 760);
+  };
+
+  // Delay a single-tap pause briefly so a second tap can become a like,
+  // without ever toggling playback twice during a double tap.
+  const handleVideoTap = () => {
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+      like();
+      return;
+    }
+    tapTimerRef.current = window.setTimeout(() => {
+      tapTimerRef.current = null;
+      togglePlayback();
+    }, 260);
+  };
+
+  const toggleSound = () => {
+    const video = videoRef.current;
+    const nextMuted = !muted;
+    if (video) video.muted = nextMuted;
+    if (!nextMuted && video) {
+      video.play()
+        .then(() => { onMutedChange(false); setPaused(false); })
+        .catch(() => { onAutoplayBlocked(); });
+    } else {
+      onMutedChange(nextMuted);
+    }
   };
 
   const openProfile = () => {
@@ -177,8 +304,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           preload={active ? 'auto' : prefetch ? 'metadata' : 'none'}
           width={reel.width || 360}
           height={reel.height || 640}
-          onClick={togglePlayback}
-          onDoubleClick={like}
+          onClick={handleVideoTap}
           onLoadedData={() => setVideoReady(true)}
           onCanPlay={() => setVideoReady(true)}
           onPlaying={() => setVideoReady(true)}
@@ -215,7 +341,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           <button
             type="button"
             className={'fr-action ' + (liked ? 'is-liked' : '')}
-            onClick={() => setLiked((value) => !value)}
+            onClick={() => void updateInteraction({ liked: !interactionsRef.current.liked })}
             aria-label={liked ? 'Unlike Reel' : 'Like Reel'}
             title="Like"
           >
@@ -223,29 +349,56 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             <span>{liked ? 'Liked' : 'Like'}</span>
           </button>
           <button type="button" className="fr-action" onClick={() => onComments(reel)} aria-label="Comments" title="Comments">
-            <ReelGlyph name="comment" size={28} />
+            <ReelGlyph name="comment" size={27} />
             <span>Comment</span>
+          </button>
+          <button
+            type="button"
+            className={'fr-action ' + (reposted ? 'is-reposted' : '')}
+            onClick={() => {
+              const next = !interactionsRef.current.reposted;
+              void updateInteraction({ reposted: next });
+              showToast(next ? 'Reposted to your profile.' : 'Repost removed.');
+            }}
+            aria-label={reposted ? 'Remove repost' : 'Repost'}
+            title="Repost"
+          >
+            <ReelGlyph name="repost" size={27} />
+            <span>{reposted ? 'Reposted' : 'Repost'}</span>
           </button>
           <button type="button" className="fr-action" onClick={() => onShare(reel)} aria-label="Share Reel" title="Share">
             <ReelGlyph name="share" size={27} />
             <span>Share</span>
           </button>
-          {reel.ownerId === currentUserId && (
-            <button type="button" className="fr-action" onClick={() => onDelete(reel.id)} aria-label="Delete Reel" title="Delete">
-              <ReelGlyph name="trash" size={25} />
-              <span>Delete</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className={'fr-action ' + (saved ? 'is-saved' : '')}
+            onClick={() => {
+              const next = !interactionsRef.current.saved;
+              void updateInteraction({ saved: next });
+              showToast(next ? 'Saved to your Reels.' : 'Removed from saved Reels.');
+            }}
+            aria-label={saved ? 'Remove saved Reel' : 'Save Reel'}
+            title="Save"
+          >
+            <ReelGlyph name="save" size={26} filled={saved} />
+            <span>{saved ? 'Saved' : 'Save'}</span>
+          </button>
           <button
             type="button"
             className="fr-volume-button"
-            onClick={() => setMuted((value) => !value)}
+            onClick={toggleSound}
             aria-label={muted ? 'Turn sound on' : 'Mute video'}
             title={muted ? 'Turn sound on' : 'Mute'}
           >
-            <ReelGlyph name={muted ? 'mute' : 'volume'} size={20} />
+            <ReelGlyph name={muted ? 'mute' : 'volume'} size={19} />
+            <span>{muted ? 'Sound on' : 'Mute'}</span>
           </button>
-        </aside>
+          <button type="button" className="fr-audio-profile" onClick={openProfile} aria-label={'Open audio creator ' + reel.ownerUsername}>
+            {reel.ownerAvatar ? <img src={reel.ownerAvatar} alt="" /> : <span>{(reel.ownerName || 'F').slice(0,1)}</span>}
+            <i aria-hidden="true" />
+          </button>
+        </aside></aside>
 
         <div className="fr-reel-details">
           <div className="fr-owner-row">
@@ -269,22 +422,19 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
               )}
             </div>
           )}
-          <div className="fr-audio-line">
+          <button type="button" className="fr-audio-line" onClick={openProfile} aria-label="Open original audio creator profile">
             <ReelGlyph name="music" size={14} />
             <span>Original audio · {reel.ownerUsername || 'FEED'}</span>
-          </div>
+          </button>
         </div>
 
-        <button type="button" className="fr-sound-chip" onClick={() => setMuted((value) => !value)} aria-label={muted ? 'Unmute' : 'Mute'}>
-          <ReelGlyph name={muted ? 'mute' : 'volume'} size={16} />
-        </button>
       </div>
     </section>
   );
 };
 
 export const ReelsBetaPage: React.FC = () => {
-  const { currentUser, authUser, authReady, showToast } = useInstagram();
+  const { db, currentUser, authUser, authReady, showToast, sendMessage, startOrOpenThread } = useInstagram();
   const { navigate } = useRouter();
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
@@ -294,10 +444,20 @@ export const ReelsBetaPage: React.FC = () => {
   const [followedIds, setFollowedIds] = useState<string[]>([]);
   const [feedMode, setFeedMode] = useState<FeedMode>('foryou');
   const [activeReelId, setActiveReelId] = useState('');
+  const [muted, setMuted] = useState(false);
+  const [topbarVisible, setTopbarVisible] = useState(true);
+  const lastScrollTopRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [commentsReel, setCommentsReel] = useState<ReelRecord | null>(null);
+  const [reelComments, setReelComments] = useState<ReelCommentRecord[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentSending, setCommentSending] = useState(false);
+  const [shareReelTarget, setShareReelTarget] = useState<ReelRecord | null>(null);
+  const [shareSearch, setShareSearch] = useState('');
+  const [sharingToId, setSharingToId] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [caption, setCaption] = useState('');
@@ -429,8 +589,22 @@ export const ReelsBetaPage: React.FC = () => {
   const prefetchAhead = getReelPrefetchAhead();
 
   useEffect(() => {
+    const requestedId = new URLSearchParams(window.location.search).get('reel');
+    if (!requestedId || visibleReels.length === 0 || !scrollRef.current) return;
+    const requestedIndex = visibleReels.findIndex((item) => item.id === requestedId);
+    if (requestedIndex < 0) return;
+    setActiveReelId(requestedId);
+    window.requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTo({ top: requestedIndex * scrollRef.current.clientHeight, behavior: 'auto' });
+      }
+    });
+  }, [visibleReels]);
+  useEffect(() => {
     if (!scrollRef.current) return;
     scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    lastScrollTopRef.current = 0;
+    setTopbarVisible(true);
     setActiveReelId(visibleReels[0]?.id || '');
   }, [feedMode, visibleReels.length]);
 
@@ -443,6 +617,16 @@ export const ReelsBetaPage: React.FC = () => {
       scrollFrameRef.current = null;
       const currentRoot = scrollRef.current;
       if (!currentRoot || currentRoot.clientHeight <= 0 || visibleReels.length === 0) return;
+      const currentTop = currentRoot.scrollTop;
+      const delta = currentTop - lastScrollTopRef.current;
+      if (currentTop <= 24) {
+        setTopbarVisible(true);
+      } else if (delta > 8) {
+        setTopbarVisible(false);
+      } else if (delta < -6) {
+        setTopbarVisible(true);
+      }
+      lastScrollTopRef.current = currentTop;
       const index = Math.min(
         visibleReels.length - 1,
         Math.max(0, Math.round(currentRoot.scrollTop / currentRoot.clientHeight))
@@ -455,6 +639,131 @@ export const ReelsBetaPage: React.FC = () => {
   useEffect(() => () => {
     if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
   }, []);
+
+  useEffect(() => {
+    if (!commentsReel || !authUser) {
+      setReelComments([]);
+      return;
+    }
+    let alive = true;
+    setCommentsLoading(true);
+    getDocs(query(
+      collection(firestoreDb, 'reelComments'),
+      where('reelId', '==', commentsReel.id),
+      limit(100)
+    )).then((snapshot) => {
+      if (!alive) return;
+      const items = snapshot.docs.map((item) => ({
+        id: item.id,
+        ...(item.data() as Omit<ReelCommentRecord, 'id'>),
+      })).sort((a, b) => a.createdAtMs - b.createdAtMs);
+      setReelComments(items);
+    }).catch(() => {
+      if (alive) setReelComments([]);
+    }).finally(() => {
+      if (alive) setCommentsLoading(false);
+    });
+    return () => { alive = false; };
+  }, [commentsReel, authUser]);
+
+  const submitReelComment = async () => {
+    if (!commentsReel || !authUser || !commentDraft.trim() || commentSending) return;
+    const text = commentDraft.trim().slice(0, 1000);
+    setCommentSending(true);
+    try {
+      const createdAtMs = Date.now();
+      const ref = await addDoc(collection(firestoreDb, 'reelComments'), {
+        reelId: commentsReel.id,
+        ownerId: currentUser.id,
+        ownerUsername: currentUser.username,
+        ownerName: currentUser.fullName,
+        ownerAvatar: currentUser.avatar,
+        text,
+        createdAtMs,
+      });
+      setReelComments((items) => [...items, {
+        id: ref.id,
+        reelId: commentsReel.id,
+        ownerId: currentUser.id,
+        ownerUsername: currentUser.username,
+        ownerName: currentUser.fullName,
+        ownerAvatar: currentUser.avatar,
+        text,
+        createdAtMs,
+      }]);
+      setCommentDraft('');
+    } catch (commentError) {
+      showToast('Could not post comment. Firestore rules may need publishing.');
+      console.error('Reel comment error:', commentError);
+    } finally {
+      setCommentSending(false);
+    }
+  };
+
+  const shareUrlFor = (reel: ReelRecord) =>
+    new URL('/reels?reel=' + encodeURIComponent(reel.id), window.location.origin).toString();
+
+  const shareExternally = async () => {
+    if (!shareReelTarget) return;
+    const shareUrl = shareUrlFor(shareReelTarget);
+    const shareData = {
+      title: 'FEED Reel',
+      text: (shareReelTarget.caption ? shareReelTarget.caption + ' · ' : '') +
+        '@' + (shareReelTarget.ownerUsername || 'FEED'),
+      url: shareUrl,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Reel link copied.');
+      } else {
+        showToast('Sharing is unavailable on this browser.');
+      }
+    } catch (shareError) {
+      if (shareError instanceof Error && shareError.name !== 'AbortError') {
+        showToast('Could not open the share sheet.');
+      }
+    }
+  };
+
+  const shareToFriend = async (friendId: string) => {
+    if (!shareReelTarget || !friendId || sharingToId) return;
+    const friend = db.users.find((item) => item.id === friendId);
+    if (!friend) return;
+    setSharingToId(friendId);
+    try {
+      const threadId = startOrOpenThread(friendId);
+      const url = shareUrlFor(shareReelTarget);
+      const text = 'Check out this Reel on FEED: ' + url;
+      const ok = await sendMessage(threadId, { recipientId: friendId, text });
+      if (ok) {
+        showToast('Reel sent to @' + friend.username);
+        setShareReelTarget(null);
+        setShareSearch('');
+      }
+    } finally {
+      setSharingToId('');
+    }
+  };
+
+  const shareFriends = db.users
+    .filter((friend) =>
+      friend.id !== currentUser.id &&
+      (currentUser.followingIds.includes(friend.id) || friend.followingIds.includes(currentUser.id))
+    )
+    .filter((friend) => {
+      const term = shareSearch.trim().toLowerCase();
+      return !term || friend.username.toLowerCase().includes(term) ||
+        friend.fullName.toLowerCase().includes(term);
+    })
+    .sort((a, b) => {
+      const aFollow = currentUser.followingIds.includes(a.id) ? 1 : 0;
+      const bFollow = currentUser.followingIds.includes(b.id) ? 1 : 0;
+      return bFollow - aFollow || a.username.localeCompare(b.username);
+    })
+    .slice(0, 30);
 
   const chooseVideo = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files && event.target.files[0];
@@ -526,49 +835,13 @@ export const ReelsBetaPage: React.FC = () => {
     }
   };
 
-  const deleteReel = async (reelId: string) => {
-    if (!authUser || !window.confirm('Delete this Reel and its Telegram storage message?')) return;
-    setError('');
-    try {
-      const token = await authUser.getIdToken();
-      const response = await fetch(REELS_API_BASE + '/api/reels/' + encodeURIComponent(reelId), {
-        method: 'DELETE',
-        headers: { Authorization: 'Bearer ' + token },
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Could not delete Reel.');
-      setReels((items) => items.filter((item) => item.id !== reelId));
-      showToast('Reel deleted.');
-    } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : 'Could not delete Reel.');
-    }
-  };
-
-  const shareReel = async (reel: ReelRecord) => {
-    const shareUrl = window.location.origin + '/reels';
-    const shareData = {
-      title: 'FEED Reel',
-      text: (reel.caption ? reel.caption + ' · ' : '') + '@' + (reel.ownerUsername || 'FEED'),
-      url: shareUrl,
-    };
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        showToast('Reels link copied.');
-      } else {
-        showToast('Sharing is not supported on this browser.');
-      }
-    } catch (shareError) {
-      if (shareError instanceof Error && shareError.name !== 'AbortError') {
-        showToast('Could not share this Reel.');
-      }
-    }
+  const shareReel = (reel: ReelRecord) => {
+    setShareReelTarget(reel);
+    setShareSearch('');
   };
 
   if (!authReady) {
-    return <div className="fr-auth-state"><span className="fr-spinner" />Preparing your Reels…</div>;
+    return <div className="fr-auth-state" aria-label="Preparing your Reels" />;
   }
 
   if (!authUser) {
@@ -584,10 +857,7 @@ export const ReelsBetaPage: React.FC = () => {
 
   return (
     <div className="fr-page">
-      <div className="fr-topbar">
-        <button type="button" className="fr-back-button" onClick={() => navigate('/')} aria-label="Back to FEED">
-          <ReelGlyph name="back" size={23} />
-        </button>
+      <div className={'fr-topbar ' + (topbarVisible ? '' : 'is-hidden')}>
         <div className="fr-feed-tabs" role="tablist" aria-label="Reels feed">
           <button type="button" role="tab" aria-selected={feedMode === 'foryou'} className={feedMode === 'foryou' ? 'is-active' : ''} onClick={() => setFeedMode('foryou')}>For you</button>
           <button type="button" role="tab" aria-selected={feedMode === 'following'} className={feedMode === 'following' ? 'is-active' : ''} onClick={() => setFeedMode('following')}>Following</button>
@@ -628,10 +898,13 @@ export const ReelsBetaPage: React.FC = () => {
                 currentUserId={currentUser.id}
                 active={activeReelId ? activeReelId === reel.id : index === 0}
                 prefetch={index > activeReelIndex && index <= activeReelIndex + prefetchAhead}
+                muted={muted}
+                onMutedChange={setMuted}
+                onAutoplayBlocked={() => setMuted(true)}
                 onComments={setCommentsReel}
-                onDelete={deleteReel}
                 onShare={shareReel}
                 onProfile={(username) => navigate('/@' + username)}
+                showToast={showToast}
               />
             </div>
           ))
@@ -646,11 +919,81 @@ export const ReelsBetaPage: React.FC = () => {
               <strong>Comments</strong>
               <button type="button" onClick={() => setCommentsReel(null)} aria-label="Close comments"><ReelGlyph name="close" size={21} /></button>
             </div>
-            <div className="fr-comments-empty">
-              <ReelGlyph name="comment" size={34} />
-              <strong>Comments are coming soon</strong>
-              <span>Reel comments are not available yet.</span>
+            <div className="fr-comments-list">
+              {commentsLoading ? (
+                <div className="fr-comments-empty"><span className="fr-spinner" /><span>Loading comments…</span></div>
+              ) : reelComments.length === 0 ? (
+                <div className="fr-comments-empty">
+                  <ReelGlyph name="comment" size={34} />
+                  <strong>Start the conversation</strong>
+                  <span>Be the first to comment on this Reel.</span>
+                </div>
+              ) : reelComments.map((comment) => (
+                <div className="fr-comment-row" key={comment.id}>
+                  {comment.ownerAvatar ? <img src={comment.ownerAvatar} alt="" /> : <span className="fr-comment-avatar">{comment.ownerName.slice(0,1)}</span>}
+                  <div>
+                    <strong>@{comment.ownerUsername || 'feeduser'}</strong>
+                    <p>{comment.text}</p>
+                    <time>{new Date(comment.createdAtMs).toLocaleString()}</time>
+                  </div>
+                </div>
+              ))}
             </div>
+            <form className="fr-comment-compose" onSubmit={(event) => { event.preventDefault(); void submitReelComment(); }}>
+              <img src={currentUser.avatar} alt="" />
+              <input
+                value={commentDraft}
+                onChange={(event) => setCommentDraft(event.target.value.slice(0, 1000))}
+                placeholder="Add a comment…"
+                maxLength={1000}
+                aria-label="Add a comment"
+              />
+              <button type="submit" disabled={!commentDraft.trim() || commentSending}>
+                {commentSending ? 'Sending…' : 'Post'}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {shareReelTarget && (
+        <div className="fr-modal-backdrop" role="presentation" onClick={() => setShareReelTarget(null)}>
+          <section className="fr-sheet fr-share-sheet" role="dialog" aria-modal="true" aria-label="Share Reel" onClick={(event) => event.stopPropagation()}>
+            <div className="fr-sheet-handle" />
+            <div className="fr-sheet-head">
+              <div><strong>Share Reel</strong><span>Send to a FEED friend or another app.</span></div>
+              <button type="button" onClick={() => setShareReelTarget(null)} aria-label="Close share sheet"><ReelGlyph name="close" size={21} /></button>
+            </div>
+            <button type="button" className="fr-native-share" onClick={() => void shareExternally()}>
+              <ReelGlyph name="share" size={20} />
+              <span>Share to apps</span>
+              <small>WhatsApp · Instagram · More</small>
+            </button>
+            <input
+              className="fr-share-search"
+              value={shareSearch}
+              onChange={(event) => setShareSearch(event.target.value)}
+              placeholder="Search friends…"
+              aria-label="Search FEED friends"
+            />
+            <div className="fr-share-friends">
+              {shareFriends.length === 0 ? (
+                <p>No matching friends yet.</p>
+              ) : shareFriends.map((friend) => (
+                <div className="fr-share-friend" key={friend.id}>
+                  <img src={friend.avatar} alt="" />
+                  <div><strong>{friend.fullName}</strong><span>@{friend.username}</span></div>
+                  <button type="button" onClick={() => void shareToFriend(friend.id)} disabled={Boolean(sharingToId)}>
+                    {sharingToId === friend.id ? 'Sending…' : 'Send'}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="fr-copy-link" onClick={() => {
+              void navigator.clipboard?.writeText(shareUrlFor(shareReelTarget))
+                .then(() => showToast('Reel link copied.'))
+                .catch(() => showToast('Could not copy link.'));
+            }}>Copy link</button>
           </section>
         </div>
       )}
