@@ -119,26 +119,6 @@ export const StoriesTray: React.FC = () => {
           <span className="ig-story-name">Your story</span>
         </div>
 
-        {/* Reel Studio publishes a permanent public Reel, separate from 24-hour Stories. */}
-        <button
-          id="story-reel-studio-btn"
-          type="button"
-          className="feed-reel-story-studio"
-          aria-label="Open Reel Studio beta"
-          onClick={() => navigate('/reels/create')}
-        >
-          <span className="feed-reel-story-studio-orb">
-            <span>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M10 8.2 16 12l-6 3.8V8.2Z" fill="currentColor" />
-                <path d="M8 3 12 8M15 3l4 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-            </span>
-          </span>
-          <small>Reel Studio · Beta</small>
-        </button>
-
         {/* Circular Live Spaces Shortcut next to Your Story — Alive Animated Feed Logo */}
         <button
           id="story-live-spaces-btn"

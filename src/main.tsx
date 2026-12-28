@@ -11,7 +11,6 @@ import './styles/upgrades.css';
 import './styles/threads-redesign.css';
 import './styles/rebuild.css';
 import './styles/final-polish.css';
-import './styles/reels-beta.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

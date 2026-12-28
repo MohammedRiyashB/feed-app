@@ -31,14 +31,6 @@ import {
 } from './Icons';
 import { AccountSwitcherSheet } from './AccountSwitcherSheet';
 
-const ReelsBetaGlyph: React.FC = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
-    <path d="M10 8.2 16 12l-6 3.8V8.2Z" fill="currentColor" />
-    <path d="M8 3 12 8M15 3l4 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-);
-
 export const NavigationShell: React.FC = () => {
   const {
     db,
@@ -325,18 +317,6 @@ export const NavigationShell: React.FC = () => {
           >
             <ExploreIcon active={isSearch} size={25} />
           </button>
-          <button
-            id="nav-reels"
-            type="button"
-            className={`rb-rail-btn ${parsed.page === 'reels' && !parsed.create ? 'is-active' : ''}`}
-            onClick={() => go('/reels')}
-            title="Reels Beta (/reels)"
-            aria-label="Reels Beta"
-          >
-            <ReelsBetaGlyph />
-            <span className="rb-reels-rail-label">BETA</span>
-          </button>
-
 
           <button
             id="nav-create"
@@ -480,17 +460,6 @@ export const NavigationShell: React.FC = () => {
             />
           </button>
 
-          <button
-            id="mobile-reels-btn"
-            type="button"
-            className="rb-reels-beta-button"
-            aria-label="Reels Beta"
-            title="FEED Reels — Beta"
-            onClick={() => go("/reels")}
-          >
-            <ReelsBetaGlyph />
-            <span>BETA</span>
-          </button>
           <button
             id="mobile-search-btn"
             type="button"

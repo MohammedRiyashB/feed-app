@@ -12,12 +12,6 @@ import { RouterProvider, useRouter } from './context/RouterContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { resetFeedAudio, setAudioContext } from './services/musicService';
 
-const ReelsPage = lazy(() =>
-  import('./components/ReelsPage').then((m) => ({ default: m.ReelsPage }))
-);
-const ReelStudioPage = lazy(() =>
-  import('./components/ReelsPage').then((m) => ({ default: m.ReelStudioPage }))
-);
 const ActivityView = lazy(() =>
   import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
 );
@@ -382,7 +376,7 @@ const AppWorkspace: React.FC = () => {
       setAudioContext('audio-page');
       return;
     }
-    if (parsed.page === 'home' || parsed.page === 'post' || parsed.page === 'reels') {
+    if (parsed.page === 'home' || parsed.page === 'post') {
       setAudioContext('feed');
       return;
     }
@@ -578,30 +572,26 @@ const AppWorkspace: React.FC = () => {
       ? `settings-${parsed.section ?? 'index'}`
       : parsed.page === 'create'
       ? `create-${parsed.mode}-${parsed.songSlug ?? ''}-${parsed.locationName ?? ''}`
-      : parsed.page === 'reels'
-      ? (parsed.create ? 'reels-create' : 'reels')
       : parsed.page;
 
   const isChat = parsed.page === 'chat';
   const isStoryCamera = parsed.page === 'create' && parsed.mode === 'story';
-  const isReelStudio = parsed.page === 'reels' && Boolean(parsed.create);
-  const isFullPageNoNav = isStoryCamera || isReelStudio || parsed.page === 'getVerified';
+  const isFullPageNoNav = isStoryCamera || parsed.page === 'getVerified';
 
   return (
     <div
-      className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''} ${isReelStudio ? 'rb-shell--reels-studio' : ''}`}
+      className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''}`}
       data-page={isStoryCamera ? 'story' : parsed.page}
     >
       {!isFullPageNoNav && <NavigationShell />}
 
-      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''} ${isReelStudio ? 'rb-main--reels-studio' : ''}`}>
+      <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''}`}>
         {updateBanner}
         {authBanner}
         <SwipeNavShell>
           <div key={pageKey} className="rb-route-stage">
             <Suspense fallback={<PageFallback />}>
               {parsed.page === 'home' && <HomeFeed />}
-              {parsed.page === 'reels' && (parsed.create ? <ReelStudioPage /> : <ReelsPage />)}
               {parsed.page === 'explore' && <ExploreView />}
               {parsed.page === 'activity' && <ActivityView />}
               {parsed.page === 'chat' && <MessagesView />}

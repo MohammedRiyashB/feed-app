@@ -19,7 +19,6 @@ export type ParsedRoute =
   | { page: 'activity'; filter: ActivityFilter }
   | { page: 'chat'; threadId?: string; section: 'inbox' | 'requests' | 'hidden' }
   | { page: 'create'; mode: 'post' | 'story'; quotedPostId?: string; songSlug?: string; locationName?: string }
-  | { page: 'reels'; create?: boolean }
   | { page: 'post'; postId: string }
   | { page: 'audio'; slug: string }
   | { page: 'location'; slug: string }
@@ -113,8 +112,6 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
     if (second.toLowerCase() === 'hidden') return { page: 'chat', section: 'hidden' };
     return { page: 'chat', threadId: second, section: 'inbox' };
   }
-
-  if (firstLow === 'reels') return { page: 'reels', create: second?.toLowerCase() === 'create' };
 
   if (firstLow === 'create' || firstLow === 'compose') {
     const mode = second?.toLowerCase() === 'story' ? 'story' : 'post';
