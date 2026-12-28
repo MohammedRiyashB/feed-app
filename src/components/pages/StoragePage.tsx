@@ -29,6 +29,15 @@ export const StoragePage: React.FC<{ standalone?: boolean }> = ({ standalone = f
         </p>
       </section>
       <section className="fp-doc-section">
+        <h2>FEED Reels Distributed Storage — Beta</h2>
+        <p>
+          Reels use a separate distributed-storage network contract. The Reels uploader publishes only
+          after independent nodes confirm at least two durable verified copies. Until a coordinator and
+          storage nodes are connected, video publishing remains disabled; FEED does not use Firestore or
+          IndexedDB as permanent public video storage.
+        </p>
+      </section>
+      <section className="fp-doc-section">
         <h2>Media Privacy &amp; Protection</h2>
         <p>
           Right-click and long-press drag-saving on feed media are guarded inside the app interface

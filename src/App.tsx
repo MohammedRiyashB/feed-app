@@ -12,6 +12,12 @@ import { RouterProvider, useRouter } from './context/RouterContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { resetFeedAudio, setAudioContext } from './services/musicService';
 
+const ReelsPage = lazy(() =>
+  import('./components/ReelsPage').then((m) => ({ default: m.ReelsPage }))
+);
+const ReelStudioPage = lazy(() =>
+  import('./components/ReelsPage').then((m) => ({ default: m.ReelStudioPage }))
+);
 const ActivityView = lazy(() =>
   import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
 );
@@ -376,7 +382,7 @@ const AppWorkspace: React.FC = () => {
       setAudioContext('audio-page');
       return;
     }
-    if (parsed.page === 'home' || parsed.page === 'post') {
+    if (parsed.page === 'home' || parsed.page === 'post' || parsed.page === 'reels') {
       setAudioContext('feed');
       return;
     }
@@ -576,7 +582,8 @@ const AppWorkspace: React.FC = () => {
 
   const isChat = parsed.page === 'chat';
   const isStoryCamera = parsed.page === 'create' && parsed.mode === 'story';
-  const isFullPageNoNav = isStoryCamera || parsed.page === 'getVerified';
+  const isReelStudio = parsed.page === 'reels' && Boolean(parsed.create);
+  const isFullPageNoNav = isStoryCamera || isReelStudio || parsed.page === 'getVerified';
 
   return (
     <div
@@ -592,6 +599,7 @@ const AppWorkspace: React.FC = () => {
           <div key={pageKey} className="rb-route-stage">
             <Suspense fallback={<PageFallback />}>
               {parsed.page === 'home' && <HomeFeed />}
+              {parsed.page === 'reels' && (parsed.create ? <ReelStudioPage /> : <ReelsPage />)}
               {parsed.page === 'explore' && <ExploreView />}
               {parsed.page === 'activity' && <ActivityView />}
               {parsed.page === 'chat' && <MessagesView />}
