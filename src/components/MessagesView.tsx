@@ -169,6 +169,9 @@ export const MessagesView: React.FC = () => {
   const lastScreenshotAlertRef = useRef<number>(0);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const lastScrollThreadRef = useRef<string>('');
+  const nearBottomRef = useRef<boolean>(true);
   const [showDetails, setShowDetails] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [activeActionMsgId, setActiveActionMsgId] = useState<string | null>(null);
@@ -445,8 +448,31 @@ export const MessagesView: React.FC = () => {
   }, [activeThread, mobileShowChat, markThreadRead]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeThread?.id, activeThread?.messages.length]);
+    const el = chatScrollRef.current;
+    if (!el || !activeThread?.id) return;
+    const isNewThread = lastScrollThreadRef.current !== activeThread.id;
+    lastScrollThreadRef.current = activeThread.id;
+    const snapBottom = (smooth: boolean) => {
+      if (!chatScrollRef.current) return;
+      const target = chatScrollRef.current;
+      if (smooth) {
+        target.scrollTo({ top: target.scrollHeight, behavior: 'smooth' });
+      } else {
+        target.scrollTop = target.scrollHeight;
+      }
+      setShowScrollBottom(false);
+      setShowScrollTop(target.scrollTop > 220);
+      nearBottomRef.current = true;
+    };
+    if (isNewThread) {
+      requestAnimationFrame(() => snapBottom(false));
+      const t = window.setTimeout(() => snapBottom(false), 120);
+      return () => window.clearTimeout(t);
+    }
+    if (nearBottomRef.current) {
+      requestAnimationFrame(() => snapBottom(true));
+    }
+  }, [activeThread?.id, activeThread?.messages.length, mobileShowChat]);
 
   // Hydrate per-thread disappearing message timer
   useEffect(() => {
@@ -870,10 +896,20 @@ export const MessagesView: React.FC = () => {
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     setShowScrollBottom(distance > 140);
+    setShowScrollTop(el.scrollTop > 220);
+    nearBottomRef.current = distance < 120;
   };
 
   const scrollToBottom = () => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  };
+
+  const scrollToTop = () => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const addableFriends = useMemo(() => {
@@ -2222,7 +2258,17 @@ export const MessagesView: React.FC = () => {
               </div>
             )}
 
-            {/* Scroll-to-bottom floating pill when scrolled up */}
+            {/* Scroll-to-top & Scroll-to-bottom floating controls */}
+            {showScrollTop && (
+              <button
+                type="button"
+                className="msg-scroll-top-btn"
+                aria-label="Scroll to top of chat"
+                onClick={scrollToTop}
+              >
+                <ChevronIcon dir="up" size={20} />
+              </button>
+            )}
             {showScrollBottom && (
               <button
                 type="button"

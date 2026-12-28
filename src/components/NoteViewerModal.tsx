@@ -9,6 +9,7 @@ import {
   type UserNote,
 } from '../services/notesService';
 import {
+  playSongForSource,
   stopSongPreview,
   subscribeSongPlayer,
   toggleSongPreview,
@@ -56,6 +57,9 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
   useEffect(() => {
     if (!note) return;
     setReply('');
+    if (note.song?.previewUrl) {
+      playSongForSource(note.song, `note:${note.userId}`, true);
+    }
     return () => {
       stopSongPreview();
     };

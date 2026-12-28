@@ -6,6 +6,7 @@ import {
   type UserNote,
 } from '../services/notesService';
 import { LocationPinIcon, MusicNoteIcon } from './Icons';
+import { playSongForSource } from '../services/musicService';
 
 interface NotesTrayProps {
   currentUser: User;
@@ -122,8 +123,14 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
           type="button"
           className="fn-chip"
           onClick={() => {
-            if (myNote) onOpenMyNote(myNote);
-            else onOpenComposer();
+            if (myNote) {
+              if (myNote.song?.previewUrl) {
+                playSongForSource(myNote.song, `note:${myNote.userId}`, true);
+              }
+              onOpenMyNote(myNote);
+            } else {
+              onOpenComposer();
+            }
           }}
           aria-label={myNote ? 'View your note' : 'Create a note'}
         >
@@ -160,7 +167,12 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
               key={note.userId}
               type="button"
               className={`fn-chip ${note.audience === 'close_friends' ? 'is-close' : ''}`}
-              onClick={() => onOpenNote(note)}
+              onClick={() => {
+                if (note.song?.previewUrl) {
+                  playSongForSource(note.song, `note:${note.userId}`, true);
+                }
+                onOpenNote(note);
+              }}
               aria-label={`View note from ${displayName}`}
             >
               {renderBubble(note, false)}
