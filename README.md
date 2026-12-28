@@ -2,15 +2,16 @@
 
 Standalone signed Android app (`com.bmrinc.feed`) for **Feed** (`https://feedmedia.web.app/`), built for **Android 9 (API 28) through Android 15/16 (API 35+)** using pure Android SDK 35 tooling (`aapt2` + `javac` + `d8` + `zipalign` + `apksigner`).
 
-## Latest Release: `Feed-v2.0.2-release.apk` (~2.4 MB, `versionCode 4`)
-Fixes in-app Google Sign-In and adds dedicated offline-bundled Info & Founder pages:
-- **Native Android Google Account Picker** (`AccountManager.newChooseAccountIntent`) — tapping **Log in with Google** opens the system `"Choose an account to continue to Feed"` bottom sheet listing device Google accounts for easy one-tap login.
-- **Fixed WebView Google OAuth Popup** — enables `CookieManager` third-party cookies + persistent `flush()` on page finish/pause/destroy, strips `; wv` / `Version/...` / `FeedAndroid/...` so Google sees a clean Chrome Mobile User-Agent, uses `setSupportMultipleWindows(false)` inside the OAuth popup so redirects complete cleanly, and wraps the popup in a themed safe-top dialog with a progress bar and `×` close button.
-- **Dedicated Pages Bundled Offline** — includes `/about`, `/founder` (with local `founder.webp` portrait), `/help`, `/privacy`, `/terms`, `/storage`, and `/verified` matching the live website (`https://feedmedia.web.app/`).
-- **Same Signing Certificate** as `v2.0.0` / `v2.0.1` (`SHA-256: 7e81fbf1117067a6b2e359db525d732c72f96b7436fca43e80b356fc42c7da24`) — installs cleanly directly over `v2.0.1`!
+## Latest Release: `Feed-v2.0.3-release.apk` (~2.4 MB, `versionCode 5`)
+Adds **Chrome / default-browser Google Sign-In handoff** with SHA-256 deep-link verification (plus all latest OTA web features bundled):
+- **Default Browser OAuth Handoff (`FeedBridge.openExternalBrowser`)** — tapping **Log in with Google** automatically opens your default system browser (Chrome, Brave, Samsung Internet, etc.) at `https://feedmedia.web.app/auth-handoff`, strictly excluding `com.bmrinc.feed` so there is no app-chooser loop.
+- **Cryptographic Deep-Link Return (`feed://auth-callback` + `intent://` fallback)** — protects every login with CSPRNG `state` + `SHA-256(state)` (`state_hash`), one-time `nonce`, 180s expiry (`exp`), and `SHA-256` payload integrity hash (`hash`). Returning into the app dispatches `feed:auth-callback` live to `onNewIntent` (preserving both `?query` and `#fragment` on cold start too) and signs in via Firebase `signInWithCredential`.
+- **Includes Latest Web Features:** Blue scalloped verification badge next to display names, free 1-year glassmorphism claim pill + 30s `/get-verified` page, standalone separate `/about`, `/founder`, `/help`, `/privacy`, `/terms`, `/storage`, `/verified` pages, and reply-modal music pill cleanup.
+- **Same Signing Certificate** as `v2.0.0` / `v2.0.1` / `v2.0.2` (`SHA-256: 7e81fbf1117067a6b2e359db525d732c72f96b7436fca43e80b356fc42c7da24`) — upgrades cleanly directly over `v2.0.2`!
 
 ## Files on this branch
-- `Feed-v2.0.2-release.apk` — Latest signed release APK (`2.4 MB`, `versionCode 4`)
+- `Feed-v2.0.3-release.apk` — Latest signed release APK (`2.4 MB`, `versionCode 5`)
+- `Feed-v2.0.2-release.apk` — Previous `v2.0.2` archive
 - `Feed-v2.0.1-release.apk` — Previous `v2.0.1` archive
 - `Feed-v2.0.0-release.apk` — Previous `v2.0.0` archive
 - `Feed-v1.0.0-release.apk` — Original `v1.0.0` archive

@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "2.0.2",
-  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.2-release.apk",
-  "notes": "Dedicated About, Founder, Help, Privacy, Terms, Storage & Verified pages, plus native Android Google account picker and WebView OAuth cookie fixes.",
+  "versionCode": 5,
+  "versionName": "2.0.3",
+  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.3-release.apk",
+  "notes": "Chrome/default-browser Google Sign-In with SHA-256 state hash, nonce, and automatic feed://auth-callback deep-link return, plus free 1-year blue verification badge and standalone legal/info pages.",
   "mandatory": false
 }
