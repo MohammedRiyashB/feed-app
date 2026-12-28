@@ -445,6 +445,10 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
 
   useEffect(() => { activeSpaceIdRef.current = activeSpaceId; }, [activeSpaceId]);
   useEffect(() => { canSpeakRef.current = canSpeak; }, [canSpeak]);
+  useEffect(() => {
+    const track = micStreamRef.current?.getAudioTracks()[0];
+    if (track) track.enabled = canSpeak && !micMuted;
+  }, [activeSpaceId, canSpeak, micMuted]);
 
   const closeSpacePeer = (peerId: string) => {
     const pc = spacePeerConnectionsRef.current.get(peerId);
