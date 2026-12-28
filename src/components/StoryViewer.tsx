@@ -588,7 +588,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
                         openProfile(activeUser.id);
                       }}
                     >
-                      {highlight ? highlight.title : activeUser.username}
+                      {highlight ? highlight.title : activeUser.fullName}
                     </button>
                     {activeUser.verified && <VerifiedBadge size={12} />}
                     <span className="tr-story-age">{activeStory.createdAt}</span>

@@ -18,7 +18,6 @@ import {
 } from './Icons';
 import { RichText } from './RichText';
 import { SmartAutocomplete } from './SmartAutocomplete';
-import { SongPill } from './SongPill';
 import { extractSongFromCaption } from '../services/musicService';
 
 const CreateStudioModal = lazy(() =>
@@ -156,7 +155,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
   const quotedAuthor = quotedPost ? getUser(quotedPost.userId) : undefined;
   const pollTotal = post.poll ? Object.keys(post.poll.votes).length : 0;
   const myVote = post.poll ? post.poll.votes[currentUser.id] : undefined;
-  const { text: cleanCaption, song: attachedSong } = extractSongFromCaption(post.caption);
+  const { text: cleanCaption } = extractSongFromCaption(post.caption);
   const quotedCleanCaption = quotedPost ? extractSongFromCaption(quotedPost.caption).text : '';
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -291,7 +290,6 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                   <RichText text={cleanCaption} />
                 </div>
               )}
-              {attachedSong && <SongPill song={attachedSong} />}
 
               {post.topic && (
                 <button
@@ -376,10 +374,11 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                         <button
                           type="button"
                           className="ig-username"
-                          style={{ marginRight: 6 }}
+                          style={{ marginRight: 6, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           onClick={() => openProfile(commenter.id)}
                         >
-                          {commenter.username}
+                          <span>{commenter.fullName}</span>
+                          {commenter.verified && <VerifiedBadge size={12} />}
                         </button>
                         <RichText text={c.text} />
                         <div style={{ fontSize: 12, color: 'var(--ig-text-secondary)', marginTop: 3 }}>

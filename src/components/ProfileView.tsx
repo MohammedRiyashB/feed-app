@@ -246,9 +246,23 @@ export const ProfileView: React.FC = () => {
       <header className="hy-prof-head">
         <div className="hy-prof-top">
           <div className="hy-prof-id">
-            <h1 className="hy-prof-name">
+            <h1 className="hy-prof-name hy-prof-name--verify-row">
               <span>{user.fullName}</span>
-              {user.verified && <VerifiedBadge size={18} />}
+              {user.verified ? (
+                <span className="fv-badge-pop">
+                  <VerifiedBadge size={19} />
+                </span>
+              ) : isMe ? (
+                <button
+                  id="claim-free-badge-btn"
+                  type="button"
+                  className="fv-claim-glass"
+                  onClick={() => navigate('/get-verified')}
+                >
+                  <VerifiedBadge size={13} />
+                  <span>Get verification badge for free 1 year</span>
+                </button>
+              ) : null}
             </h1>
             <p className="hy-prof-handle">@{user.username}</p>
             {user.category && <span className="hy-prof-badge">{user.category}</span>}

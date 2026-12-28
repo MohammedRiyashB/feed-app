@@ -1502,7 +1502,7 @@ export const SettingsView: React.FC = () => {
               </button>
               <button type="button" className="tr-srow" onClick={() => navigate('/terms')}>
                 <span className="tr-srow-icon"><InfoIcon size={19} /></span>
-                <span className="tr-srow-label">Terms of Use</span>
+                <span className="tr-srow-label">Terms &amp; Conditions</span>
                 <ChevronIcon dir="right" size={16} />
               </button>
               <button type="button" className="tr-srow" onClick={() => navigate('/storage')}>

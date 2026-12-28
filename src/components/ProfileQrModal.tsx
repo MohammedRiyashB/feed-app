@@ -539,9 +539,12 @@ export const ProfileQrModal: React.FC<{ userId: string }> = ({ userId }) => {
                 className="qr-canvas"
                 aria-label={`Binary QR code for @${user.username}`}
               />
-              <div className="qr-username-row">
-                <strong>@{user.username}</strong>
-                {user.verified && <VerifiedBadge size={14} />}
+              <div className="qr-username-row" style={{ flexDirection: 'column', gap: 2 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <strong>{user.fullName}</strong>
+                  {user.verified && <VerifiedBadge size={14} />}
+                </span>
+                <small style={{ color: 'var(--rb-ink-2, #8e8e96)', fontSize: 12 }}>@{user.username}</small>
               </div>
             </div>
 

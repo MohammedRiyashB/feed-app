@@ -66,8 +66,29 @@ const SpacesPage = lazy(() =>
 const CommunitiesPage = lazy(() =>
   import('./components/CommunitiesPage').then((m) => ({ default: m.CommunitiesPage }))
 );
-const InfoPage = lazy(() =>
-  import('./components/InfoPages').then((m) => ({ default: m.InfoPage }))
+const AboutPage = lazy(() =>
+  import('./components/pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const FounderPage = lazy(() =>
+  import('./components/pages/FounderPage').then((m) => ({ default: m.FounderPage }))
+);
+const HelpPage = lazy(() =>
+  import('./components/pages/HelpPage').then((m) => ({ default: m.HelpPage }))
+);
+const PrivacyPage = lazy(() =>
+  import('./components/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage }))
+);
+const TermsPage = lazy(() =>
+  import('./components/pages/TermsPage').then((m) => ({ default: m.TermsPage }))
+);
+const StoragePage = lazy(() =>
+  import('./components/pages/StoragePage').then((m) => ({ default: m.StoragePage }))
+);
+const VerifiedInfoPage = lazy(() =>
+  import('./components/pages/VerifiedInfoPage').then((m) => ({ default: m.VerifiedInfoPage }))
+);
+const GetVerifiedPage = lazy(() =>
+  import('./components/pages/GetVerifiedPage').then((m) => ({ default: m.GetVerifiedPage }))
 );
 
 const PageFallback: React.FC = () => (
@@ -216,7 +237,9 @@ const AppWorkspace: React.FC = () => {
       void import('./components/DedicatedPages');
       void import('./components/StoryViewer');
       void import('./components/SettingsView');
-      void import('./components/InfoPages');
+      void import('./components/pages/GetVerifiedPage');
+      void import('./components/pages/AboutPage');
+      void import('./components/pages/FounderPage');
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -349,6 +372,27 @@ const AppWorkspace: React.FC = () => {
     );
   }
 
+  const renderInfoTopic = (topic: string, standalone: boolean) => {
+    switch (topic) {
+      case 'about':
+        return <AboutPage standalone={standalone} />;
+      case 'founder':
+        return <FounderPage standalone={standalone} />;
+      case 'help':
+        return <HelpPage standalone={standalone} />;
+      case 'privacy':
+        return <PrivacyPage standalone={standalone} />;
+      case 'terms':
+        return <TermsPage standalone={standalone} />;
+      case 'storage':
+        return <StoragePage standalone={standalone} />;
+      case 'verified':
+        return <VerifiedInfoPage standalone={standalone} />;
+      default:
+        return <AboutPage standalone={standalone} />;
+    }
+  };
+
   if (!authUser) {
     if (parsed.page === 'info') {
       return (
@@ -356,7 +400,7 @@ const AppWorkspace: React.FC = () => {
           {updateBanner}
           {authBanner}
           <Suspense fallback={<PageFallback />}>
-            <InfoPage topic={parsed.topic} standalone />
+            {renderInfoTopic(parsed.topic, true)}
           </Suspense>
           {toast && (
             <div className="ig-toast" role="status" aria-live="polite">
@@ -391,6 +435,8 @@ const AppWorkspace: React.FC = () => {
       ? `insights-${parsed.postId ?? 'all'}`
       : parsed.page === 'info'
       ? `info-${parsed.topic}`
+      : parsed.page === 'getVerified'
+      ? 'get-verified'
       : parsed.page === 'profile'
       ? `profile-${parsed.username ?? parsed.userId ?? 'me'}-${parsed.sub ?? 'view'}`
       : parsed.page === 'settings'
@@ -401,13 +447,14 @@ const AppWorkspace: React.FC = () => {
 
   const isChat = parsed.page === 'chat';
   const isStoryCamera = parsed.page === 'create' && parsed.mode === 'story';
+  const isFullPageNoNav = isStoryCamera || parsed.page === 'getVerified';
 
   return (
     <div
       className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''}`}
       data-page={isStoryCamera ? 'story' : parsed.page}
     >
-      {!isStoryCamera && <NavigationShell />}
+      {!isFullPageNoNav && <NavigationShell />}
 
       <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''}`}>
         {updateBanner}
@@ -420,7 +467,8 @@ const AppWorkspace: React.FC = () => {
               {parsed.page === 'activity' && <ActivityView />}
               {parsed.page === 'chat' && <MessagesView />}
               {parsed.page === 'settings' && <SettingsView />}
-              {parsed.page === 'info' && <InfoPage topic={parsed.topic} />}
+              {parsed.page === 'info' && renderInfoTopic(parsed.topic, false)}
+              {parsed.page === 'getVerified' && <GetVerifiedPage />}
               {parsed.page === 'post' && <PostPermalinkPage postId={parsed.postId} />}
               {parsed.page === 'audio' && <SongPage slug={parsed.slug} />}
               {parsed.page === 'location' && <LocationPage locationSlug={parsed.slug} />}
