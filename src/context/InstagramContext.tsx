@@ -319,10 +319,55 @@ function validateUsernameInput(raw: string): { normalized: string; error?: strin
 }
 
 async function isUsernameTakenOnServer(handle: string, excludeUid?: string): Promise<boolean> {
-  const snap = await getDocsFromServer(
-    query(collection(firestoreDb, 'users'), where('username', '==', handle))
-  );
-  return snap.docs.some((d) => d.id !== excludeUid);
+  const clean = handle.trim().toLowerCase();
+  if (!clean) return false;
+
+  // 1) Public atomic lock doc lookup (works even while signed out on /signup)
+  try {
+    const lockSnap = await getDocFromServer(doc(firestoreDb, 'usernames', clean));
+    if (lockSnap.exists()) {
+      const ownerUid = String(lockSnap.data()?.uid || '');
+      if (ownerUid && ownerUid !== excludeUid) {
+        return true;
+      }
+    }
+  } catch {
+    // Rules/offline fallback: continue to /users query when authenticated
+  }
+
+  // 2) Authenticated /users query catches legacy accounts created before /usernames docs
+  if (auth.currentUser) {
+    const snap = await getDocsFromServer(
+      query(collection(firestoreDb, 'users'), where('username', '==', clean))
+    );
+    if (snap.docs.some((d) => d.id !== excludeUid)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function claimUsernameLock(handle: string, uid: string): Promise<boolean> {
+  const clean = handle.trim().toLowerCase();
+  try {
+    await setDoc(doc(firestoreDb, 'usernames', clean), {
+      uid,
+      createdAtMs: Math.floor(Date.now()),
+    });
+    return true;
+  } catch (err) {
+    // If lock already exists for someone else, report conflict clearly
+    try {
+      const existing = await getDocFromServer(doc(firestoreDb, 'usernames', clean));
+      if (existing.exists() && String(existing.data()?.uid || '') !== uid) {
+        return false;
+      }
+    } catch {
+      // Rules not yet allowing /usernames writes or temporary offline error
+    }
+    console.warn('claimUsernameLock warning:', err);
+    return true;
+  }
 }
 
 async function pickUniqueUsernameOnServer(baseHandle: string, uid: string): Promise<string> {
@@ -1525,18 +1570,34 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       const cleanHandle = usernameCheck.normalized;
 
+      // 1) Check public /usernames/{handle} BEFORE creating a Firebase Auth account
+      try {
+        const preTaken = await isUsernameTakenOnServer(cleanHandle);
+        if (preTaken) {
+          const msg = `Username "@${cleanHandle}" is already taken. Please try another.`;
+          return { ok: false, field: 'username', error: msg };
+        }
+      } catch {
+        // Proceed and re-verify once authenticated
+      }
+
       signupGuardRef.current = true;
       let createdUser: FirebaseUser | null = null;
       try {
         const cred = await createUserWithEmailAndPassword(auth, email, payload.password);
         createdUser = cred.user;
 
-        // Verify uniqueness live on Firestore server right after auth session is established
+        // 2) Verify uniqueness live on BOTH /usernames lock and /users collection
         let taken = false;
         try {
           taken = await isUsernameTakenOnServer(cleanHandle, cred.user.uid);
         } catch (checkErr) {
           console.warn('Username availability check error:', checkErr);
+        }
+
+        if (!taken) {
+          const locked = await claimUsernameLock(cleanHandle, cred.user.uid);
+          if (!locked) taken = true;
         }
 
         if (taken) {
@@ -1598,6 +1659,16 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           } catch {
             await signOut(auth).catch(() => {});
           }
+        }
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: string }).code)
+            : '';
+        if (code === 'auth/email-already-in-use' || code === 'auth/invalid-email') {
+          return { ok: false, field: 'email', error: mapAuthErrorMessage(err) };
+        }
+        if (code === 'auth/weak-password') {
+          return { ok: false, field: 'password', error: mapAuthErrorMessage(err) };
         }
         return { ok: false, error: mapAuthErrorMessage(err) };
       } finally {
@@ -2962,15 +3033,13 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (fsUsers.some((u) => u.id !== myUid && u.username.toLowerCase() === handle)) {
         return { available: false, normalized: handle, error: `Username "@${handle}" is already taken.` };
       }
-      if (myUid) {
-        try {
-          const taken = await isUsernameTakenOnServer(handle, myUid);
-          if (taken) {
-            return { available: false, normalized: handle, error: `Username "@${handle}" is already taken.` };
-          }
-        } catch {
-          // If offline, rely on local cache check above
+      try {
+        const taken = await isUsernameTakenOnServer(handle, myUid);
+        if (taken) {
+          return { available: false, normalized: handle, error: `Username "@${handle}" is already taken.` };
         }
+      } catch {
+        // If offline, rely on local cache check above
       }
       return { available: true, normalized: handle };
     },
