@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { useRouter } from '../context/RouterContext';
 import {
   AlertCircleIcon,
   InstagramGlyph,
@@ -27,34 +28,46 @@ const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 const CURRENT_YEAR = 2026;
 const YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 
-const FOOTER_INFO_TOPICS: Record<string, { title: string; body: string }> = {
-  About: {
-    title: 'About Feed',
-    body: 'Feed combines fast posts and threads, photo sharing, 24-hour stories, polls, reposts, and real-time direct messaging in one clean app.',
-  },
-  Help: {
-    title: 'Help',
-    body: 'Sign in with Google or email and password, or select "Forgot password?" to receive a password reset link by email.',
-  },
-  Privacy: {
-    title: 'Privacy',
-    body: 'Accounts are authenticated via Firebase Authentication, and user profiles, posts, stories, and messages are secured with Firestore rules. Private birthdates are never displayed on public profiles.',
-  },
-  Terms: {
-    title: 'Terms',
-    body: 'Only upload photos and messages you own or have permission to share. Respect other members and keep conversations safe.',
-  },
-  Storage: {
-    title: 'Media Storage',
-    body: 'Photos are automatically optimized so they save quickly on the free tier. Optional UploadThing integration supports full-resolution cloud uploads.',
-  },
-  Verified: {
-    title: 'Verified Accounts',
-    body: 'Verified badges help identify authentic creators and community profiles across Feed.',
-  },
-};
+const COMPACT_FOOTER_LINKS: { label: string; path: string }[] = [
+  { label: 'About', path: '/about' },
+  { label: 'Founder', path: '/founder' },
+  { label: 'Help', path: '/help' },
+  { label: 'Privacy', path: '/privacy' },
+  { label: 'Terms', path: '/terms' },
+  { label: 'Storage', path: '/storage' },
+];
 
-const COMPACT_FOOTER_LINKS = ['About', 'Help', 'Privacy', 'Terms', 'Storage'];
+type NativePickResult = { email?: string; cancelled?: boolean; fallback?: boolean };
+
+function pickNativeGoogleAccount(): Promise<NativePickResult> {
+  const bridge = (
+    window as Window & { FeedAndroid?: { pickGoogleAccount?: () => void } }
+  ).FeedAndroid;
+  if (!bridge?.pickGoogleAccount) {
+    return Promise.resolve({ fallback: true });
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (res: NativePickResult) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('feed:google-account', onPick);
+      window.clearTimeout(timer);
+      resolve(res);
+    };
+    const onPick = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativePickResult>).detail;
+      finish(detail || { fallback: true });
+    };
+    const timer = window.setTimeout(() => finish({ fallback: true }), 45_000);
+    window.addEventListener('feed:google-account', onPick);
+    try {
+      bridge.pickGoogleAccount?.();
+    } catch {
+      finish({ fallback: true });
+    }
+  });
+}
 
 const GoogleColorIcon: React.FC = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -95,6 +108,7 @@ const EyeIcon: React.FC<{ open: boolean }> = ({ open }) => (
 );
 
 export const AuthGateView: React.FC = () => {
+  const { navigate } = useRouter();
   const {
     db,
     authScreenMode,
@@ -117,7 +131,6 @@ export const AuthGateView: React.FC = () => {
   const [birthDay, setBirthDay] = useState('');
   const [birthYear, setBirthYear] = useState('');
   const [showBirthdayDialog, setShowBirthdayDialog] = useState(false);
-  const [activeInfoTopic, setActiveInfoTopic] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
@@ -135,16 +148,15 @@ export const AuthGateView: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!showBirthdayDialog && !activeInfoTopic) return;
+    if (!showBirthdayDialog) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowBirthdayDialog(false);
-        setActiveInfoTopic(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showBirthdayDialog, activeInfoTopic]);
+  }, [showBirthdayDialog]);
 
   const canSubmitLogin = useMemo(
     () => loginId.trim().length > 0 && loginPassword.length > 0 && !submitting,
@@ -157,8 +169,10 @@ export const AuthGateView: React.FC = () => {
     setResetFieldError(null);
     setResetSent(false);
     setShowBirthdayDialog(false);
-    setActiveInfoTopic(null);
     setAuthScreenMode(nextMode);
+    navigate(
+      nextMode === 'signup' ? '/signup' : nextMode === 'forgot' ? '/forgot-password' : '/login'
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -252,66 +266,34 @@ export const AuthGateView: React.FC = () => {
   const handleGoogleContinue = async () => {
     setErrorMsg(null);
     setSubmitting(true);
-    const user = await signInWithGoogle();
-    setSubmitting(false);
-    if (!user) {
-      setErrorMsg('Google Sign-In was cancelled or blocked by your browser.');
+    try {
+      const pick = await pickNativeGoogleAccount();
+      if (pick.cancelled) {
+        setSubmitting(false);
+        return;
+      }
+      const user = await signInWithGoogle(pick.email || undefined);
+      setSubmitting(false);
+      if (!user) {
+        setErrorMsg('Google Sign-In could not complete. Please try again.');
+      }
+    } catch {
+      setSubmitting(false);
+      setErrorMsg('Google Sign-In could not complete. Please try again.');
     }
   };
 
-  const activeInfo = activeInfoTopic ? FOOTER_INFO_TOPICS[activeInfoTopic] : null;
-
-  const renderInfoDialog = () =>
-    activeInfo ? (
-      <div
-        className="ig-modal-backdrop"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="footer-info-title"
-        onClick={() => setActiveInfoTopic(null)}
-      >
-        <div className="ig-modal-card ig-auth-info-dialog" onClick={(e) => e.stopPropagation()}>
-          <div className="ig-modal-header">
-            <span />
-            <h2 id="footer-info-title" style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
-              {activeInfo.title}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setActiveInfoTopic(null)}
-              aria-label="Close"
-              style={{ fontSize: 20, color: 'var(--ig-text-secondary)' }}
-            >
-              ×
-            </button>
-          </div>
-          <div style={{ padding: '18px 20px', fontSize: 14, lineHeight: 1.5, color: 'var(--ig-text-secondary)' }}>
-            {activeInfo.body}
-          </div>
-          <div style={{ padding: '0 20px 18px' }}>
-            <button
-              type="button"
-              className="ig-auth-pill ig-auth-pill--primary"
-              onClick={() => setActiveInfoTopic(null)}
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      </div>
-    ) : null;
-
-  const renderFooter = (links: string[]) => (
+  const renderFooter = (links: { label: string; path: string }[]) => (
     <footer className="ig-auth-footer">
       <div className="ig-auth-footer__links">
-        {links.map((label) => (
+        {links.map((item) => (
           <button
-            key={label}
+            key={item.path}
             type="button"
             className="ig-auth-footer__link"
-            onClick={() => setActiveInfoTopic(label)}
+            onClick={() => navigate(item.path)}
           >
-            {label}
+            {item.label}
           </button>
         ))}
       </div>
@@ -331,7 +313,6 @@ export const AuthGateView: React.FC = () => {
 
         <span>© 2026 Feed</span>
       </div>
-      {renderInfoDialog()}
     </footer>
   );
 
@@ -560,8 +541,23 @@ export const AuthGateView: React.FC = () => {
               </div>
 
               <p className="ig-auth-legal-copy">
-                By tapping Submit, you agree to create an account under Feed&apos;s Terms, Privacy
-                Policy, and Cookies Policy.
+                By tapping Submit, you agree to create an account under Feed&apos;s{' '}
+                <button
+                  type="button"
+                  className="tr-auth-inline-link"
+                  onClick={() => navigate('/terms')}
+                >
+                  Terms
+                </button>{' '}
+                and{' '}
+                <button
+                  type="button"
+                  className="tr-auth-inline-link"
+                  onClick={() => navigate('/privacy')}
+                >
+                  Privacy Policy
+                </button>
+                .
               </p>
 
               {errorMsg && (
@@ -744,11 +740,11 @@ export const AuthGateView: React.FC = () => {
 
         <p className="tr-auth-terms">
           By continuing, you agree to our{' '}
-          <button type="button" className="tr-auth-inline-link" onClick={() => setActiveInfoTopic('Terms')}>
+          <button type="button" className="tr-auth-inline-link" onClick={() => navigate('/terms')}>
             terms
           </button>{' '}
           and{' '}
-          <button type="button" className="tr-auth-inline-link" onClick={() => setActiveInfoTopic('Privacy')}>
+          <button type="button" className="tr-auth-inline-link" onClick={() => navigate('/privacy')}>
             policies
           </button>
           .
@@ -846,9 +842,20 @@ export const AuthGateView: React.FC = () => {
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-      </main>
 
-      {renderInfoDialog()}
+        <nav className="tr-auth-footer" aria-label="Feed information links">
+          {COMPACT_FOOTER_LINKS.map((item) => (
+            <button
+              key={item.path}
+              type="button"
+              className="tr-auth-footer-link"
+              onClick={() => navigate(item.path)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </main>
     </div>
   );
 };

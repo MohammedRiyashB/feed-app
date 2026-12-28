@@ -56,7 +56,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({ open
     if (acct.provider === 'google') {
       await signOutAccount();
       showToast(`Choose ${acct.email || acct.username} in Google Sign-In`);
-      await signInWithGoogle();
+      await signInWithGoogle(acct.email || undefined);
     } else {
       stageSwitchEmail(acct.email);
       await signOutAccount();

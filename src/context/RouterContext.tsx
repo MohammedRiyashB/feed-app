@@ -4,6 +4,15 @@ import type { SettingsSectionId } from './SettingsContext';
 
 export type ActivityFilter = 'all' | 'follows' | 'replies' | 'reposts' | 'mentions' | 'likes';
 
+export type InfoTopic =
+  | 'about'
+  | 'founder'
+  | 'help'
+  | 'privacy'
+  | 'terms'
+  | 'storage'
+  | 'verified';
+
 export type ParsedRoute =
   | { page: 'home'; tab: string }
   | { page: 'explore'; query: string }
@@ -20,6 +29,7 @@ export type ParsedRoute =
   | { page: 'closeFriends' }
   | { page: 'spaces'; spaceId?: string; create?: boolean }
   | { page: 'communities'; communityId?: string }
+  | { page: 'info'; topic: InfoTopic }
   | { page: 'settings'; section?: SettingsSectionId }
   | {
       page: 'profile';
@@ -132,6 +142,22 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
       communityId: second || undefined,
     };
   }
+
+  if (firstLow === 'about') return { page: 'info', topic: 'about' };
+  if (firstLow === 'founder') return { page: 'info', topic: 'founder' };
+  if (firstLow === 'help' || firstLow === 'support' || firstLow === 'faq') {
+    return { page: 'info', topic: 'help' };
+  }
+  if (firstLow === 'privacy' || firstLow === 'privacy-policy') {
+    return { page: 'info', topic: 'privacy' };
+  }
+  if (firstLow === 'terms' || firstLow === 'terms-of-use' || firstLow === 'tos') {
+    return { page: 'info', topic: 'terms' };
+  }
+  if (firstLow === 'storage' || firstLow === 'media-storage') {
+    return { page: 'info', topic: 'storage' };
+  }
+  if (firstLow === 'verified') return { page: 'info', topic: 'verified' };
 
   if (firstLow === 'settings') {
     if (!second) return { page: 'settings', section: undefined };
