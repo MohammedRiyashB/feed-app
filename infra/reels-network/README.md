@@ -34,6 +34,7 @@ Edit .env:
 - Set API_DOMAIN and GATEWAY_DOMAIN to DNS names pointing to this server.
 - Set CLUSTER_SECRET to a private 32-byte hex secret (generate with openssl rand -hex 32).
 - Set CLUSTER_API_PASSWORD to a strong random password (generate with openssl rand -base64 32).
+- Set IPFS_STORAGE_MAX to a limit that fits the bootstrap node's available disk. It is a per-node ceiling, not preallocated space.
 - Keep CLUSTER_TRUSTED_PEERS=* only when the cluster secret is shared exclusively with approved node operators.
 - Keep MIN_REPLICAS=2 and TARGET_REPLICAS=3 for the initial network.
 
@@ -63,6 +64,7 @@ On the operator host, copy operator-node/.env.example to .env, set:
 - CLUSTER_SECRET to the private cluster secret.
 - CLUSTER_PEER_ADDRESSES to a JSON array containing the bootstrap multiaddress.
 - CLUSTER_TRUSTED_PEERS to the trusted-peer policy supplied by the cluster administrator.
+- IPFS_STORAGE_MAX to the amount of local disk this operator is willing to dedicate.
 
 Then start the peer:
 
@@ -99,7 +101,7 @@ The API health result should show at least 2 online peers before uploads are ena
 - Treat CLUSTER_SECRET as a cluster-admin credential when using wildcard trusted peers. Do not publish it in a public config file or give it to unvetted operators.
 - Restrict SSH and Docker access on every node. Keep Docker and images patched.
 - Use a disk with enough free capacity for the node's allocated replicas. Monitor free space and bandwidth; configure filesystem / volume quotas at the host level.
-- Keep the coordinator's data/coordinator volume. It stores upload sessions and temporary chunk staging, not the permanent media library. Incomplete uploads expire after 24 hours.
+- Keep the coordinator's data/coordinator volume. It stores upload sessions and temporary chunk staging, not the permanent media library. Incomplete uploads expire after 24 hours. The API checks for roughly 2.2x the video size in free staging space and caps each account at 3 active upload sessions.
 - Back up each operator's peer identity and cluster metadata volumes. Never copy one peer's identity volume to a second machine.
 - Set up alerts for peer count, pin errors, free disk, gateway health, and replication below 2.
 - Add moderation and deletion workflows before opening uploads to the public. Unpinning public user content must follow FEED's user deletion, reporting, and legal-retention rules.

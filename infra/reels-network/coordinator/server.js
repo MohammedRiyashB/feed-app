@@ -1,10 +1,8 @@
 import express from 'express';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, stat, writeFile, open } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, stat, statfs, writeFile, open, readdir } from 'node:fs/promises';
 import { openAsBlob } from 'node:fs';
 import path from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { applicationDefault, cert, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import {
@@ -27,6 +25,8 @@ const TARGET_REPLICAS = Math.max(MIN_REPLICAS, Number(process.env.TARGET_REPLICA
 const SESSION_TTL_MS = Number(process.env.SESSION_TTL_MS || 24 * 60 * 60 * 1000);
 const PIN_WAIT_MS = Number(process.env.PIN_WAIT_MS || 180_000);
 const PIN_POLL_MS = Number(process.env.PIN_POLL_MS || 2_500);
+const MAX_ACTIVE_SESSIONS_PER_USER = Number(process.env.MAX_ACTIVE_SESSIONS_PER_USER || 3);
+const STAGING_FREE_SPACE_FACTOR = Number(process.env.STAGING_FREE_SPACE_FACTOR || 2.2);
 const CLUSTER_API_URL = process.env.CLUSTER_API_URL || 'http://cluster:9094';
 const CLUSTER_API_USER = process.env.CLUSTER_API_USER || 'feed-api';
 const CLUSTER_API_PASSWORD = process.env.CLUSTER_API_PASSWORD || '';
@@ -171,6 +171,33 @@ async function saveSession(session) {
   await rename(temp, path.join(folder, 'session.json'));
 }
 
+async function assertUploadCapacity(uid, totalBytes) {
+  const filesystem = await statfs(DATA_DIR);
+  const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+  if (!Number.isFinite(freeBytes) || freeBytes < totalBytes * STAGING_FREE_SPACE_FACTOR) {
+    const error = new Error('The coordinator staging disk does not have enough temporary free space for this video.');
+    error.statusCode = 507;
+    throw error;
+  }
+
+  let activeSessions = 0;
+  for (const entry of await readdir(UPLOAD_ROOT, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/i.test(entry.name)) continue;
+    try {
+      const current = JSON.parse(await readFile(path.join(UPLOAD_ROOT, entry.name, 'session.json'), 'utf8'));
+      if (current.ownerUid === uid && current.expiresAt > Date.now() &&
+          ['uploading', 'ingesting', 'replicating'].includes(current.state)) activeSessions += 1;
+    } catch {
+      // An incomplete session folder is ignored until the cleanup pass.
+    }
+  }
+  if (activeSessions >= MAX_ACTIVE_SESSIONS_PER_USER) {
+    const error = new Error('You already have the maximum number of active Reel uploads.');
+    error.statusCode = 429;
+    throw error;
+  }
+}
+
 async function getOrCreateUploadSession(uid, body) {
   const clientUploadKey = String(body.clientUploadKey || '');
   if (clientUploadKey.length < 8 || clientUploadKey.length > 300) {
@@ -204,6 +231,7 @@ async function getOrCreateUploadSession(uid, body) {
     error.statusCode = 415;
     throw error;
   }
+  await assertUploadCapacity(uid, totalBytes);
 
   const uploadId = randomUUID();
   const session = {
@@ -366,12 +394,10 @@ app.get('/v1/network/health', async (_req, res) => {
   try {
     const { healthy, peers } = await getClusterHealth();
     const onlineNodes = peers.length;
-    const readyReplicas = Math.min(onlineNodes, TARGET_REPLICAS);
     const canAcceptUploads = healthy && onlineNodes >= MIN_REPLICAS;
     res.json({
       configured: true,
       onlineNodes,
-      readyReplicas,
       minReplicas: MIN_REPLICAS,
       canAcceptUploads,
       maxFileBytes: MAX_FILE_BYTES,
@@ -383,7 +409,6 @@ app.get('/v1/network/health', async (_req, res) => {
     res.json({
       configured: true,
       onlineNodes: 0,
-      readyReplicas: 0,
       minReplicas: MIN_REPLICAS,
       canAcceptUploads: false,
       maxFileBytes: MAX_FILE_BYTES,
@@ -464,7 +489,7 @@ app.put('/v1/uploads/:uploadId/chunks/:index', requireFirebaseUser,
         return res.status(409).json({ error: 'A different chunk was already accepted at this index.' });
       }
       if (!previousHash) {
-        const tempPath = chunkPath + '.tmp';
+        const tempPath = chunkPath + '.' + randomUUID() + '.tmp';
         await writeFile(tempPath, req.body, { flag: 'wx', mode: 0o600 });
         await rename(tempPath, chunkPath);
         session.chunkHashes[String(index)] = actualHash;
@@ -518,7 +543,6 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 
 async function cleanupExpiredSessions() {
   try {
-    const { readdir } = await import('node:fs/promises');
     const ids = await readdir(UPLOAD_ROOT);
     for (const id of ids) {
       if (!/^[0-9a-f-]{36}$/i.test(id)) continue;

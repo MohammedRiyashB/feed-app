@@ -1,9 +1,11 @@
 services:
   ipfs:
-    image: ipfs/kubo:v0.43.1
+    build:
+      context: ../kubo
     restart: unless-stopped
     environment:
       IPFS_PROFILE: server
+      IPFS_STORAGE_MAX: ${IPFS_STORAGE_MAX:-100GB}
     volumes:
       - ./data/ipfs:/data/ipfs
     ports:

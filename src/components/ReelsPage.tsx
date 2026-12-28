@@ -238,7 +238,7 @@ export const ReelStudioPage: React.FC = () => {
             <div className="feed-reel-storage-heading"><span className="feed-reel-storage-pulse" /><strong>Distributed storage network</strong><button type="button" onClick={() => void refreshNetwork()} disabled={checking || uploading}>↻</button></div>
             <div className="feed-reel-network-status"><span className={network?.canAcceptUploads ? 'is-online' : 'is-offline'} /><strong>{checking ? 'Checking network…' : network?.canAcceptUploads ? 'Storage network ready' : 'Network not connected'}</strong></div>
             <p>{network?.canAcceptUploads
-              ? network.onlineNodes + ' storage nodes online · uploads require ' + network.minReplicas + ' confirmed copies. Your phone can go offline after upload.'
+              ? network.onlineNodes + ' storage nodes online · at least ' + network.minReplicas + ' nodes are required before publishing. Your phone can go offline after upload.'
               : 'Reels cannot be published until independent storage nodes are connected and enough replicas are online. FEED will not save large videos in Firestore or silently use cloud storage.'}</p>
             <small>Target: 3 replicas · minimum 2 verified copies before public publishing</small>
           </div>

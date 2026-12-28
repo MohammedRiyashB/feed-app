@@ -11,7 +11,7 @@ FEED's Reels media plane uses IPFS Kubo peers coordinated by IPFS Cluster. The c
 5. IPFS Cluster imports the file as a UnixFS DAG and assigns the pin to at least 2 peers (target 3).
 6. The coordinator polls the Cluster pin status and counts only peers reporting pinned.
 7. Only after 2 verified pins exist does the coordinator return a public HTTPS gateway URL and the browser publish the Reel metadata to FEED's existing Firestore posts collection.
-8. The temporary staged video is deleted. Permanent blocks remain on the assigned node operators' disks.
+8. The temporary staged video is deleted. Permanent blocks remain on the assigned node operators' disks. The coordinator checks free staging capacity before accepting a new session and limits active sessions per account.
 
 ## Delivery lifecycle
 

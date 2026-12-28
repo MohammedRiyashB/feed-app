@@ -5,7 +5,6 @@ const STORAGE_ENDPOINT = (import.meta.env.VITE_FEED_REELS_STORAGE_ENDPOINT as st
 export interface ReelsNetworkStatus {
   configured: boolean;
   onlineNodes: number;
-  readyReplicas: number;
   minReplicas: number;
   canAcceptUploads: boolean;
   maxFileBytes?: number;
@@ -38,7 +37,7 @@ async function getToken(): Promise<string> {
 
 export async function checkDistributedReelsNetwork(): Promise<ReelsNetworkStatus> {
   if (!STORAGE_ENDPOINT) return {
-    configured: false, onlineNodes: 0, readyReplicas: 0, minReplicas: 2, canAcceptUploads: false,
+    configured: false, onlineNodes: 0, minReplicas: 2, canAcceptUploads: false,
     message: 'No distributed storage coordinator is configured.',
   };
   try {
@@ -47,21 +46,20 @@ export async function checkDistributedReelsNetwork(): Promise<ReelsNetworkStatus
     });
     if (!response.ok) throw new Error('Storage network returned HTTP ' + response.status);
     const data = (await response.json()) as {
-      onlineNodes?: number; readyReplicas?: number; minReplicas?: number;
+      onlineNodes?: number; minReplicas?: number;
       canAcceptUploads?: boolean; maxFileBytes?: number; message?: string;
     };
     const minReplicas = Math.max(2, Number(data.minReplicas || 2));
     const onlineNodes = Math.max(0, Number(data.onlineNodes || 0));
-    const readyReplicas = Math.max(0, Number(data.readyReplicas || 0));
-    const canAcceptUploads = Boolean(data.canAcceptUploads) && onlineNodes >= minReplicas && readyReplicas >= minReplicas;
+    const canAcceptUploads = Boolean(data.canAcceptUploads) && onlineNodes >= minReplicas;
     return {
-      configured: true, onlineNodes, readyReplicas, minReplicas, canAcceptUploads,
+      configured: true, onlineNodes, minReplicas, canAcceptUploads,
       maxFileBytes: Number(data.maxFileBytes) > 0 ? Number(data.maxFileBytes) : undefined,
       message: data.message,
     };
   } catch (error) {
     return {
-      configured: true, onlineNodes: 0, readyReplicas: 0, minReplicas: 2, canAcceptUploads: false,
+      configured: true, onlineNodes: 0, minReplicas: 2, canAcceptUploads: false,
       message: error instanceof Error ? error.message : 'Storage network is unreachable.',
     };
   }
@@ -106,7 +104,7 @@ export async function uploadReelToDistributedNetwork(
   const token = await getToken();
   const userId = auth.currentUser?.uid;
   if (!userId) throw new Error('Your sign-in expired. Sign in again before uploading.');
-  const uploadIdentity = new TextEncoder().encode(userId + '\\n' + file.name + '\\n' + file.size + '\\n' + file.lastModified);
+  const uploadIdentity = new TextEncoder().encode(userId + '\n' + file.name + '\n' + file.size + '\n' + file.lastModified);
   const identityHash = await crypto.subtle.digest('SHA-256', uploadIdentity);
   const clientUploadKey = 'feed-reels-' + Array.from(new Uint8Array(identityHash)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const initResponse = await fetch(endpointUrl('/v1/uploads/initiate'), {

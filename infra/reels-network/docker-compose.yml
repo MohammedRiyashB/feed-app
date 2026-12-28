@@ -1,9 +1,11 @@
 services:
   ipfs:
-    image: ipfs/kubo:v0.43.1
+    build:
+      context: ./kubo
     restart: unless-stopped
     environment:
       IPFS_PROFILE: server
+      IPFS_STORAGE_MAX: ${IPFS_STORAGE_MAX:-100GB}
     volumes:
       - ./data/ipfs:/data/ipfs
     ports:
@@ -27,7 +29,7 @@ services:
       CLUSTER_REPLICATIONFACTORMIN: ${MIN_REPLICAS:-2}
       CLUSTER_REPLICATIONFACTORMAX: ${TARGET_REPLICAS:-3}
       CLUSTER_RESTAPI_HTTPLISTENMULTIADDRESS: /ip4/0.0.0.0/tcp/9094
-      CLUSTER_RESTAPI_BASIC_AUTH_CREDENTIALS: '{"${CLUSTER_API_USER:-feed-api}":"${CLUSTER_API_PASSWORD:?Set CLUSTER_API_PASSWORD in .env}"}'
+      CLUSTER_RESTAPI_BASICAUTHCREDS: ${CLUSTER_API_USER:-feed-api}:${CLUSTER_API_PASSWORD:?Set CLUSTER_API_PASSWORD in .env}
       CLUSTER_API_USER: ${CLUSTER_API_USER:-feed-api}
       CLUSTER_API_PASSWORD: ${CLUSTER_API_PASSWORD:?Set CLUSTER_API_PASSWORD in .env}
       CLUSTER_MONITORPINGINTERVAL: 15s
@@ -61,6 +63,8 @@ services:
       MAX_FILE_BYTES: ${MAX_FILE_BYTES:-5368709120}
       CHUNK_SIZE_BYTES: ${CHUNK_SIZE_BYTES:-8388608}
       PIN_WAIT_MS: ${PIN_WAIT_MS:-180000}
+      MAX_ACTIVE_SESSIONS_PER_USER: ${MAX_ACTIVE_SESSIONS_PER_USER:-3}
+      STAGING_FREE_SPACE_FACTOR: ${STAGING_FREE_SPACE_FACTOR:-2.2}
     volumes:
       - ./data/coordinator:/data
     secrets:

@@ -17,9 +17,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.12.0
-      - name: Test coordinator helpers
+      - name: Test coordinator helpers and syntax
         working-directory: infra/reels-network/coordinator
-        run: npm test
+        run: |
+          node --check server.js
+          npm test
+      - name: Build coordinator and Kubo images
+        run: |
+          docker build -t feed-reels-coordinator infra/reels-network/coordinator
+          docker build -t feed-reels-kubo infra/reels-network/kubo
       - name: Validate Docker Compose files
         run: |
           mkdir -p infra/reels-network/secrets
