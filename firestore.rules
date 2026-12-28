@@ -424,8 +424,11 @@ service cloud.firestore {
         && (!('gifUrl' in data) || (data.gifUrl is string && data.gifUrl.size() > 0 && data.gifUrl.size() <= 2048))
         && data.audience in ['friends','close_friends']
         && (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 500))
-        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.createdAtMs is int
+        && data.createdAtMs > request.time.toMillis() - 86400000
+        && data.createdAtMs <= request.time.toMillis() + 60000
         && data.updatedAtMs is int && data.updatedAtMs > 0
+        && data.updatedAtMs <= request.time.toMillis() + 60000
         && data.expiresAtMs is int && data.expiresAtMs > data.createdAtMs
         && data.expiresAtMs <= data.createdAtMs + 86400000;
     }
@@ -780,7 +783,7 @@ service cloud.firestore {
       allow update: if (
           isOwner(userId)
           && isValidNote(request.resource.data, userId)
-          && areImmutableFieldsUnchanged(['userId','createdAtMs','reactions'])
+          && areImmutableFieldsUnchanged(['userId','reactions'])
         )
         || (
           canReactToNote(resource.data)
