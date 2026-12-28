@@ -392,7 +392,9 @@ export const NavigationShell: React.FC = () => {
             title={`Profile (/@${currentUser.username}) · Hold to switch accounts`}
             aria-label="Profile"
           >
-            <img src={currentUser.avatar} alt={currentUser.username} className="rb-rail-avatar" />
+            <span className={`rb-profile-orbit rb-profile-orbit--rail ${isProfile ? 'is-active' : ''}`}>
+              <img src={currentUser.avatar} alt={currentUser.username} className="rb-rail-avatar" />
+            </span>
           </button>
         </nav>
 
@@ -607,7 +609,9 @@ export const NavigationShell: React.FC = () => {
           }}
           onClick={handleProfClick}
         >
-          <img src={currentUser.avatar} alt={currentUser.username} className="rb-dock-avatar" />
+          <span className={`rb-profile-orbit rb-profile-orbit--dock ${isProfile ? 'is-active' : ''}`}>
+            <img src={currentUser.avatar} alt={currentUser.username} className="rb-dock-avatar" />
+          </span>
         </button>
       </nav>
       )}

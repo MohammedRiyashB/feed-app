@@ -12,6 +12,7 @@ import './styles/threads-redesign.css';
 import './styles/rebuild.css';
 import './styles/final-polish.css';
 import './styles/reels.css';
+import './styles/nav-icons.css';
 import App from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

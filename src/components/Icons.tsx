@@ -20,21 +20,47 @@ export const InstagramGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
   />
 );
 
-export const HomeIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) =>
-  active ? (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M22 23h-6.001a1 1 0 0 1-1-1v-5.455a2.997 2.997 0 1 0-5.993 0V22a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V11.543a1.002 1.002 0 0 1 .31-.724l10-9.543a1.001 1.001 0 0 1 1.38 0l10 9.543a1.002 1.002 0 0 1 .31.724V22a1 1 0 0 1-1 1Z" />
-    </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-      <path d="M9.005 16.545a2.997 2.997 0 0 1 2.997-2.997A2.997 2.997 0 0 1 15 16.545V22h7V11.543L12 2 2 11.543V22h7.005Z" />
-    </svg>
-  );
+export const HomeIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill={active ? 'currentColor' : 'none'}
+    stroke="currentColor"
+    strokeWidth={active ? 1.8 : 1.9}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {active ? (
+      <>
+        <path d="M3.2 10.4 11 3.7a1.5 1.5 0 0 1 2 0l7.8 6.7v9a1.7 1.7 0 0 1-1.7 1.7H4.9a1.7 1.7 0 0 1-1.7-1.7v-9Z" />
+        <path d="M9.2 21v-5.3a2.8 2.8 0 0 1 5.6 0V21" stroke="var(--rb-canvas, #fff)" strokeWidth="1.8" />
+      </>
+    ) : (
+      <>
+        <path d="m3 10.5 7.8-6.8a1.8 1.8 0 0 1 2.4 0l7.8 6.8" />
+        <path d="M5.1 9.2v10.1A1.7 1.7 0 0 0 6.8 21h10.4a1.7 1.7 0 0 0 1.7-1.7V9.2" />
+        <path d="M9.2 21v-5.2a2.8 2.8 0 0 1 5.6 0V21" />
+      </>
+    )}
+  </svg>
+);
 
-export const SearchIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.6 : 2} strokeLinecap="round">
-    <path d="M19 10.5A8.5 8.5 0 1 1 10.5 2a8.5 8.5 0 0 1 8.5 8.5Z" />
-    <line x1="16.511" y1="16.511" x2="22" y2="22" />
+export const SearchIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={active ? 2.45 : 1.95}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="10.8" cy="10.8" r="7.1" />
+    <path d="m16.1 16.1 5 5" />
   </svg>
 );
 
@@ -96,29 +122,51 @@ export const ThreadIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
   </svg>
 );
 
-export const MessagesIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-    <path d="M22 3 9.218 10.083" />
-    <polygon points="11.698 20.334 22 3.001 2 3.001 9.218 10.084 11.698 20.334" />
+export const MessagesIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill={active ? 'currentColor' : 'none'}
+    stroke="currentColor"
+    strokeWidth={active ? 1.8 : 1.9}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20.5 11.4a8.3 8.3 0 0 1-8.5 8.1 9.6 9.6 0 0 1-4-.8L3 20l1.4-4.1a7.8 7.8 0 0 1-1.4-4.5A8.3 8.3 0 0 1 12 3a8.3 8.3 0 0 1 8.5 8.4Z" />
+    {active ? (
+      <>
+        <circle cx="8" cy="11.5" r=".8" fill="var(--rb-canvas, #fff)" stroke="none" />
+        <circle cx="12" cy="11.5" r=".8" fill="var(--rb-canvas, #fff)" stroke="none" />
+        <circle cx="16" cy="11.5" r=".8" fill="var(--rb-canvas, #fff)" stroke="none" />
+      </>
+    ) : (
+      <>
+        <circle cx="8" cy="11.5" r=".65" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="11.5" r=".65" fill="currentColor" stroke="none" />
+        <circle cx="16" cy="11.5" r=".65" fill="currentColor" stroke="none" />
+      </>
+    )}
   </svg>
 );
 
-export const ReelsIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) => (
+export const ReelsIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
   <svg
     width={size}
     height={size}
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth={active ? 2.3 : 1.9}
+    strokeWidth={active ? 2.2 : 1.85}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <rect x="3" y="4" width="18" height="17" rx="4" />
-    <path d="M3.5 9h17" />
-    <path d="m7 4 3 5M13 4l3 5" />
-    <path d="m10 12.5 5 3-5 3z" fill="currentColor" stroke="none" />
+    <rect x="3.1" y="3.2" width="17.8" height="17.6" rx="4.1" />
+    <path d="M3.5 9.1h17" />
+    <path d="m7.1 3.8 3.2 5.1M13.5 3.8l3.2 5.1" />
+    <path d="m10 12.2 5.1 3-5.1 3.1v-6.1Z" fill="currentColor" stroke="none" />
   </svg>
 );
 
