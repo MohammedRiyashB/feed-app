@@ -7,6 +7,7 @@ import {
   getDocs,
   getDocsFromCache,
   limit,
+  onSnapshot,
   query,
   setDoc,
   where,
@@ -506,6 +507,7 @@ export const ReelsBetaPage: React.FC = () => {
   const [commentsReel, setCommentsReel] = useState<ReelRecord | null>(null);
   const [reelComments, setReelComments] = useState<ReelCommentRecord[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState('');
   const [commentDraft, setCommentDraft] = useState('');
   const [commentSending, setCommentSending] = useState(false);
   const [shareReelTarget, setShareReelTarget] = useState<ReelRecord | null>(null);
@@ -699,58 +701,77 @@ export const ReelsBetaPage: React.FC = () => {
   useEffect(() => {
     if (!commentsReel || !authUser) {
       setReelComments([]);
+      setCommentsError('');
+      setCommentsLoading(false);
       return;
     }
-    let alive = true;
+
     setCommentsLoading(true);
-    getDocs(query(
+    setCommentsError('');
+    const commentsQuery = query(
       collection(firestoreDb, 'reelComments'),
       where('reelId', '==', commentsReel.id),
       limit(100)
-    )).then((snapshot) => {
-      if (!alive) return;
-      const items = snapshot.docs.map((item) => ({
-        id: item.id,
-        ...(item.data() as Omit<ReelCommentRecord, 'id'>),
-      })).sort((a, b) => a.createdAtMs - b.createdAtMs);
-      setReelComments(items);
-    }).catch(() => {
-      if (alive) setReelComments([]);
-    }).finally(() => {
-      if (alive) setCommentsLoading(false);
-    });
-    return () => { alive = false; };
+    );
+
+    const unsubscribe = onSnapshot(
+      commentsQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map((item) => ({
+          id: item.id,
+          ...(item.data() as Omit<ReelCommentRecord, 'id'>),
+        })).sort((a, b) => a.createdAtMs - b.createdAtMs);
+        setReelComments(items);
+        setCommentsError('');
+        setCommentsLoading(false);
+      },
+      (commentError) => {
+        const code = 'code' in commentError ? String(commentError.code) : '';
+        console.error('Load Reel comments error:', commentError);
+        setReelComments([]);
+        setCommentsError(code ? `Could not load comments (${code}).` : 'Could not load comments. Please retry.');
+        setCommentsLoading(false);
+      }
+    );
+
+    return unsubscribe;
   }, [commentsReel, authUser]);
 
   const submitReelComment = async () => {
     if (!commentsReel || !authUser || !commentDraft.trim() || commentSending) return;
+
     const text = commentDraft.trim().slice(0, 1000);
+    const ownerUsername = String(currentUser.username || 'user').trim().slice(0, 30) || 'user';
+    const ownerName = String(currentUser.fullName || 'FEED user').trim().slice(0, 80) || 'FEED user';
+    // Profile avatars may be base64 data URLs. Keep them within the same 200 KB
+    // limit used by the users collection rules; use the UI fallback if oversized.
+    const ownerAvatar = typeof currentUser.avatar === 'string' && currentUser.avatar.length <= 200000
+      ? currentUser.avatar
+      : '';
+
     setCommentSending(true);
     try {
-      const createdAtMs = Date.now();
-      const ref = await addDoc(collection(firestoreDb, 'reelComments'), {
+      await addDoc(collection(firestoreDb, 'reelComments'), {
         reelId: commentsReel.id,
-        ownerId: currentUser.id,
-        ownerUsername: currentUser.username,
-        ownerName: currentUser.fullName,
-        ownerAvatar: currentUser.avatar,
+        ownerId: authUser.uid,
+        ownerUsername,
+        ownerName,
+        ownerAvatar,
         text,
-        createdAtMs,
+        createdAtMs: Date.now(),
       });
-      setReelComments((items) => [...items, {
-        id: ref.id,
-        reelId: commentsReel.id,
-        ownerId: currentUser.id,
-        ownerUsername: currentUser.username,
-        ownerName: currentUser.fullName,
-        ownerAvatar: currentUser.avatar,
-        text,
-        createdAtMs,
-      }]);
       setCommentDraft('');
+      setCommentsError('');
     } catch (commentError) {
-      showToast('Could not post comment. Firestore rules may need publishing.');
+      const code = commentError && typeof commentError === 'object' && 'code' in commentError
+        ? String((commentError as { code?: unknown }).code || '')
+        : '';
       console.error('Reel comment error:', commentError);
+      showToast(code === 'permission-denied'
+        ? 'Comment blocked by Firestore rules. Publish the updated firestore.rules.'
+        : code
+          ? `Could not post comment (${code}).`
+          : 'Could not post comment. Please retry.');
     } finally {
       setCommentSending(false);
     }
@@ -983,6 +1004,12 @@ export const ReelsBetaPage: React.FC = () => {
             <div className="fr-comments-list">
               {commentsLoading ? (
                 <div className="fr-comments-empty"><span className="fr-spinner" /><span>Loading comments…</span></div>
+              ) : commentsError ? (
+                <div className="fr-comments-empty">
+                  <ReelGlyph name="comment" size={34} />
+                  <strong>Comments unavailable</strong>
+                  <span>{commentsError}</span>
+                </div>
               ) : reelComments.length === 0 ? (
                 <div className="fr-comments-empty">
                   <ReelGlyph name="comment" size={34} />
