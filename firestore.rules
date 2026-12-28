@@ -675,7 +675,7 @@ service cloud.firestore {
         && (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 450000))
         && (!('sharedPostId' in data) || (data.sharedPostId is string && data.sharedPostId.size() <= 128))
         && (!('reaction' in data) || (data.reaction is string && data.reaction.size() <= 16))
-        && (!('seenByIds' in data) || data.seenByIds is list)
+        && (!('seenByIds' in data) || (data.seenByIds is list && data.seenByIds.size() == 1 && request.auth.uid in data.seenByIds))
         && (
           ('text' in data && data.text.size() > 0)
           || ('imageSrc' in data && data.imageSrc.size() > 0)
@@ -735,6 +735,10 @@ service cloud.firestore {
           || (
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenByIds'])
             && request.resource.data.seenByIds is list
+            && resource.data.get('seenByIds', []) is list
+            && request.resource.data.seenByIds.hasAll(resource.data.get('seenByIds', []))
+            && request.resource.data.seenByIds.size() == resource.data.get('seenByIds', []).size() + 1
+            && !(request.auth.uid in resource.data.get('seenByIds', []))
             && (request.auth.uid in request.resource.data.seenByIds)
           )
         );
