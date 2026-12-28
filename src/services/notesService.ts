@@ -349,11 +349,12 @@ export async function publishUserNote(note: UserNote): Promise<{ synced: boolean
       ...(note.location ? { location: note.location.slice(0, 72) } : {}),
       ...(note.gifUrl ? { gifUrl: note.gifUrl } : {}),
       audience: note.audience,
-      reactions: note.reactions ?? {},
+      // Reactions are independently updated per user. Omitting this field and
+      // using merge prevents a note edit from overwriting other users' reactions.
       createdAtMs: Math.floor(note.createdAtMs),
       updatedAtMs: Math.floor(note.updatedAtMs),
       expiresAtMs: Math.floor(note.expiresAtMs),
-    });
+    }, { merge: true });
     return { synced: true };
   } catch (err) {
     const code = (err as { code?: string })?.code || '';

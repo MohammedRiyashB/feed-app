@@ -4,6 +4,7 @@ import {
   onSnapshot,
   setDoc,
   updateDoc,
+  runTransaction,
   arrayUnion,
   arrayRemove,
 } from 'firebase/firestore';
@@ -223,29 +224,45 @@ export async function toggleCommunityMembership(
   );
   writeLocal(localList);
 
+  let joined = !isMember;
   try {
     const ref = doc(firestoreDb, 'communities', community.id);
     if (community.creatorId === 'system') {
-      await setDoc(
-        ref,
-        {
-          name: community.name,
-          description: community.description,
-          accent: community.accent,
-          bannerGradient: community.bannerGradient,
-          creatorId: userId,
-          memberIds: nextMembers,
-          createdAtMs: community.createdAtMs,
-        },
-        { merge: true }
-      );
+      // A built-in community may not exist in Firestore yet. Seed it once, but
+      // never overwrite metadata or replace its creator when another user joins.
+      await runTransaction(firestoreDb, async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) {
+          if (!joined) return;
+          transaction.set(ref, {
+            name: community.name,
+            description: community.description,
+            accent: community.accent,
+            bannerGradient: community.bannerGradient,
+            creatorId: userId,
+            memberIds: [userId],
+            createdAtMs: community.createdAtMs,
+          });
+          joined = true;
+          return;
+        }
+
+        const remoteMembers = Array.isArray(snapshot.data().memberIds)
+          ? snapshot.data().memberIds.filter((id: unknown): id is string => typeof id === 'string')
+          : [];
+        const alreadyJoined = remoteMembers.includes(userId);
+        joined = !alreadyJoined;
+        transaction.update(ref, {
+          memberIds: alreadyJoined ? arrayRemove(userId) : arrayUnion(userId),
+        });
+      });
     } else {
       await updateDoc(ref, {
         memberIds: isMember ? arrayRemove(userId) : arrayUnion(userId),
       });
     }
   } catch {
-    // Local fallback already persisted
+    // Local fallback already persisted.
   }
-  return !isMember;
+  return joined;
 }
