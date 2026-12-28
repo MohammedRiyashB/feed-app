@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "2.0.3",
-  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.3-release.apk",
-  "notes": "Chrome/default-browser Google Sign-In with SHA-256 state hash, nonce, and automatic feed://auth-callback deep-link return, plus free 1-year blue verification badge and standalone legal/info pages.",
+  "versionCode": 6,
+  "versionName": "2.0.4",
+  "apkUrl": "https://raw.githubusercontent.com/MohammedRiyashB/feed-app/android-releases/Feed-v2.0.4-release.apk",
+  "notes": "Direct Chrome/default-browser Google Sign-In with zero account-selection popup, chat-only FLAG_SECURE screenshot & screen-recording block, Story Camera hybrid hardware + digital zoom with pinch-to-zoom, profile navigation fix, and HD audio/video call optimizations.",
   "mandatory": false
 }
