@@ -443,7 +443,7 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
         && request.resource.data.get('verified', false) == false
-        && request.resource.data.get('followersCount', 0) <= 1
+        && request.resource.data.get('followersCount', 0) == 0
         && isValidUserProfile(request.resource.data);
       allow update: if isOwner(userId)
         && isValidUserProfile(request.resource.data)
