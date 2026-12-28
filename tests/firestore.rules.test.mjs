@@ -90,7 +90,7 @@ function validNote(ownerId = 'note-owner', audience = 'friends') {
   const now = Date.now();
   return {
     userId: ownerId,
-    username: ownerId,
+    username: ownerId.replace(/[^a-z0-9._]/g, '_'),
     avatar: 'https://example.com/avatar.jpg',
     text: 'hello',
     bubbleThemeId: 'obsidian',
