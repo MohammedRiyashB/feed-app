@@ -22,6 +22,7 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
   currentUser,
   users,
   notes,
+  closeFriendIds,
   onOpenComposer,
   onOpenMyNote,
   onOpenNote,
@@ -31,16 +32,26 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
     [notes, currentUser.id]
   );
 
-  // A followed profile's live note appears without requiring a reciprocal follow.
+  // Strict visibility rule: mutual-follow friends only (I follow them AND they follow me)
   const friendNotes = useMemo(() => {
     const myFollowing = new Set(currentUser.followingIds ?? []);
-    const availableUsers = new Set(users.map((user) => user.id));
-    return notes.filter((note) =>
-      note.userId !== currentUser.id &&
-      myFollowing.has(note.userId) &&
-      availableUsers.has(note.userId)
-    );
-  }, [notes, users, currentUser.id, currentUser.followingIds]);
+    const closeSet = new Set(closeFriendIds);
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    return notes.filter((n) => {
+      if (n.userId === currentUser.id) return false;
+      const author = userMap.get(n.userId);
+      if (!author) return false;
+      const iFollow = myFollowing.has(author.id);
+      const followsMe =
+        Array.isArray(author.followingIds) && author.followingIds.includes(currentUser.id);
+      if (!iFollow || !followsMe) return false;
+      if (n.audience === 'close_friends' && !closeSet.has(author.id)) {
+        return iFollow && followsMe;
+      }
+      return true;
+    });
+  }, [notes, users, currentUser.id, currentUser.followingIds, closeFriendIds]);
 
   const renderBubble = (note: UserNote | undefined, isMine: boolean) => {
     const theme = getNoteBubbleTheme(note?.bubbleThemeId);

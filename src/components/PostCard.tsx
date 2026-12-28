@@ -51,7 +51,8 @@ export const PostCard: React.FC<{
   repostedByName?: string;
   showThreadLine?: boolean;
   index?: number;
-}> = ({ post, repostedByName, showThreadLine = false, index = 0 }) => {
+  showAuthorHandle?: boolean;
+}> = ({ post, repostedByName, showThreadLine = false, index = 0, showAuthorHandle = true }) => {
   const {
     db,
     currentUser,
@@ -315,16 +316,18 @@ export const PostCard: React.FC<{
                   {author.fullName}
                 </button>
                 {author.verified && <VerifiedBadge size={14} />}
-                <button
-                  type="button"
-                  className="hy-post-handle"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openProfile(author.id);
-                  }}
-                >
-                  {`@${author.username.trim()}`}
-                </button>
+                {showAuthorHandle && (
+                  <button
+                    type="button"
+                    className="hy-post-handle"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openProfile(author.id);
+                    }}
+                  >
+                    {`@${author.username.trim()}`}
+                  </button>
+                )}
                 {post.topic && (
                   <button
                     type="button"

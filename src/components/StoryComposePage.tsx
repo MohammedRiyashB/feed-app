@@ -720,9 +720,24 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
               <FlashIcon off={!flashOn} size={24} />
             </button>
           ) : (
-            <div className="sc-top-chips">
-              {boomerangOn && <span className="sc-mini-pill">∞ Loop</span>}
-              {isCloseFriends && <span className="sc-mini-pill is-green">★ Close</span>}
+            <div className="sc-top-center">
+              <div className="sc-duration-island" role="group" aria-label="Story duration">
+                {([5000, 10000, 15000, 30000] as const).map((duration) => (
+                  <button
+                    key={duration}
+                    type="button"
+                    className={storyDurationMs === duration ? 'is-active' : ''}
+                    aria-pressed={storyDurationMs === duration}
+                    onClick={() => setStoryDurationMs(duration)}
+                  >
+                    {duration / 1000}s
+                  </button>
+                ))}
+              </div>
+              <div className="sc-top-chips">
+                {boomerangOn && <span className="sc-mini-pill">∞ Loop</span>}
+                {isCloseFriends && <span className="sc-mini-pill is-green">★ Close</span>}
+              </div>
             </div>
           )}
 
@@ -1102,22 +1117,6 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
             <div className="rb-sheet-handle" />
             <h3>Story Controls</h3>
             <div className="nf-opt-card">
-              <div className="sc-duration-control">
-                <span>Photo story duration</span>
-                <div className="sc-duration-options" role="group" aria-label="Photo story duration">
-                  {([5000, 10000, 15000, 30000] as const).map((duration) => (
-                    <button
-                      key={duration}
-                      type="button"
-                      className={storyDurationMs === duration ? 'is-active' : ''}
-                      aria-pressed={storyDurationMs === duration}
-                      onClick={() => setStoryDurationMs(duration)}
-                    >
-                      {duration / 1000}s
-                    </button>
-                  ))}
-                </div>
-              </div>
               <button
                 type="button"
                 className="nf-opt-toggle-row"

@@ -52,14 +52,18 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     const myFollowing = new Set(currentUser.followingIds ?? []);
     const allIds = Array.from(new Set(db.stories.map((s) => s.userId)));
 
-    // Keep the opened author first, then followed accounts with public Stories.
-    const followedStoryIds = allIds.filter((uid) => {
+    // Keep mutual-follow friends (plus self if viewing own story) in clean sequential order
+    const mutualStoryIds = allIds.filter((uid) => {
       if (uid === initialUserId) return true;
       if (uid === currentUser.id) return false;
-      return myFollowing.has(uid);
+      const u = db.users.find((x) => x.id === uid);
+      if (!u) return false;
+      const iFollow = myFollowing.has(uid);
+      const followsMe = Array.isArray(u.followingIds) && u.followingIds.includes(currentUser.id);
+      return iFollow && followsMe;
     });
 
-    const unseenFirst = followedStoryIds
+    const unseenFirst = mutualStoryIds
       .filter((uid) => uid !== initialUserId)
       .sort((a, b) => {
         const aSeen = db.stories.filter((s) => s.userId === a).every((s) => s.viewedByIds.includes(currentUser.id));
@@ -67,7 +71,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
         return Number(aSeen) - Number(bSeen);
       });
 
-    return followedStoryIds.includes(initialUserId) ? [initialUserId, ...unseenFirst] : unseenFirst;
+    return mutualStoryIds.includes(initialUserId) ? [initialUserId, ...unseenFirst] : unseenFirst;
   }, [db.stories, db.users, initialUserId, highlight, currentUser.id, currentUser.followingIds]);
 
   const [userIdx, setUserIdx] = useState(0);

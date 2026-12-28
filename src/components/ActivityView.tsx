@@ -3,7 +3,6 @@ import { useInstagram } from '../context/InstagramContext';
 import { extractSongFromCaption } from '../services/musicService';
 import { useSettings } from '../context/SettingsContext';
 import type { NotificationItem } from '../types/instagram';
-import { getInitialsAvatarDataUrl } from '../services/mediaStorage';
 import {
   AtMentionIcon,
   CommentIcon,
@@ -145,12 +144,10 @@ export const ActivityView: React.FC = () => {
             <h2 className="hy-bucket-label">{group.bucket === 'Today' ? 'New' : group.bucket}</h2>
             {group.items.map((n, idx) => {
               const actor = getUser(n.actorId);
-              const actorName = actor?.fullName || 'Feed member';
-              const actorUsername = actor?.username || 'member';
-              const actorAvatar = actor?.avatar || getInitialsAvatarDataUrl(actorName);
+              if (!actor) return null;
               const post = n.postId ? db.posts.find((p) => p.id === n.postId) : undefined;
               const badge = badgeForType(n.type);
-              const following = actor ? isFollowing(actor.id) : false;
+              const following = isFollowing(actor.id);
 
               return (
                 <div
@@ -161,25 +158,25 @@ export const ActivityView: React.FC = () => {
                   tabIndex={0}
                   onClick={() => {
                     if (post) setModal({ type: 'post', postId: post.id });
-                    else if (actor) openProfile(actor.id);
+                    else openProfile(actor.id);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       if (post) setModal({ type: 'post', postId: post.id });
-                      else if (actor) openProfile(actor.id);
+                      else openProfile(actor.id);
                     }
                   }}
                 >
                   <div className="hy-act-avatar-wrap">
-                    <img src={actorAvatar} alt={actorUsername} className="hy-act-avatar" />
+                    <img src={actor.avatar} alt={actor.username} className="hy-act-avatar" />
                     <span className={`hy-act-badge ${badge.cls}`}>{badge.node}</span>
                   </div>
 
                   <div className="hy-act-content">
                     <div className="hy-act-top">
-                      <strong>{actorName}</strong>
-                      {actor?.verified && <VerifiedBadge size={12} />}
+                      <strong>{actor.fullName}</strong>
+                      {actor.verified && <VerifiedBadge size={12} />}
                       <span className="hy-muted">{n.createdAt}</span>
                     </div>
                     <p className="hy-act-text">{n.text}</p>
@@ -188,7 +185,7 @@ export const ActivityView: React.FC = () => {
                     )}
                   </div>
 
-                  {n.type === 'follow' && actor ? (
+                  {n.type === 'follow' ? (
                     <button
                       type="button"
                       className={`hy-pill-solid ${following ? 'is-following' : ''}`}

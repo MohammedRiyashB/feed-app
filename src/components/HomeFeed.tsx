@@ -35,16 +35,6 @@ import {
 } from '../services/feedAlgorithm';
 import { PostCard } from './PostCard';
 import { StoriesTray } from './StoriesTray';
-import { NotesTray } from './NotesTray';
-import { NoteComposerModal } from './NoteComposerModal';
-import { NoteViewerModal } from './NoteViewerModal';
-import {
-  deleteUserNote,
-  publishUserNote,
-  reactToUserNote,
-  subscribeNotes,
-  type UserNote,
-} from '../services/notesService';
 
 export const HomeFeed: React.FC = () => {
   const {
@@ -57,10 +47,6 @@ export const HomeFeed: React.FC = () => {
     openExploreTag,
     setRoute,
     setModal,
-    closeFriendIds,
-    showToast,
-    startOrOpenThread,
-    sendMessage,
   } = useInstagram();
   const { parsed, navigate } = useRouter();
   const {
@@ -74,11 +60,7 @@ export const HomeFeed: React.FC = () => {
   const urlTab = parsed.page === 'home' ? parsed.tab : settings.defaultFeed || 'for_you';
   const [feedTab, setFeedTabState] = useState<string>(() => urlTab);
   const [algoSeed, setAlgoSeed] = useState<number>(() => getAlgorithmSeed());
-  const [notes, setNotes] = useState<UserNote[]>([]);
-  const [noteComposerOpen, setNoteComposerOpen] = useState(false);
-  const [activeNote, setActiveNote] = useState<UserNote | null>(null);
   useEffect(() => subscribeAlgorithmSeed(setAlgoSeed), []);
-  useEffect(() => subscribeNotes(setNotes), []);
 
   useEffect(() => {
     if (parsed.page === 'home' && parsed.tab !== feedTab) {
@@ -368,16 +350,6 @@ export const HomeFeed: React.FC = () => {
           </div>
         </div>
 
-        <NotesTray
-          currentUser={currentUser}
-          users={db.users}
-          notes={notes}
-          closeFriendIds={closeFriendIds}
-          onOpenComposer={() => setNoteComposerOpen(true)}
-          onOpenMyNote={setActiveNote}
-          onOpenNote={setActiveNote}
-        />
-
         {/* Permanent Real-Time Story Section — always visible when Show Stories is enabled */}
         {settings.showStoriesOnHome && (
           <div className="hy-stories-strip">
@@ -478,6 +450,7 @@ export const HomeFeed: React.FC = () => {
                 key={item.key}
                 post={item.post}
                 index={idx}
+                showAuthorHandle={false}
               />
             ))
           )}
@@ -635,56 +608,6 @@ export const HomeFeed: React.FC = () => {
           <div>© 2026 Feed</div>
         </footer>
       </aside>
-
-      <NoteComposerModal
-        open={noteComposerOpen}
-        currentUser={currentUser}
-        existingNote={notes.find((note) => note.userId === currentUser.id)}
-        closeFriendsCount={closeFriendIds.length}
-        onClose={() => setNoteComposerOpen(false)}
-        onToast={showToast}
-        onSave={async (note) => {
-          const result = await publishUserNote(note);
-          setNotes((previous) => [note, ...previous.filter((item) => item.userId !== note.userId)]);
-          showToast(result.synced ? 'Note shared with friends.' : result.error || 'Note saved on this device; sync could not complete.');
-        }}
-        onDelete={async () => {
-          await deleteUserNote(currentUser.id);
-          setNotes((previous) => previous.filter((item) => item.userId !== currentUser.id));
-          showToast('Your note was deleted.');
-        }}
-      />
-
-      <NoteViewerModal
-        note={activeNote}
-        author={activeNote ? getUser(activeNote.userId) : undefined}
-        currentUserId={currentUser.id}
-        onClose={() => setActiveNote(null)}
-        onLeaveNewNote={() => {
-          setActiveNote(null);
-          setNoteComposerOpen(true);
-        }}
-        onDeleteMyNote={async () => {
-          await deleteUserNote(currentUser.id);
-          setNotes((previous) => previous.filter((item) => item.userId !== currentUser.id));
-          setActiveNote(null);
-          showToast('Your note was deleted.');
-        }}
-        onReact={async (note, emoji) => {
-          await reactToUserNote(note.userId, currentUser.id, emoji);
-          const reactions = { ...(note.reactions ?? {}) };
-          if (emoji) reactions[currentUser.id] = emoji;
-          else delete reactions[currentUser.id];
-          const updated = { ...note, reactions };
-          setNotes((previous) => previous.map((item) => item.userId === note.userId ? updated : item));
-          setActiveNote(updated);
-        }}
-        onReplyToDm={async (note, replyText) => {
-          const threadId = startOrOpenThread(note.userId);
-          const sent = await sendMessage(threadId, { text: replyText, recipientId: note.userId });
-          showToast(sent ? 'Reply sent.' : 'Could not send your reply.');
-        }}
-      />
     </div>
   );
 };
