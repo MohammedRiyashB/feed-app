@@ -7,7 +7,6 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection,
   doc,
   getDoc,
   runTransaction,
