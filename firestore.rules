@@ -540,7 +540,13 @@ service cloud.firestore {
     // Per-user Reel actions are private to the owner. Likes, reposts and saves
     // are stored separately so public Reel metadata remains immutable.
     match /reelInteractions/{interactionId} {
-      allow get: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      // Let the client read its own interaction path before the first like/save/repost.
+      // A missing document contains no private data; existing documents remain owner-only.
+      allow get: if isAuthenticated()
+        && (
+          !exists(/databases/$(database)/documents/reelInteractions/$(interactionId))
+          || resource.data.ownerId == request.auth.uid
+        );
       allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.keys().hasAll([
