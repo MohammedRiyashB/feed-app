@@ -146,7 +146,6 @@ export const NavigationShell: React.FC = () => {
   const isHome = parsed.page === 'home';
   const isSearch = parsed.page === 'explore';
   const isReels = parsed.page === 'reels';
-  const isActivity = parsed.page === 'activity';
   const isChat = parsed.page === 'chat';
   const isCreate = parsed.page === 'create';
   const isProfile =
