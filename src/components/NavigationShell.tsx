@@ -4,7 +4,7 @@ import { useRouter } from '../context/RouterContext';
 import { isInSleepHours, useSettings } from '../context/SettingsContext';
 import {
   FeedAnimatedMark,
-  FeedBrandLockup,
+  FeedHeaderMorph,
   triggerFeedRefresh,
   useFeedMotionState,
 } from './FeedBrandMotion';
@@ -23,8 +23,10 @@ import {
   QrCodeIcon,
   SearchIcon,
   SettingsGearIcon,
+  SpacesIcon,
   StarIcon,
   SunMoonIcon,
+  UsersIcon,
   VerifiedBadge,
 } from './Icons';
 import { AccountSwitcherSheet } from './AccountSwitcherSheet';
@@ -39,7 +41,7 @@ export const NavigationShell: React.FC = () => {
   } = useInstagram();
   const { parsed, navigate } = useRouter();
   const { settings } = useSettings();
-  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed, showRefreshedPill } = useFeedMotionState(parsed.page);
+  const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed } = useFeedMotionState(parsed.page);
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -171,6 +173,18 @@ export const NavigationShell: React.FC = () => {
           </span>
         </button>
       ))}
+      <button type="button" className="rb-menu-item" onClick={() => go('/spaces')}>
+        <span className="rb-menu-item-left">
+          <SpacesIcon size={18} />
+          <span>Live Spaces</span>
+        </span>
+      </button>
+      <button type="button" className="rb-menu-item" onClick={() => go('/communities')}>
+        <span className="rb-menu-item-left">
+          <UsersIcon size={18} />
+          <span>Communities</span>
+        </span>
+      </button>
       <div className="rb-menu-sep" />
       <button type="button" className="rb-menu-item" onClick={() => go('/insights')}>
         <span className="rb-menu-item-left">
@@ -261,13 +275,6 @@ export const NavigationShell: React.FC = () => {
         </div>
       )}
 
-      {showRefreshedPill && (
-        <div className="fm-refreshed-pill" role="status" aria-live="polite">
-          <FeedAnimatedMark size={15} isRefreshed />
-          <span>Feed updated</span>
-        </div>
-      )}
-
       {/* Desktop 76px Slim Centered-Icon Left Rail */}
       <aside className="rb-rail" aria-label="Primary navigation">
         <button
@@ -345,6 +352,17 @@ export const NavigationShell: React.FC = () => {
           </button>
 
           <button
+            id="nav-spaces"
+            type="button"
+            className={`rb-rail-btn ${parsed.page === 'spaces' ? 'is-active' : ''}`}
+            onClick={() => go('/spaces')}
+            title="Live Spaces (/spaces)"
+            aria-label="Live Spaces"
+          >
+            <SpacesIcon size={25} />
+          </button>
+
+          <button
             id="nav-profile"
             type="button"
             className={`rb-rail-btn ${isProfile ? 'is-active' : ''}`}
@@ -406,7 +424,7 @@ export const NavigationShell: React.FC = () => {
         <PlusIcon size={24} />
       </button>
 
-      {/* Mobile Frosted Top Bar (Home only — sub-pages show their own Back header) */}
+      {/* Mobile Solid Opaque Top Bar (Home only — sub-pages show their own Back header) */}
       {isHome && (
         <header className={`rb-mob-top ${isScrolled ? 'is-scrolled' : ''}`}>
           <button
@@ -419,21 +437,13 @@ export const NavigationShell: React.FC = () => {
             <MenuBarsIcon size={22} />
           </button>
 
-          <button
-            id="mobile-brand-logo"
-            type="button"
-            className="rb-mob-brand"
-            aria-label="Feed — tap to refresh"
-            onClick={handleHome}
-          >
-            <FeedBrandLockup
-              iconSize={23}
-              wordHeight={19}
-              collapsed={scrollCollapsed}
-              isRefreshing={isRefreshing}
-              isRefreshed={isRefreshed}
-            />
-          </button>
+          <FeedHeaderMorph
+            collapsed={scrollCollapsed}
+            isRefreshing={isRefreshing}
+            isRefreshed={isRefreshed}
+            onFeedTap={handleHome}
+            onSpacesTap={() => go('/spaces')}
+          />
 
           <button
             id="mobile-search-btn"

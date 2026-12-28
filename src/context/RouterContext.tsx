@@ -18,6 +18,8 @@ export type ParsedRoute =
   | { page: 'saved' }
   | { page: 'likes' }
   | { page: 'closeFriends' }
+  | { page: 'spaces'; spaceId?: string; create?: boolean }
+  | { page: 'communities'; communityId?: string }
   | { page: 'settings'; section?: SettingsSectionId }
   | {
       page: 'profile';
@@ -117,6 +119,19 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
   if (firstLow === 'saved' || firstLow === 'bookmarks') return { page: 'saved' };
   if (firstLow === 'likes') return { page: 'likes' };
   if (firstLow === 'close-friends') return { page: 'closeFriends' };
+  if (firstLow === 'spaces' || firstLow === 'live-spaces' || firstLow === 'live') {
+    return {
+      page: 'spaces',
+      spaceId: second || undefined,
+      create: params.get('create') === '1' || second?.toLowerCase() === 'new',
+    };
+  }
+  if (firstLow === 'communities' || firstLow === 'community') {
+    return {
+      page: 'communities',
+      communityId: second || undefined,
+    };
+  }
 
   if (firstLow === 'settings') {
     if (!second) return { page: 'settings', section: undefined };

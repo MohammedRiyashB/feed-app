@@ -60,6 +60,12 @@ const SongPage = lazy(() =>
 const LocationPage = lazy(() =>
   import('./components/LocationPage').then((m) => ({ default: m.LocationPage }))
 );
+const SpacesPage = lazy(() =>
+  import('./components/SpacesPage').then((m) => ({ default: m.SpacesPage }))
+);
+const CommunitiesPage = lazy(() =>
+  import('./components/CommunitiesPage').then((m) => ({ default: m.CommunitiesPage }))
+);
 
 const PageFallback: React.FC = () => (
   <div className="rb-page-col" style={{ padding: 24, display: 'grid', gap: 12 }}>
@@ -328,6 +334,12 @@ const AppWorkspace: React.FC = () => {
               {parsed.page === 'saved' && <SavedPage />}
               {parsed.page === 'likes' && <LikesPage />}
               {parsed.page === 'closeFriends' && <CloseFriendsPage />}
+              {parsed.page === 'spaces' && (
+                <SpacesPage initialSpaceId={parsed.spaceId} initialCreate={parsed.create} />
+              )}
+              {parsed.page === 'communities' && (
+                <CommunitiesPage communityId={parsed.communityId} />
+              )}
               {parsed.page === 'create' && (
                 <CreatePage
                   initialMode={parsed.mode}

@@ -681,3 +681,89 @@ export const PaletteIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
     <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
   </svg>
 );
+
+export const SpacesIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 10v4a7 7 0 0 0 14 0v-4" />
+    <line x1="12" y1="21" x2="12" y2="23" />
+    <line x1="8.5" y1="9" x2="8.5" y2="14" />
+    <line x1="12" y1="6" x2="12" y2="15" />
+    <line x1="15.5" y1="9" x2="15.5" y2="14" />
+  </svg>
+);
+
+export const SpacesPlusIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4.5 11v2a7.5 7.5 0 0 0 14.3 3.2" />
+    <line x1="8" y1="9.5" x2="8" y2="13.5" />
+    <line x1="11.5" y1="7" x2="11.5" y2="15" />
+    <line x1="15" y1="9.5" x2="15" y2="13.5" />
+    <line x1="19" y1="3" x2="19" y2="9" />
+    <line x1="16" y1="6" x2="22" y2="6" />
+  </svg>
+);
+
+export const LiveBoxIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="5.5" width="20" height="13" rx="3" />
+    <text x="12" y="14.6" textAnchor="middle" fill="currentColor" stroke="none" fontSize="6.6" fontWeight="800" letterSpacing="0.4" fontFamily="system-ui, -apple-system, sans-serif">LIVE</text>
+  </svg>
+);
+
+export const CalendarIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4.5" width="18" height="17" rx="3" />
+    <line x1="16" y1="2.5" x2="16" y2="6.5" />
+    <line x1="8" y1="2.5" x2="8" y2="6.5" />
+    <line x1="3" y1="10" x2="21" y2="10" />
+  </svg>
+);
+
+export const GlobeIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="9.5" />
+    <path d="M2.5 12h19" />
+    <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z" />
+  </svg>
+);
+
+export const UserCheckIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9.5" cy="7.5" r="3.5" />
+    <path d="M3 20v-1.2A5.8 5.8 0 0 1 8.8 13h1.4a5.8 5.8 0 0 1 3.7 1.3" />
+    <polyline points="15 17 17.5 19.5 22 14.5" />
+  </svg>
+);
+
+export const UsersIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3 19.5v-1a5 5 0 0 1 10 0v1" />
+    <circle cx="17" cy="9.2" r="2.5" />
+    <path d="M16.5 14a4.2 4.2 0 0 1 4.5 4.2v1.3" />
+  </svg>
+);
+
+export const HandRaiseIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 11V6a2 2 0 0 0-4 0v4" />
+    <path d="M14 10V4a2 2 0 0 0-4 0v6" />
+    <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
+    <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-7-4l-2.6-4.2a2 2 0 0 1 3.3-2.2L8 14" />
+  </svg>
+);
+
+export const FlagIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 22V4" />
+    <path d="M4 4h13l-2.5 5L17 14H4" />
+  </svg>
+);
+
+export const RecordDotIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+    <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+  </svg>
+);
+
