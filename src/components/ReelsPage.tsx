@@ -15,17 +15,33 @@ const ReelMark: React.FC<{ size?: number }> = ({ size = 24 }) => (
   </svg>
 );
 
+const buildEnv = import.meta.env as unknown as Record<string, string | undefined>;
+
+function getPlaybackCandidates(source: string): string[] {
+  const cid = source.match(/\/ipfs\/([^/?#]+)/)?.[1];
+  if (!cid) return [source];
+  const configured = String(buildEnv.VITE_FEED_REELS_GATEWAYS || '')
+    .split(',')
+    .map((value) => value.trim().replace(/\/+$/, ''))
+    .filter((value) => /^https:\/\//i.test(value));
+  return [...new Set([source, ...configured.map((base) => base + '/' + cid)])];
+}
+
 const ReelCard: React.FC<{ post: Post; scrollRoot: HTMLDivElement | null }> = ({ post, scrollRoot }) => {
   const { db, currentUser, toggleLikePost, toggleSavePost, toggleFollow, isFollowing, openProfile, setModal } = useInstagram();
   const media = post.media.find((item) => item.type === 'video');
   const author = db.users.find((user) => user.id === post.userId);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [muted, setMuted] = useState(true);
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const playbackCandidates = useMemo(() => getPlaybackCandidates(media?.src || ''), [media?.src]);
   const [playing, setPlaying] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const liked = post.likedByIds.includes(currentUser.id);
   const saved = post.savedByUserIds.includes(currentUser.id);
   const following = isFollowing(post.userId);
+
+  useEffect(() => { setSourceIndex(0); }, [media?.src]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -37,14 +53,18 @@ const ReelCard: React.FC<{ post: Post; scrollRoot: HTMLDivElement | null }> = ({
     }, { root: scrollRoot, threshold: [0, 0.35, 0.62, 0.9] });
     observer.observe(video);
     return () => observer.disconnect();
-  }, [scrollRoot, media?.src]);
+  }, [scrollRoot, media?.src, sourceIndex]);
 
   useEffect(() => { if (videoRef.current) videoRef.current.muted = muted; }, [muted]);
   if (!media) return null;
 
   return (
     <article className="feed-reel-card" data-reel-id={post.id}>
-      <video ref={videoRef} className="feed-reel-video" src={media.src} playsInline loop muted={muted} preload="metadata"
+      <video ref={videoRef} className="feed-reel-video" src={playbackCandidates[sourceIndex] || media.src} playsInline loop muted={muted} preload="metadata"
+        onError={() => {
+          if (sourceIndex + 1 < playbackCandidates.length) setSourceIndex((index) => index + 1);
+          else setPlaying(false);
+        }}
         onClick={() => {
           const video = videoRef.current;
           if (!video) return;
@@ -218,7 +238,7 @@ export const ReelStudioPage: React.FC = () => {
             <div className="feed-reel-storage-heading"><span className="feed-reel-storage-pulse" /><strong>Distributed storage network</strong><button type="button" onClick={() => void refreshNetwork()} disabled={checking || uploading}>↻</button></div>
             <div className="feed-reel-network-status"><span className={network?.canAcceptUploads ? 'is-online' : 'is-offline'} /><strong>{checking ? 'Checking network…' : network?.canAcceptUploads ? 'Storage network ready' : 'Network not connected'}</strong></div>
             <p>{network?.canAcceptUploads
-              ? network.onlineNodes + ' nodes online · ' + network.readyReplicas + ' verified copies available. Your phone can go offline after upload.'
+              ? network.onlineNodes + ' storage nodes online · at least ' + network.minReplicas + ' nodes are required before publishing. Your phone can go offline after upload.'
               : 'Reels cannot be published until independent storage nodes are connected and enough replicas are online. FEED will not save large videos in Firestore or silently use cloud storage.'}</p>
             <small>Target: 3 replicas · minimum 2 verified copies before public publishing</small>
           </div>

@@ -1,0 +1,34 @@
+name: FEED Distributed Reels Network Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'infra/reels-network/**'
+      - 'docs/FEED-REELS-24-7-NETWORK.md'
+      - '.github/workflows/reels-network-ci.yml'
+
+jobs:
+  coordinator-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - name: Test coordinator helpers and syntax
+        working-directory: infra/reels-network/coordinator
+        run: |
+          node --check server.js
+          npm test
+      - name: Build coordinator and Kubo images
+        run: |
+          docker build -t feed-reels-coordinator infra/reels-network/coordinator
+          docker build -t feed-reels-kubo infra/reels-network/kubo
+      - name: Validate Docker Compose files
+        run: |
+          mkdir -p infra/reels-network/secrets
+          printf '{}' > infra/reels-network/secrets/firebase-admin.json
+          docker compose --env-file infra/reels-network/.env.example -f infra/reels-network/docker-compose.yml config --quiet
+          docker compose --env-file infra/reels-network/operator-node/.env.example -f infra/reels-network/operator-node/docker-compose.yml config --quiet

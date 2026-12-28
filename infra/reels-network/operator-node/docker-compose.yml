@@ -1,0 +1,60 @@
+services:
+  ipfs:
+    build:
+      context: ../kubo
+    restart: unless-stopped
+    environment:
+      IPFS_PROFILE: server
+      IPFS_STORAGE_MAX: ${IPFS_STORAGE_MAX:-100GB}
+    volumes:
+      - ./data/ipfs:/data/ipfs
+    ports:
+      - "4001:4001/tcp"
+      - "4001:4001/udp"
+    networks:
+      - feed-operator
+
+  cluster:
+    image: ipfs/ipfs-cluster:v1.1.6
+    restart: unless-stopped
+    depends_on:
+      - ipfs
+    environment:
+      CLUSTER_PEERNAME: ${NODE_NAME:-feed-storage-operator}
+      CLUSTER_SECRET: ${CLUSTER_SECRET:?Set CLUSTER_SECRET in .env}
+      CLUSTER_IPFSHTTP_NODEMULTIADDRESS: /dns4/ipfs/tcp/5001
+      CLUSTER_CRDT_CLUSTERNAME: feed-media
+      CLUSTER_CRDT_TRUSTEDPEERS: ${CLUSTER_TRUSTED_PEERS:-*}
+      CLUSTER_PEERADDRESSES: ${CLUSTER_PEER_ADDRESSES:?Set CLUSTER_PEER_ADDRESSES in .env}
+      CLUSTER_REPLICATIONFACTORMIN: "2"
+      CLUSTER_REPLICATIONFACTORMAX: "3"
+      CLUSTER_MONITORPINGINTERVAL: 15s
+    volumes:
+      - ./data/cluster:/data/ipfs-cluster
+    ports:
+      - "9096:9096/tcp"
+      - "9096:9096/udp"
+    networks:
+      - feed-operator
+
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      - ipfs
+    environment:
+      GATEWAY_DOMAIN: ${GATEWAY_DOMAIN:?Set GATEWAY_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config
+    networks:
+      - feed-operator
+
+networks:
+  feed-operator:
+    driver: bridge
