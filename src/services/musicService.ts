@@ -13,9 +13,56 @@ export interface SongTrack {
 
 export type AudioContextMode = 'none' | 'feed' | 'note' | 'story' | 'audio-page' | 'lightbox';
 
-const SONG_TAG_RE = /\n?\[\[song:([^\]]*)(?:\]\]|$)\s*$/;
+const SONG_TAG_END_RE = /\n?\[\[song:([^\]]*)(?:\]\]|$)\s*$/;
+const SONG_TAG_ANY_RE = /\s*\[\[song:[\s\S]*?(?:\]\]|$)/gi;
 const SAVED_SONGS_KEY = 'feed_saved_songs_v1';
 const SONG_CACHE_KEY = 'feed_song_cache_v1';
+
+export function trimWordBoundary(raw: string, maxLen: number): string {
+  const clean = raw.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxLen * 0.55) ? sliced.slice(0, lastSpace) : sliced;
+  return cut.replace(/[,;&·:\-–—\s]+$/, '').trim();
+}
+
+/** Strips ALL [[song:...]] metadata tags (including truncated/unclosed tags left by old writes). */
+export function stripSongTags(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(SONG_TAG_ANY_RE, '')
+    .replace(/\[\[song:?.*$/i, '')
+    .trimEnd();
+}
+
+/**
+ * Produces clean, human-readable image alt text with zero raw [[song:...]] metadata,
+ * zero bare URLs, and clean word-boundary trimming (no mid-word cut-offs).
+ */
+export function formatCleanAltText(
+  raw: string | undefined,
+  fallback = 'Shared photo',
+  maxLen = 140
+): string {
+  const cleaned = stripSongTags(raw)
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return fallback;
+  return trimWordBoundary(cleaned, maxLen) || fallback;
+}
+
+function isCompleteArtworkUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  const u = url.trim();
+  if (!/^https?:\/\/[^\s"'<>]+\.[^\s"'<>]+/i.test(u)) return false;
+  if (u.endsWith('-') || u.endsWith('/') || u.endsWith('.') || u.endsWith('_')) return false;
+  if (/mzstatic\.com/i.test(u)) {
+    return /\.(jpg|jpeg|png|webp|avif)(\?|$)/i.test(u) || /\/\d+x\d+bb\.(jpg|jpeg|png|webp)/i.test(u);
+  }
+  return true;
+}
 
 export function formatSongDuration(durationMs?: number): string {
   if (!durationMs || !Number.isFinite(durationMs) || durationMs <= 0) return '0:30';
@@ -26,7 +73,8 @@ export function formatSongDuration(durationMs?: number): string {
 }
 
 export function sanitizeField(v: string, maxLen: number): string {
-  return v.replace(/[|\][\n\r]/g, ' ').trim().slice(0, maxLen);
+  const clean = v.replace(/[|\][\n\r]/g, ' ').replace(/\s+/g, ' ').trim();
+  return trimWordBoundary(clean, maxLen);
 }
 
 export function getSongSlug(song: Pick<SongTrack, 'title' | 'artist'>): string {
@@ -102,22 +150,25 @@ export function toggleSaveSong(song: SongTrack): boolean {
 
 /**
  * Encodes song metadata into a post (2200 max) or story (300 max) caption
- * so Songs work immediately with zero Firestore rules changes.
+ * without ever truncating URLs or slicing inside the [[song:...]] tag.
  */
 export function attachSongToCaption(
   caption: string,
   song: SongTrack | null,
   maxTotalLen = 2200
 ): string {
-  const cleanCaption = caption.replace(SONG_TAG_RE, '').trimEnd();
-  if (!song || !song.previewUrl) return cleanCaption.slice(0, maxTotalLen);
+  const cleanCaption = stripSongTags(caption);
+  if (!song || !song.previewUrl) return trimWordBoundary(cleanCaption, maxTotalLen);
 
   cacheSong(song);
 
-  const title = sanitizeField(song.title, 44);
-  const artist = sanitizeField(song.artist, 36);
+  const title = sanitizeField(song.title, 80);
+  const artist = sanitizeField(song.artist, 60);
   const preview = song.previewUrl.trim();
-  const artwork = maxTotalLen >= 600 && song.artworkUrl ? song.artworkUrl.trim() : '';
+  const artwork =
+    maxTotalLen >= 600 && isCompleteArtworkUrl(song.artworkUrl)
+      ? song.artworkUrl!.trim()
+      : '';
 
   const fullTag = artwork
     ? `\n[[song:${title}|${artist}|${preview}|${artwork}]]`
@@ -125,14 +176,14 @@ export function attachSongToCaption(
 
   if (fullTag.length <= maxTotalLen) {
     const allowedText = Math.max(0, maxTotalLen - fullTag.length);
-    return `${cleanCaption.slice(0, allowedText)}${fullTag}`;
+    return `${trimWordBoundary(cleanCaption, allowedText)}${fullTag}`;
   }
-  const shortTag = `\n[[song:${title.slice(0, 24)}|${artist.slice(0, 20)}|${preview}]]`;
+  const shortTag = `\n[[song:${sanitizeField(title, 36)}|${sanitizeField(artist, 28)}|${preview}]]`;
   if (shortTag.length <= maxTotalLen) {
     const allowedText = Math.max(0, maxTotalLen - shortTag.length);
-    return `${cleanCaption.slice(0, allowedText)}${shortTag}`;
+    return `${trimWordBoundary(cleanCaption, allowedText)}${shortTag}`;
   }
-  return cleanCaption.slice(0, maxTotalLen);
+  return trimWordBoundary(cleanCaption, maxTotalLen);
 }
 
 export function extractSongFromCaption(raw: string | undefined): {
@@ -140,14 +191,15 @@ export function extractSongFromCaption(raw: string | undefined): {
   song: SongTrack | null;
 } {
   if (!raw) return { text: '', song: null };
-  const match = raw.match(SONG_TAG_RE);
-  if (!match) return { text: raw, song: null };
+  const text = stripSongTags(raw);
+  const match = raw.match(SONG_TAG_END_RE) ?? raw.match(/\[\[song:([^\]]*)(?:\]\]|$)/i);
+  if (!match) return { text, song: null };
   const parts = match[1].split('|');
-  const title = parts[0]?.trim();
-  const artist = parts[1]?.trim() || 'Unknown artist';
+  const title = parts[0]?.replace(/[,;&·:\-–—\s]+$/, '').trim();
+  const artist = (parts[1]?.replace(/[,;&·:\-–—\s]+$/, '').trim()) || 'Unknown artist';
   const previewUrl = parts[2]?.trim();
-  const artworkUrl = parts[3]?.trim() || undefined;
-  const text = raw.replace(SONG_TAG_RE, '').trimEnd();
+  const rawArt = parts[3]?.trim();
+  const artworkUrl = isCompleteArtworkUrl(rawArt) ? rawArt : undefined;
   if (!title || !previewUrl || !/^https?:\/\//i.test(previewUrl)) {
     return { text, song: null };
   }
@@ -158,7 +210,7 @@ export function extractSongFromCaption(raw: string | undefined): {
       title,
       artist,
       previewUrl,
-      artworkUrl: artworkUrl && /^https?:\/\//i.test(artworkUrl) ? artworkUrl : undefined,
+      artworkUrl,
     },
   };
 }
@@ -175,16 +227,28 @@ interface ItunesResult {
 
 export const DEFAULT_SEARCH_TERMS = [
   'Arijit Singh',
-  'Anirudh',
+  'Anirudh Ravichander',
   'A R Rahman',
   'The Weeknd',
   'Trending Tamil',
   'Lo-fi chill',
+  'Pop hits 2026',
+  'Hip hop beats',
+  'Indie acoustic',
+  'Soundtrack epic',
 ];
 
+export function pickRandomMusicTerm(seed?: number): string {
+  const idx =
+    seed !== undefined
+      ? Math.abs(seed) % DEFAULT_SEARCH_TERMS.length
+      : Math.floor(Math.random() * DEFAULT_SEARCH_TERMS.length);
+  return DEFAULT_SEARCH_TERMS[idx] || 'A R Rahman';
+}
+
 export async function searchSongs(query: string): Promise<SongTrack[]> {
-  const term = query.trim() || 'A R Rahman';
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=20&country=IN`;
+  const term = query.trim() || pickRandomMusicTerm();
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=25&country=IN`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Could not search songs right now.');
   const json = (await res.json()) as { results?: ItunesResult[] };

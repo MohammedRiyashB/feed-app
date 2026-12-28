@@ -4,6 +4,7 @@ import {
   formatSongDuration,
   getSavedSongs,
   getSongSlug,
+  pickRandomMusicTerm,
   searchSongs,
   stopSongPreview,
   subscribeSongPlayer,
@@ -11,6 +12,7 @@ import {
   toggleSongPreview,
   type SongTrack,
 } from '../services/musicService';
+import { getAlgorithmSeed, rankSongsRandomized } from '../services/feedAlgorithm';
 import {
   BookmarkIcon,
   MusicNoteIcon,
@@ -34,6 +36,7 @@ export const MusicPickerModal: React.FC<{
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
+  const [openSeed, setOpenSeed] = useState<number>(() => getAlgorithmSeed());
 
   useEffect(() => {
     return subscribeSongPlayer((snap) => {
@@ -44,19 +47,20 @@ export const MusicPickerModal: React.FC<{
   useEffect(() => {
     if (!open) return;
     setSavedSongs(getSavedSongs());
+    setOpenSeed((Date.now() ^ Math.floor(Math.random() * 0xfffff)) >>> 0);
   }, [open]);
 
   useEffect(() => {
     if (!open || tab === 'saved' || tab === 'original') return;
     let active = true;
-    const defaultTerm = tab === 'trending' ? 'Trending Tamil Hindi 2026' : 'Anirudh A R Rahman';
+    const defaultTerm = pickRandomMusicTerm(openSeed + (tab === 'trending' ? 5 : 0));
     const term = query.trim() || defaultTerm;
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError('');
       searchSongs(term)
         .then((tracks) => {
-          if (active) setResults(tracks);
+          if (active) setResults(rankSongsRandomized(tracks, openSeed, `picker:${tab}`));
         })
         .catch(() => {
           if (active) setError('Could not load songs. Check your internet connection.');
@@ -70,7 +74,7 @@ export const MusicPickerModal: React.FC<{
       active = false;
       window.clearTimeout(timer);
     };
-  }, [open, query, tab]);
+  }, [open, query, tab, openSeed]);
 
   const savedSlugs = useMemo(
     () => new Set(savedSongs.map((s) => getSongSlug(s))),

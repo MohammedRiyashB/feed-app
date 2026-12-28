@@ -39,7 +39,7 @@ export const NavigationShell: React.FC = () => {
     toggleTheme,
     signOutAccount,
   } = useInstagram();
-  const { parsed, navigate } = useRouter();
+  const { parsed, pathname, navigate } = useRouter();
   const { settings } = useSettings();
   const { scrollCollapsed, isScrolled, isRefreshing, isRefreshed } = useFeedMotionState(parsed.page);
 
@@ -49,6 +49,12 @@ export const NavigationShell: React.FC = () => {
   const moreRef = useRef<HTMLDivElement>(null);
   const profHoldRef = useRef<number | null>(null);
   const profLongFiredRef = useRef(false);
+
+  useEffect(() => {
+    setMoreOpen(false);
+    setSheetOpen(false);
+    setSwitcherOpen(false);
+  }, [pathname]);
 
   const startProfHold = () => {
     profLongFiredRef.current = false;
@@ -88,6 +94,7 @@ export const NavigationShell: React.FC = () => {
       if (e.key === 'Escape') {
         setMoreOpen(false);
         setSheetOpen(false);
+        setSwitcherOpen(false);
       }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.altKey) {

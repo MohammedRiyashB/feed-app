@@ -18,7 +18,7 @@ import {
 } from './Icons';
 import { RichText } from './RichText';
 import { SmartAutocomplete } from './SmartAutocomplete';
-import { extractSongFromCaption } from '../services/musicService';
+import { extractSongFromCaption, formatCleanAltText } from '../services/musicService';
 
 const CreateStudioModal = lazy(() =>
   import('./CreateStudioModal').then((m) => ({ default: m.CreateStudioModal }))
@@ -199,7 +199,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                 style={{ width: '100%', height: '100%', objectFit: 'contain' }}
               />
             ) : (
-              <img src={activeMedia.src} alt={activeMedia.alt} className={filterClass} />
+              <img src={activeMedia.src} alt={formatCleanAltText(activeMedia.alt || post.caption, 'Shared photo', 140)} className={filterClass} />
             )}
 
             {post.media.length > 1 && (
@@ -343,7 +343,7 @@ const PostDetailModal: React.FC<{ postId: string }> = ({ postId }) => {
                   </div>
                   {quotedCleanCaption && <p className="hy-quote-text">{quotedCleanCaption}</p>}
                   {quotedPost.media[0] && (
-                    <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
+                    <img src={quotedPost.media[0].src} alt={formatCleanAltText(quotedPost.media[0].alt || quotedPost.caption, 'Shared photo', 140)} className="hy-quote-img" />
                   )}
                 </div>
               )}
@@ -1602,7 +1602,7 @@ const CreateHighlightModal: React.FC = () => {
                   >
                     <img
                       src={st.mediaSrc}
-                      alt={st.caption || 'Story'}
+                      alt={formatCleanAltText(st.caption, 'Story', 100)}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                     <span

@@ -7771,12 +7771,21 @@ body.feed-mobile-chat-open {
   animation: rbSwipeEnterLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes rbSwipeEnterRight {
-  from { opacity: 0.72; transform: translate3d(28px, 0, 0); }
+  from { opacity: 1; transform: translate3d(24px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes rbSwipeEnterLeft {
-  from { opacity: 0.72; transform: translate3d(-28px, 0, 0); }
+  from { opacity: 1; transform: translate3d(-24px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.rb-dock-btn:not(.is-active) .rb-dock-avatar {
+  opacity: 0.72;
+  border-color: transparent !important;
+}
+.rb-dock-btn.is-active .rb-dock-avatar {
+  opacity: 1;
+  border-color: var(--rb-ink) !important;
+  box-shadow: 0 0 0 1.5px var(--rb-ink);
 }
 
 /* ======== Compact X/Twitter Post Creation UI + Keyboard Alignment ======== */

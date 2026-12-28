@@ -1714,9 +1714,9 @@ export const CreateStudioModal: React.FC<{
                         {quotedAuthor.verified && <VerifiedBadge size={12} />}
                         <span>@{quotedAuthor.username} · {quotedPost.createdAt}</span>
                       </div>
-                      {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption.slice(0, 160)}</p>}
+                      {quotedPost.caption && <p className="hy-quote-text">{quotedPost.caption.replace(/\s*\[\[song:[\s\S]*?(?:\]\]|$)/gi, '').trim().slice(0, 160)}</p>}
                       {quotedPost.media[0] && (
-                        <img src={quotedPost.media[0].src} alt={quotedPost.media[0].alt} className="hy-quote-img" />
+                        <img src={quotedPost.media[0].src} alt={(quotedPost.media[0].alt || '').replace(/\s*\[\[song:[\s\S]*?(?:\]\]|$)/gi, '').trim() || 'Shared photo'} className="hy-quote-img" />
                       )}
                     </div>
                   )}

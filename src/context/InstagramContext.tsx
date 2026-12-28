@@ -47,6 +47,7 @@ import {
 import { isDmEncryptedText, isDmKeyControlText } from '../services/dmCrypto';
 import { ensureAvatarDataUrlFits, getInitialsAvatarDataUrl } from '../services/mediaStorage';
 import { loadFeedSnapshot, saveFeedSnapshot, warmMediaUrls } from '../services/feedCache';
+import { formatCleanAltText } from '../services/musicService';
 import type {
   AppDatabase,
   AspectChoice,
@@ -2923,7 +2924,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!user) return;
       const now = Date.now();
       const safeUsername = normalizeUsername(currentUser.username, user.email, user.uid);
-      const safeAlt = (payload.caption || 'Shared photo').slice(0, 300);
+      const safeAlt = formatCleanAltText(payload.caption, 'Shared photo', 160);
       const cleanImages = payload.images.slice(0, 7);
       const media: PostMedia[] = cleanImages.map((src, idx) => ({
         id: `m-${now}-${idx}`,

@@ -25,6 +25,14 @@ import {
   VerifiedBadge,
 } from './Icons';
 import { extractSongFromCaption, playSongForSource } from '../services/musicService';
+import {
+  getAlgorithmSeed,
+  rankPeopleSuggestions,
+  rankPostsInstagramStyle,
+  rankTrendingTopics,
+  reshuffleAlgorithmSeed,
+  subscribeAlgorithmSeed,
+} from '../services/feedAlgorithm';
 import { PostCard } from './PostCard';
 import { StoriesTray } from './StoriesTray';
 
@@ -51,6 +59,9 @@ export const HomeFeed: React.FC = () => {
 
   const urlTab = parsed.page === 'home' ? parsed.tab : settings.defaultFeed || 'for_you';
   const [feedTab, setFeedTabState] = useState<string>(() => urlTab);
+  const [algoSeed, setAlgoSeed] = useState<number>(() => getAlgorithmSeed());
+  useEffect(() => subscribeAlgorithmSeed(setAlgoSeed), []);
+
   useEffect(() => {
     if (parsed.page === 'home' && parsed.tab !== feedTab) {
       setFeedTabState(parsed.tab);
@@ -79,6 +90,7 @@ export const HomeFeed: React.FC = () => {
     const onDone = () => {
       feedRefreshingRef.current = false;
       pullDistRef.current = 0;
+      reshuffleAlgorithmSeed();
       setFeedRefreshing(false);
       setPullDist(0);
       setFeedJustRefreshed(true);
@@ -202,17 +214,24 @@ export const HomeFeed: React.FC = () => {
       return true;
     });
 
-    const mapped = visible.map((post) => ({
-      key: post.id,
-      post,
-      sortMs: post.timestampMs,
-      score: post.likedByIds.length + post.comments.length * 2 + post.repostedByIds.length * 2,
-    }));
-
-    if (effectiveTab === 'following' && settings.followingSort === 'top') {
-      return mapped.sort((a, b) => b.score - a.score || b.sortMs - a.sortMs);
+    if (effectiveTab === 'following' && settings.followingSort === 'recent') {
+      return visible
+        .sort((a, b) => b.timestampMs - a.timestampMs)
+        .map((post) => ({ key: post.id, post }));
     }
-    return mapped.sort((a, b) => b.sortMs - a.sortMs);
+
+    const mode =
+      effectiveTab === 'following'
+        ? 'following'
+        : effectiveTab === 'ghost'
+        ? 'ghost'
+        : 'for_you';
+    return rankPostsInstagramStyle(visible, {
+      seed: algoSeed,
+      currentUserId: currentUser.id,
+      isFollowing,
+      mode,
+    }).map((post) => ({ key: post.id, post }));
   }, [
     db.posts,
     getUser,
@@ -222,33 +241,44 @@ export const HomeFeed: React.FC = () => {
     isFollowing,
     activeCustomFeed,
     settings.followingSort,
+    algoSeed,
   ]);
 
   const trendingTopics = useMemo(() => {
-    const counts = new Map<string, { label: string; count: number; userIds: Set<string> }>();
+    const counts = new Map<
+      string,
+      { label: string; count: number; userIds: Set<string>; latestMs: number; engagement: number }
+    >();
     for (const p of db.posts) {
       const keys = new Set<string>();
       if (p.topic?.trim()) keys.add(p.topic.trim());
       (p.caption.match(/#[a-zA-Z0-9_]+/g) ?? []).forEach((tag) => keys.add(tag));
+      const eng = p.likedByIds.length + p.comments.length * 2 + p.repostedByIds.length * 2;
       for (const k of keys) {
-        const entry = counts.get(k) ?? { label: k, count: 0, userIds: new Set<string>() };
+        const entry = counts.get(k) ?? {
+          label: k,
+          count: 0,
+          userIds: new Set<string>(),
+          latestMs: p.timestampMs,
+          engagement: 0,
+        };
         entry.count += 1;
         entry.userIds.add(p.userId);
+        entry.engagement += eng;
+        if (p.timestampMs > entry.latestMs) entry.latestMs = p.timestampMs;
         counts.set(k, entry);
       }
     }
-    return Array.from(counts.values())
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-  }, [db.posts]);
+    return rankTrendingTopics(Array.from(counts.values()), algoSeed).slice(0, 5);
+  }, [db.posts, algoSeed]);
 
   const whoToFollow = useMemo(
     () =>
-      db.users
-        .filter((u) => u.id !== currentUser.id)
-        .sort((a, b) => Number(isFollowing(a.id)) - Number(isFollowing(b.id)))
-        .slice(0, 4),
-    [db.users, currentUser.id, isFollowing]
+      rankPeopleSuggestions(
+        db.users.filter((u) => u.id !== currentUser.id),
+        { seed: algoSeed, isFollowing }
+      ).slice(0, 4),
+    [db.users, currentUser.id, isFollowing, algoSeed]
   );
 
   const hasLiveStories = db.stories.length > 0;

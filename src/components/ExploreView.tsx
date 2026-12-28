@@ -1,6 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
 import { formatCompactNumber } from '../services/instagramApi';
+import {
+  getAlgorithmSeed,
+  rankPeopleSuggestions,
+  rankPostsInstagramStyle,
+  rankTrendingTopics,
+  reshuffleAlgorithmSeed,
+  subscribeAlgorithmSeed,
+} from '../services/feedAlgorithm';
+import { formatCleanAltText } from '../services/musicService';
 import {
   CarouselBadgeIcon,
   CommentIcon,
@@ -33,32 +42,49 @@ export const ExploreView: React.FC = () => {
 
   const [tab, setTab] = useState<ExploreTab>('explore');
   const [localSearch, setLocalSearch] = useState('');
+  const [algoSeed, setAlgoSeed] = useState<number>(() => getAlgorithmSeed());
+  useEffect(() => subscribeAlgorithmSeed(setAlgoSeed), []);
 
   const effectiveQuery = (exploreTag || localSearch).trim().toLowerCase();
 
   const matchingPosts = useMemo(() => {
-    const sorted = [...db.posts].sort((a, b) => b.timestampMs - a.timestampMs);
-    if (!effectiveQuery) return sorted;
-    return sorted.filter((p) => {
-      const author = db.users.find((u) => u.id === p.userId);
-      return (
-        p.caption.toLowerCase().includes(effectiveQuery) ||
-        (p.topic ?? '').toLowerCase().includes(effectiveQuery) ||
-        (p.location ?? '').toLowerCase().includes(effectiveQuery) ||
-        p.category.toLowerCase().includes(effectiveQuery) ||
-        Boolean(author && author.username.toLowerCase().includes(effectiveQuery.replace(/^@/, '')))
-      );
+    const filtered = !effectiveQuery
+      ? db.posts
+      : db.posts.filter((p) => {
+          const author = db.users.find((u) => u.id === p.userId);
+          return (
+            formatCleanAltText(p.caption, '', 2200).toLowerCase().includes(effectiveQuery) ||
+            (p.topic ?? '').toLowerCase().includes(effectiveQuery) ||
+            (p.location ?? '').toLowerCase().includes(effectiveQuery) ||
+            p.category.toLowerCase().includes(effectiveQuery) ||
+            Boolean(author && author.username.toLowerCase().includes(effectiveQuery.replace(/^@/, '')))
+          );
+        });
+    return rankPostsInstagramStyle(filtered, {
+      seed: algoSeed,
+      currentUserId: currentUser.id,
+      isFollowing,
+      mode: 'explore',
     });
-  }, [db.posts, db.users, effectiveQuery]);
+  }, [db.posts, db.users, effectiveQuery, algoSeed, currentUser.id, isFollowing]);
 
   const mediaPosts = useMemo(
-    () => matchingPosts.filter((p) => p.media.length > 0),
-    [matchingPosts]
+    () =>
+      rankPostsInstagramStyle(
+        matchingPosts.filter((p) => p.media.length > 0),
+        {
+          seed: algoSeed ^ 0x51a7b3,
+          currentUserId: currentUser.id,
+          isFollowing,
+          mode: 'media',
+        }
+      ),
+    [matchingPosts, algoSeed, currentUser.id, isFollowing]
   );
 
   const matchingPeople = useMemo(() => {
     const q = effectiveQuery.replace(/^@/, '');
-    return db.users
+    const filtered = db.users
       .filter((u) => u.id !== currentUser.id)
       .filter(
         (u) =>
@@ -67,18 +93,31 @@ export const ExploreView: React.FC = () => {
           u.fullName.toLowerCase().includes(q) ||
           u.bio.toLowerCase().includes(q)
       );
-  }, [db.users, currentUser.id, effectiveQuery]);
+    return rankPeopleSuggestions(filtered, {
+      seed: algoSeed,
+      isFollowing,
+      hasQuery: Boolean(q),
+    });
+  }, [db.users, currentUser.id, effectiveQuery, algoSeed, isFollowing]);
 
   const trending = useMemo(() => {
     const map = new Map<
       string,
-      { label: string; count: number; userIds: Set<string>; thumbSrc?: string; latestMs: number }
+      {
+        label: string;
+        count: number;
+        userIds: Set<string>;
+        thumbSrc?: string;
+        latestMs: number;
+        engagement: number;
+      }
     >();
     for (const p of db.posts) {
       const keys = new Set<string>();
       if (p.topic?.trim()) keys.add(p.topic.trim());
       (p.caption.match(/#[a-zA-Z0-9_]+/g) ?? []).forEach((tag) => keys.add(tag));
       if (keys.size === 0 && p.category && p.category !== 'General') keys.add(p.category);
+      const eng = p.likedByIds.length + p.comments.length * 2 + p.repostedByIds.length * 2;
       for (const k of keys) {
         const entry = map.get(k) ?? {
           label: k,
@@ -86,9 +125,11 @@ export const ExploreView: React.FC = () => {
           userIds: new Set<string>(),
           thumbSrc: undefined,
           latestMs: p.timestampMs,
+          engagement: 0,
         };
         entry.count += 1;
         entry.userIds.add(p.userId);
+        entry.engagement += eng;
         if (!entry.thumbSrc && p.media[0]?.type === 'image') {
           entry.thumbSrc = p.media[0].src;
         }
@@ -96,15 +137,13 @@ export const ExploreView: React.FC = () => {
         map.set(k, entry);
       }
     }
-    return Array.from(map.values())
-      .sort((a, b) => b.count - a.count || b.latestMs - a.latestMs)
-      .slice(0, 12);
-  }, [db.posts]);
+    return rankTrendingTopics(Array.from(map.values()), algoSeed).slice(0, 12);
+  }, [db.posts, algoSeed]);
 
   const activeTabIdx = TABS.findIndex((t) => t.id === tab);
 
   return (
-    <div className="hy-column-page hy-view-enter">
+    <div className="hy-column-page hy-view-enter" onDoubleClick={() => reshuffleAlgorithmSeed()}>
       <h1 className="sr-only">Explore Feed</h1>
 
       {/* Sticky Single-Pill Search Header + Tabs (fixes nested double-pill bug) */}
@@ -174,7 +213,16 @@ export const ExploreView: React.FC = () => {
       {/* X-style Trending section with stacked avatars + optional right-side 64×64 thumbnail */}
       {(tab === 'trending' || (tab === 'explore' && !effectiveQuery && trending.length > 0)) && (
         <section className="hy-section">
-          <h2 className="hy-section-title">Trending on Feed</h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16 }}>
+            <h2 className="hy-section-title" style={{ margin: 0 }}>Trending on Feed</h2>
+            <button
+              type="button"
+              className="hy-link-btn"
+              onClick={() => reshuffleAlgorithmSeed()}
+            >
+              Shuffle
+            </button>
+          </div>
           {trending.length === 0 ? (
             <p className="hy-empty-sub hy-pad-x">
               No trending topics yet. Add topics or #hashtags to posts to see them here.
@@ -207,7 +255,7 @@ export const ExploreView: React.FC = () => {
                         </span>
                       )}
                       <span>
-                        {t.count} {t.count === 1 ? 'post' : 'posts'}
+                        {`${t.count} ${t.count === 1 ? 'post' : 'posts'}`}
                       </span>
                     </span>
                   </div>
@@ -245,7 +293,7 @@ export const ExploreView: React.FC = () => {
                         <span>{u.fullName}</span>
                         {u.verified && <VerifiedBadge size={13} />}
                       </span>
-                      <small>@{u.username}</small>
+                      <small>{`@${u.username.trim()}`}</small>
                       {u.bio && <span className="hy-person-bio">{u.bio}</span>}
                     </span>
                   </button>
@@ -280,13 +328,13 @@ export const ExploreView: React.FC = () => {
                   key={p.id}
                   type="button"
                   className="hy-media-tile"
-                  aria-label={`View post by ${p.caption || 'member'}`}
+                  aria-label={`View post: ${formatCleanAltText(p.caption, 'member post', 90)}`}
                   onClick={() => setModal({ type: 'post', postId: p.id })}
                 >
                   {m.type === 'video' ? (
                     <video src={m.src} muted playsInline preload="metadata" />
                   ) : (
-                    <img src={m.src} alt={m.alt} loading="lazy" />
+                    <img src={m.src} alt={formatCleanAltText(m.alt || p.caption, 'Shared photo', 140)} loading="lazy" />
                   )}
                   {p.media.length > 1 && (
                     <span className="hy-tile-badge">
