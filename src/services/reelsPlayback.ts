@@ -108,8 +108,11 @@ export function prefetchReelBytes(url: string): Promise<void> {
         cache: 'force-cache',
         mode: 'cors',
       });
-      if (response.ok || response.status === 206) {
+      if (response.status === 206) {
         await response.arrayBuffer();
+      } else if (response.body) {
+        // Some upstreams ignore Range; cancel rather than accidentally downloading a full MP4.
+        await response.body.cancel();
       }
     } catch {
       // The visible player will retry through the normal media pipeline.
