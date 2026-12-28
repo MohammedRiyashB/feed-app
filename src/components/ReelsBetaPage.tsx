@@ -42,6 +42,7 @@ interface ReelRecord {
 }
 
 type AuthUser = ReelAuthUser;
+type FeedMode = 'foryou' | 'following';
 
 const ReelGlyph: React.FC<{
   name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
