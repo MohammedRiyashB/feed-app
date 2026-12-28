@@ -5,6 +5,7 @@ import {
   onSnapshot,
   setDoc,
   updateDoc,
+  runTransaction,
 } from 'firebase/firestore';
 import { firestoreDb } from '../firebase';
 
@@ -372,25 +373,61 @@ export async function joinSpace(
   };
 
   const existing = readLocalParticipants(spaceId).filter((p) => p.userId !== user.id);
-  const next = [...existing, part];
-  writeLocalParticipants(spaceId, next);
-  await updateSpaceFields(spaceId, { listenersCount: Math.max(1, next.length) });
+  writeLocalParticipants(spaceId, [...existing, part]);
 
+  // Attendance and the participant edge are committed atomically. The matching
+  // Firestore rules require both writes so callers cannot forge listener counts.
   try {
-    await setDoc(doc(firestoreDb, 'spaces', spaceId, 'participants', user.id), part);
+    const spaceRef = doc(firestoreDb, 'spaces', spaceId);
+    const participantRef = doc(firestoreDb, 'spaces', spaceId, 'participants', user.id);
+    await runTransaction(firestoreDb, async (transaction) => {
+      const [spaceSnap, participantSnap] = await Promise.all([
+        transaction.get(spaceRef),
+        transaction.get(participantRef),
+      ]);
+      if (!spaceSnap.exists()) throw new Error('Space no longer exists.');
+      if (participantSnap.exists()) return;
+
+      const currentCount = Number(spaceSnap.data().listenersCount || 1);
+      transaction.set(participantRef, part);
+      transaction.update(spaceRef, {
+        listenersCount: currentCount + 1,
+        updatedAtMs: Date.now(),
+      });
+    });
   } catch {
-    // local fallback synced
+    // Keep the local preview; Firestore sync will be retried by the next join.
   }
 }
 
 export async function leaveSpace(spaceId: string, userId: string): Promise<void> {
   const next = readLocalParticipants(spaceId).filter((p) => p.userId !== userId);
   writeLocalParticipants(spaceId, next);
-  await updateSpaceFields(spaceId, { listenersCount: Math.max(1, next.length) });
+
+  // Deleting the participant and decrementing the counter must be one transaction.
   try {
-    await deleteDoc(doc(firestoreDb, 'spaces', spaceId, 'participants', userId));
+    const spaceRef = doc(firestoreDb, 'spaces', spaceId);
+    const participantRef = doc(firestoreDb, 'spaces', spaceId, 'participants', userId);
+    await runTransaction(firestoreDb, async (transaction) => {
+      const [spaceSnap, participantSnap] = await Promise.all([
+        transaction.get(spaceRef),
+        transaction.get(participantRef),
+      ]);
+      if (!spaceSnap.exists() || !participantSnap.exists()) return;
+      if (participantSnap.data().userId !== userId) {
+        throw new Error('Participant identity mismatch.');
+      }
+
+      const currentCount = Number(spaceSnap.data().listenersCount || 1);
+      if (currentCount <= 1) throw new Error('Invalid space participant count.');
+      transaction.delete(participantRef);
+      transaction.update(spaceRef, {
+        listenersCount: currentCount - 1,
+        updatedAtMs: Date.now(),
+      });
+    });
   } catch {
-    // local fallback synced
+    // Keep the local preview; no partial cloud count update is allowed.
   }
 }
 
