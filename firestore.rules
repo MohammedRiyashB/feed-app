@@ -65,8 +65,11 @@ service cloud.firestore {
       return hasRequiredFields(['uid', 'username', 'fullName', 'avatar'])
         && hasOnlyAllowedFields(['uid', 'username', 'fullName', 'avatar', 'bio', 'category', 'website', 'verified', 'followersCount', 'note', 'isOnline', 'updatedAtMs'])
         && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
-        && data.username is string && data.username.size() > 0 && data.username.size() <= 40
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 30
         && data.username.matches('^[a-z0-9._]+$')
+        && data.username[0] != '.'
+        && data.username[data.username.size() - 1] != '.'
+        && !data.username.matches('.*\\.\\..*')
         && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 80
         && data.avatar is string && data.avatar.size() > 0 && data.avatar.size() <= 200000
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
@@ -456,10 +459,14 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isAuthenticated()
         && username.matches('^[a-z0-9._]{3,30}$')
+        && username[0] != '.'
+        && username[username.size() - 1] != '.'
+        && !username.matches('.*\\.\\..*')
         && request.resource.data.keys().hasAll(['uid', 'createdAtMs'])
         && request.resource.data.keys().hasOnly(['uid', 'createdAtMs'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.createdAtMs is int;
+        && request.resource.data.createdAtMs is int
+        && request.resource.data.createdAtMs > 0;
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
