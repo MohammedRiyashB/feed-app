@@ -10,6 +10,17 @@ import { firestoreDb } from '../firebase';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
+import {
+  getCachedReelPlaybackInfo,
+  getReelPlaybackInfo,
+  getReelPrefetchAhead,
+  getPrewarmedReelFeed,
+  randomizedReelOrder,
+  setPrewarmedReelFeed,
+  REELS_API_BASE,
+  type ReelAuthUser,
+} from '../services/reelsPlayback';
+
 
 const REELS_API_BASE = 'https://feed-akol.onrender.com';
 const MAX_REEL_BYTES = 20 * 1024 * 1024;
@@ -29,119 +40,7 @@ interface ReelRecord {
   height: number;
 }
 
-type AuthUser = { getIdToken: () => Promise<string> };
-
-type FeedMode = 'foryou' | 'following';
-
-const PLAYBACK_URL_CACHE_TTL_MS = 5 * 60 * 60 * 1000;
-const playbackUrlCache = new Map<string, { url: string; expiresAt: number }>();
-const playbackUrlRequests = new Map<string, Promise<string>>();
-
-// Reuse signed playback URLs and in-flight requests across each Reel slide.
-async function getReelPlaybackUrl(reelId: string, authUser: AuthUser): Promise<string> {
-  const now = Date.now();
-  const cached = playbackUrlCache.get(reelId);
-  if (cached && cached.expiresAt > now) return cached.url;
-
-  const pending = playbackUrlRequests.get(reelId);
-  if (pending) return pending;
-
-  const request = (async () => {
-    const token = await authUser.getIdToken();
-    const response = await fetch(
-      REELS_API_BASE + '/api/reels/' + encodeURIComponent(reelId) + '/playback',
-      {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token },
-        cache: 'no-store',
-      }
-    );
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.url) {
-      throw new Error(result.error || 'Unable to prepare this Reel.');
-    }
-
-    const url = new URL(result.url, REELS_API_BASE).toString();
-    playbackUrlCache.set(reelId, {
-      url,
-      expiresAt: Date.now() + PLAYBACK_URL_CACHE_TTL_MS,
-    });
-
-    if (playbackUrlCache.size > 300) {
-      const timestamp = Date.now();
-      for (const [key, entry] of playbackUrlCache) {
-        if (entry.expiresAt <= timestamp) playbackUrlCache.delete(key);
-      }
-      while (playbackUrlCache.size > 300) {
-        const oldestKey = playbackUrlCache.keys().next().value;
-        if (!oldestKey) break;
-        playbackUrlCache.delete(oldestKey);
-      }
-    }
-
-    return url;
-  })();
-
-  playbackUrlRequests.set(reelId, request);
-  try {
-    return await request;
-  } finally {
-    if (playbackUrlRequests.get(reelId) === request) {
-      playbackUrlRequests.delete(reelId);
-    }
-  }
-}
-
-function getReelPrefetchAhead(): number {
-  if (typeof navigator === 'undefined') return 3;
-  const connection = (navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
-  }).connection;
-
-  if (connection?.saveData) return 1;
-  if (connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return 1;
-  if (connection?.effectiveType === '3g') return 2;
-  return 3;
-}
-
-// Fresh Reels receive a higher chance of appearing early, while creator
-// diversity and a random exploration factor prevent a simple newest-first feed.
-function randomizedReelOrder(items: ReelRecord[]): ReelRecord[] {
-  const remaining = [...items];
-  const ranked: ReelRecord[] = [];
-  const creatorCounts = new Map<string, number>();
-  const now = Date.now();
-
-  while (remaining.length > 0) {
-    let bestIndex = 0;
-    let bestKey = Number.POSITIVE_INFINITY;
-
-    for (let index = 0; index < remaining.length; index += 1) {
-      const reel = remaining[index];
-      const ageHours = Math.max(0, (now - Number(reel.createdAtMs || now)) / 3600000);
-      const freshness = Math.exp(-ageHours / (24 * 7));
-      const recencyWeight = 0.55 + 0.45 * freshness;
-      const creatorId = reel.ownerId || reel.ownerUsername || reel.id;
-      const creatorCount = creatorCounts.get(creatorId) || 0;
-      const diversityWeight = 1 / (1 + creatorCount * 1.4);
-      const explorationWeight = 0.7 + Math.random() * 0.6;
-      const weight = Math.max(0.05, recencyWeight * diversityWeight * explorationWeight);
-      const key = -Math.log(Math.max(0.000000001, Math.random())) / weight;
-
-      if (key < bestKey) {
-        bestKey = key;
-        bestIndex = index;
-      }
-    }
-
-    const [selected] = remaining.splice(bestIndex, 1);
-    ranked.push(selected);
-    const creatorId = selected.ownerId || selected.ownerUsername || selected.id;
-    creatorCounts.set(creatorId, (creatorCounts.get(creatorId) || 0) + 1);
-  }
-
-  return ranked;
-}
+type AuthUser = ReelAuthUser;
 
 const ReelGlyph: React.FC<{
   name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
@@ -198,8 +97,8 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   onProfile,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [videoUrl, setVideoUrl] = useState('');
-  const [videoError, setVideoError] = useState('');
+  const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
+  const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
   const [videoReady, setVideoReady] = useState(false);
   const [muted, setMuted] = useState(true);
   const [liked, setLiked] = useState(false);
@@ -210,12 +109,15 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   useEffect(() => {
     if ((!active && !prefetch) || videoUrl) return;
     let alive = true;
-    getReelPlaybackUrl(reel.id, authUser)
-      .then((url) => {
-        if (alive) setVideoUrl(url);
+    getReelPlaybackInfo(reel.id, authUser)
+      .then((info) => {
+        if (alive) {
+          setVideoUrl(info.url);
+          setPosterUrl(info.posterUrl);
+        }
       })
-      .catch((error) => {
-        if (alive) setVideoError(error instanceof Error ? error.message : 'Video could not be loaded.');
+      .catch(() => {
+        // Keep the visual cover in place; never replace the Reel with a blocking loader.
       });
     return () => { alive = false; };
   }, [active, prefetch, authUser, reel.id, videoUrl]);
@@ -261,40 +163,34 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   return (
     <section className="fr-slide" aria-label={'Reel by ' + (reel.ownerName || reel.ownerUsername || 'FEED user')}>
       <div className="fr-frame">
-        {videoUrl ? (
-          <>
-            <video
-              ref={videoRef}
-              className="fr-video"
-              src={videoUrl}
-              playsInline
-              loop
-              muted={muted}
-              preload={active || prefetch ? 'auto' : 'none'}
-              onClick={togglePlayback}
-              onDoubleClick={like}
-              onLoadedData={() => setVideoReady(true)}
-              onCanPlay={() => setVideoReady(true)}
-              onPlaying={() => setVideoReady(true)}
-              onWaiting={() => { if (active) setVideoReady(false); }}
-              onPlay={() => setPaused(false)}
-              onPause={() => setPaused(true)}
-              onError={() => {
-                setVideoReady(false);
-                setVideoError('This video could not be played. Refresh the Reels feed.');
-              }}
-              aria-label="Reel video. Tap to pause or play; double-tap to like."
-            />
-            {active && !videoReady && !videoError && (
-              <div className="fr-video-loading fr-video-buffering">
-                <span className="fr-spinner" />
-                <span>Preparing playback…</span>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="fr-video-loading">
-            {videoError ? <span>{videoError}</span> : <><span className="fr-spinner" /><span>Preparing Reel…</span></>}
+        <video
+          ref={videoRef}
+          className="fr-video"
+          src={videoUrl || undefined}
+          poster={posterUrl || undefined}
+          playsInline
+          loop
+          muted={muted}
+          preload={active || prefetch ? 'auto' : 'none'}
+          width={reel.width || 360}
+          height={reel.height || 640}
+          onClick={togglePlayback}
+          onDoubleClick={like}
+          onLoadedData={() => setVideoReady(true)}
+          onCanPlay={() => setVideoReady(true)}
+          onPlaying={() => setVideoReady(true)}
+          onWaiting={() => { if (active) setVideoReady(false); }}
+          onPlay={() => setPaused(false)}
+          onPause={() => setPaused(true)}
+          onError={() => {
+            setVideoReady(false);
+            setPaused(true);
+          }}
+          aria-label="Reel video. Tap to pause or play; double-tap to like."
+        />
+        {!videoReady && (
+          <div className="fr-video-cover" aria-hidden="true">
+            {posterUrl && <img src={posterUrl} alt="" />}
           </div>
         )}
 
@@ -418,17 +314,46 @@ export const ReelsBetaPage: React.FC = () => {
     }
     setRefreshing(true);
     try {
-      const result = await getDocs(
-        query(collection(firestoreDb, 'reels'), where('visibility', '==', 'public'), limit(100))
+      const reelsQuery = query(
+        collection(firestoreDb, 'reels'),
+        where('visibility', '==', 'public'),
+        limit(100)
       );
-      const records = result.docs.map((item) => ({
+      const applyRecords = (records: ReelRecord[]) => {
+        const warmOrder = getPrewarmedReelFeed<ReelRecord>(authUser.uid);
+        const byId = new Map(records.map((record) => [record.id, record]));
+        const warmed = warmOrder.map((record) => byId.get(record.id)).filter((record): record is ReelRecord => Boolean(record));
+        const warmedIds = new Set(warmed.map((record) => record.id));
+        const newlyFound = records.filter((record) => !warmedIds.has(record.id));
+        const rankedRecords = warmed.length
+          ? [...randomizedReelOrder(newlyFound), ...warmed]
+          : randomizedReelOrder(records);
+        setPrewarmedReelFeed(authUser.uid, rankedRecords);
+        setReels(rankedRecords);
+        setActiveReelId((currentId) => currentId && rankedRecords.some((record) => record.id === currentId)
+          ? currentId
+          : rankedRecords[0]?.id || '');
+        setError('');
+        setLoading(false);
+      };
+
+      try {
+        const cached = await getDocsFromCache(reelsQuery);
+        if (cached.docs.length) {
+          applyRecords(cached.docs.map((item) => ({
+            id: item.id,
+            ...(item.data() as Omit<ReelRecord, 'id'>),
+          })));
+        }
+      } catch {
+        // First launch or an empty local cache: wait for the network snapshot.
+      }
+
+      const result = await getDocs(reelsQuery);
+      applyRecords(result.docs.map((item) => ({
         id: item.id,
         ...(item.data() as Omit<ReelRecord, 'id'>),
-      }));
-      const rankedRecords = randomizedReelOrder(records);
-      setReels(rankedRecords);
-      setActiveReelId(rankedRecords[0]?.id || '');
-      setError('');
+      })));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Could not load Reels.');
     } finally {
@@ -678,7 +603,7 @@ export const ReelsBetaPage: React.FC = () => {
 
       <div ref={scrollRef} className="fr-feed-scroll" onScroll={onScroll}>
         {loading ? (
-          <div className="fr-feed-state"><span className="fr-spinner" /><span>Loading Reels…</span></div>
+          <div className="fr-feed-state fr-instant-state" aria-hidden="true" />
         ) : visibleReels.length === 0 ? (
           <div className="fr-feed-state fr-empty-state">
             <div className="fr-empty-icon"><ReelsIcon size={38} /></div>

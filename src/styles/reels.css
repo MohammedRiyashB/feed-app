@@ -809,3 +809,53 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+
+/* App-wide Reels warm cache: silently fetch a small set while users browse other tabs. */
+.fr-background-preloader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: .001;
+  pointer-events: none;
+  contain: strict;
+}
+.fr-background-preloader video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: .001;
+  pointer-events: none;
+}
+.fr-instant-state {
+  background: #050505;
+}
+.fr-video-cover {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(90,90,90,.22), transparent 48%),
+    linear-gradient(160deg, #181818, #050505 75%);
+  opacity: 1;
+  transition: opacity 220ms ease-out;
+}
+.fr-video-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(34px) brightness(.42) saturate(.85);
+  transform: scale(1.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fr-video-cover { transition: none; }
+}

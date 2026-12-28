@@ -445,14 +445,49 @@ app.post('/api/reels/:reelId/playback', async (req, res) => {
     }
 
     const playbackToken = makePlaybackToken(fileId);
+    const thumbnailFileId = fieldString(reel, 'telegramThumbnailFileId');
+    const thumbnailToken = thumbnailFileId ? makePlaybackToken(thumbnailFileId) : '';
     return res.json({
       url: '/api/reels/video/' + encodeURIComponent(playbackToken),
+      thumbnailUrl: thumbnailToken
+        ? '/api/reels/thumbnail/' + encodeURIComponent(thumbnailToken)
+        : '',
       expiresInSeconds: Math.floor(PLAYBACK_TOKEN_TTL_MS / 1000),
     });
   } catch (error) {
     const status = error && error.status ? error.status : 500;
     return res.status(status).json({
       error: error instanceof Error ? error.message : 'Could not prepare Reel playback.',
+    });
+  }
+});
+
+app.get('/api/reels/thumbnail/:token', async (req, res) => {
+  try {
+    const payload = readPlaybackToken(req.params.token);
+    if (!payload) return res.status(401).json({ error: 'Thumbnail link expired. Reload the Reel.' });
+
+    const filePath = await getTelegramFilePath(payload.f);
+    const fileUrl =
+      'https://api.telegram.org/file/bot' + TELEGRAM_BOT_TOKEN + '/' + filePath;
+    const upstream = await fetch(fileUrl);
+    if (!upstream.ok || !upstream.body) {
+      return res.status(502).json({ error: 'Telegram could not provide the Reel thumbnail.' });
+    }
+
+    res.status(200);
+    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
+    res.setHeader(
+      'Cache-Control',
+      'public, max-age=3600, s-maxage=3600, stale-while-revalidate=600, immutable'
+    );
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+    if (req.method === 'HEAD') return res.end();
+    Readable.fromWeb(upstream.body).pipe(res);
+  } catch (error) {
+    return res.status(502).json({
+      error: error instanceof Error ? error.message : 'Reel thumbnail failed.',
     });
   }
 });

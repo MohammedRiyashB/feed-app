@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { AuthGateView } from './components/AuthGateView';
+import { ReelsBackgroundPreloader } from './components/ReelsBackgroundPreloader';
 import { FeedAnimatedMark } from './components/FeedBrandMotion';
 import { HomeFeed } from './components/HomeFeed';
 import { ModalsRoot } from './components/Modals';
@@ -587,6 +588,7 @@ const AppWorkspace: React.FC = () => {
       className={`rb-shell rb-shell--${parsed.page} ${isStoryCamera ? 'rb-shell--story' : ''}`}
       data-page={isStoryCamera ? 'story' : parsed.page}
     >
+      <ReelsBackgroundPreloader />
       {!isFullPageNoNav && <NavigationShell />}
 
       <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''}`}>
