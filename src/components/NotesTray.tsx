@@ -13,6 +13,7 @@ interface NotesTrayProps {
   notes: UserNote[];
   closeFriendIds: string[];
   onOpenComposer: () => void;
+  onOpenMyNote: (note: UserNote) => void;
   onOpenNote: (note: UserNote) => void;
 }
 
@@ -22,6 +23,7 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
   notes,
   closeFriendIds,
   onOpenComposer,
+  onOpenMyNote,
   onOpenNote,
 }) => {
   const myNote = useMemo(
@@ -40,10 +42,10 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
       const author = userMap.get(n.userId);
       if (!author) return false;
       const iFollow = myFollowing.has(author.id);
-      const followsMe = Array.isArray(author.followingIds) && author.followingIds.includes(currentUser.id);
+      const followsMe =
+        Array.isArray(author.followingIds) && author.followingIds.includes(currentUser.id);
       if (!iFollow || !followsMe) return false;
       if (n.audience === 'close_friends' && !closeSet.has(author.id)) {
-        // Show close-friends note if author is in user's mutual circle (server-side audience list can tighten further)
         return iFollow && followsMe;
       }
       return true;
@@ -53,6 +55,18 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
   const renderBubble = (note: UserNote | undefined, isMine: boolean) => {
     const theme = getNoteBubbleTheme(note?.bubbleThemeId);
     const vibe = getNoteVibeBadge(note?.vibeBadgeId);
+    const cornerEmoji = note?.bubbleEmoji || vibe?.emoji;
+
+    // Location-only note renders compact floating red pin bubble like screenshot 1
+    if (note && !note.text && !note.song && !note.gifUrl && note.location && !cornerEmoji) {
+      return (
+        <div className="fn-bubble is-pin-only" aria-hidden="true">
+          <span className="fn-pin-drop">
+            <LocationPinIcon size={15} />
+          </span>
+        </div>
+      );
+    }
 
     return (
       <div
@@ -67,17 +81,17 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
             : undefined
         }
       >
-        {vibe && note && (
+        {cornerEmoji && note && (
           <span className="fn-vibe-badge" aria-hidden="true">
-            {vibe.emoji}
+            {cornerEmoji}
           </span>
         )}
 
         {!note ? (
-          <span className="fn-bubble-placeholder">Drop a thought…</span>
+          <span className="fn-bubble-placeholder">Today’s vibe…</span>
         ) : note.gifUrl ? (
           <div className="fn-bubble-gif-wrap">
-            <img src={note.gifUrl} alt="" className="fn-bubble-gif" />
+            <img src={note.gifUrl} alt="" className="fn-bubble-gif" draggable={false} />
             {note.text && <span className="fn-bubble-gif-cap">{note.text}</span>}
           </div>
         ) : note.song ? (
@@ -90,14 +104,10 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
               </span>
               <span className="fn-bubble-song-title">{note.song.title}</span>
             </span>
-            <span className="fn-bubble-song-artist">
-              {note.text || note.song.artist}
-            </span>
+            <span className="fn-bubble-song-artist">{note.text || note.song.artist}</span>
           </div>
         ) : (
-          <span className="fn-bubble-text">
-            {note.text || (note.location ? note.location : 'New note')}
-          </span>
+          <span className="fn-bubble-text">{note.text || '•'}</span>
         )}
       </div>
     );
@@ -111,12 +121,20 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
           id="feed-your-note-btn"
           type="button"
           className="fn-chip"
-          onClick={onOpenComposer}
-          aria-label={myNote ? 'Edit your note' : 'Create a note'}
+          onClick={() => {
+            if (myNote) onOpenMyNote(myNote);
+            else onOpenComposer();
+          }}
+          aria-label={myNote ? 'View your note' : 'Create a note'}
         >
           {renderBubble(myNote, true)}
           <div className="fn-avatar-wrap">
-            <img src={currentUser.avatar} alt={currentUser.username} className="fn-avatar" />
+            <img
+              src={currentUser.avatar}
+              alt={currentUser.username}
+              className="fn-avatar"
+              draggable={false}
+            />
             {myNote?.song && (
               <span className="fn-avatar-corner" aria-hidden="true">
                 <MusicNoteIcon size={10} />
@@ -124,8 +142,10 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
             )}
           </div>
           <span className="fn-name">Your note</span>
-          <span className="fn-loc-sub">
-            <LocationPinIcon size={10} />
+          <span className={`fn-loc-sub ${myNote?.location ? 'is-on' : ''}`}>
+            <span className="fn-loc-dot">
+              <LocationPinIcon size={9} />
+            </span>
             <span>{myNote?.location ? myNote.location.split(',')[0] : 'Location off'}</span>
           </span>
         </button>
@@ -145,16 +165,14 @@ export const NotesTray: React.FC<NotesTrayProps> = ({
             >
               {renderBubble(note, false)}
               <div className="fn-avatar-wrap">
-                <img src={avatar} alt={displayName} className="fn-avatar" />
-                {note.location && (
-                  <span className="fn-avatar-corner is-loc" aria-hidden="true">
-                    <LocationPinIcon size={10} />
-                  </span>
-                )}
+                <img src={avatar} alt={displayName} className="fn-avatar" draggable={false} />
               </div>
               <span className="fn-name">{displayName}</span>
               {note.location && (
-                <span className="fn-loc-sub is-on">{note.location.split(',')[0]}</span>
+                <span className="fn-loc-sub is-friend-loc">
+                  <LocationPinIcon size={9} />
+                  <span>{note.location.split(',')[0]}</span>
+                </span>
               )}
             </button>
           );

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useInstagram } from '../context/InstagramContext';
+import { extractSongFromCaption } from '../services/musicService';
 import { useSettings } from '../context/SettingsContext';
 import type { NotificationItem } from '../types/instagram';
 import {
@@ -179,8 +180,8 @@ export const ActivityView: React.FC = () => {
                       <span className="hy-muted">{n.createdAt}</span>
                     </div>
                     <p className="hy-act-text">{n.text}</p>
-                    {post?.caption && (
-                      <p className="hy-act-snippet">{post.caption}</p>
+                    {post?.caption && extractSongFromCaption(post.caption).text && (
+                      <p className="hy-act-snippet">{extractSongFromCaption(post.caption).text}</p>
                     )}
                   </div>
 

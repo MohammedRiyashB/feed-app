@@ -72,6 +72,7 @@ import {
   type UserNote,
 } from '../services/notesService';
 import { SmartAutocomplete } from './SmartAutocomplete';
+import { extractSongFromCaption } from '../services/musicService';
 
 const DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
 const DM_QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '🙌', '👍', '🎉', '📷'];
@@ -157,6 +158,15 @@ export const MessagesView: React.FC = () => {
   const [notes, setNotes] = useState<UserNote[]>([]);
   const [noteComposerOpen, setNoteComposerOpen] = useState(false);
   const [activeNote, setActiveNote] = useState<UserNote | null>(null);
+  const [screenshotPrivacy, setScreenshotPrivacy] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('feed_dm_ss_privacy_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [privacyCurtain, setPrivacyCurtain] = useState(false);
+  const lastScreenshotAlertRef = useRef<number>(0);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -349,6 +359,68 @@ export const MessagesView: React.FC = () => {
     });
     return unsub;
   }, []);
+
+  // Chat Screenshot Privacy: blur curtain on app switcher/blur + best-effort keystroke alert & system notification
+  useEffect(() => {
+    if (!screenshotPrivacy || !activeThread) {
+      setPrivacyCurtain(false);
+      return;
+    }
+    const isChatVisible = window.innerWidth > 768 || mobileShowChat;
+    if (!isChatVisible) {
+      setPrivacyCurtain(false);
+      return;
+    }
+
+    const emitScreenshotAlert = () => {
+      const now = Date.now();
+      if (now - lastScreenshotAlertRef.current < 10_000) return;
+      lastScreenshotAlertRef.current = now;
+
+      showToast('⚠️ Screenshot privacy: screenshot attempt detected in chat.');
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification('Feed Privacy Alert', {
+            body: `Screenshot attempt detected in your chat with ${activeThread.isGroup ? activeThread.groupName || 'group' : `@${peer?.username ?? 'user'}`}.`,
+            icon: '/favicon-192.png',
+          });
+        } catch {
+          // ignore sandboxed notification errors
+        }
+      }
+      if (!activeThread.isGroup && peer) {
+        void sendMessage(activeThread.id, {
+          recipientId: peer.id,
+          text: `⚠️ Privacy alert: @${currentUser.username} may have taken a screenshot.`,
+        });
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isPrint = e.key === 'PrintScreen';
+      const isMacShot = e.metaKey && e.shiftKey && ['3', '4', '5'].includes(e.key);
+      const isSnip = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's';
+      if (isPrint || isMacShot || isSnip) {
+        setPrivacyCurtain(true);
+        emitScreenshotAlert();
+        window.setTimeout(() => setPrivacyCurtain(false), 1600);
+      }
+    };
+    const onBlur = () => setPrivacyCurtain(true);
+    const onFocus = () => setPrivacyCurtain(false);
+    const onVis = () => setPrivacyCurtain(document.hidden);
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [screenshotPrivacy, activeThread, mobileShowChat, peer, currentUser.username, sendMessage, showToast]);
 
   // Keep section and mobile chat pane synchronized with browser URL (/chat, /chat/requests, /chat/:id)
   const lastParsedKeyRef = useRef<string>('');
@@ -927,6 +999,7 @@ export const MessagesView: React.FC = () => {
                 notes={notes}
                 closeFriendIds={[]}
                 onOpenComposer={() => setNoteComposerOpen(true)}
+                onOpenMyNote={(n) => setActiveNote(n)}
                 onOpenNote={(n) => setActiveNote(n)}
               />
             )}
@@ -1777,6 +1850,23 @@ export const MessagesView: React.FC = () => {
                           {opt.short}
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        className={`up-e2ee-chip ${screenshotPrivacy ? 'is-on' : ''}`}
+                        onClick={() => {
+                          const next = !screenshotPrivacy;
+                          setScreenshotPrivacy(next);
+                          try {
+                            localStorage.setItem('feed_dm_ss_privacy_v1', next ? '1' : '0');
+                          } catch {
+                            // ignore
+                          }
+                          showToast(next ? 'Screenshot privacy on (blur shield + alerts)' : 'Screenshot privacy off');
+                        }}
+                      >
+                        <LockShieldIcon size={11} />
+                        <span>{screenshotPrivacy ? 'Privacy Shield On' : 'Privacy Shield Off'}</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -1963,8 +2053,10 @@ export const MessagesView: React.FC = () => {
                               {sharedPost.media[0] && (
                                 <img src={sharedPost.media[0].src} alt="" className="msg-shared-img" />
                               )}
-                              {sharedPost.caption && (
-                                <p className="msg-shared-cap">{sharedPost.caption.slice(0, 72)}</p>
+                              {sharedPost.caption && extractSongFromCaption(sharedPost.caption).text && (
+                                <p className="msg-shared-cap">
+                                  {extractSongFromCaption(sharedPost.caption).text.slice(0, 72)}
+                                </p>
                               )}
                             </button>
                             {displayText && (
@@ -2677,6 +2769,12 @@ export const MessagesView: React.FC = () => {
         author={activeNote ? getUser(activeNote.userId) : undefined}
         currentUserId={currentUser.id}
         onClose={() => setActiveNote(null)}
+        onLeaveNewNote={() => setNoteComposerOpen(true)}
+        onDeleteMyNote={async () => {
+          await deleteUserNote(currentUser.id);
+          setNotes((prev) => prev.filter((n) => n.userId !== currentUser.id));
+          showToast('Note deleted');
+        }}
         onReact={async (targetNote, emoji) => {
           await reactToUserNote(targetNote.userId, currentUser.id, emoji);
           setNotes((prev) =>
@@ -2706,6 +2804,14 @@ export const MessagesView: React.FC = () => {
           }
         }}
       />
+
+      {privacyCurtain && (
+        <div className="fn-privacy-curtain" aria-live="polite">
+          <LockShieldIcon size={30} />
+          <strong>Chat hidden for privacy</strong>
+          <span>Return to this window to continue reading.</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -352,6 +352,29 @@ const AppWorkspace: React.FC = () => {
 };
 
 export function App() {
+  useEffect(() => {
+    const isMediaTarget = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(target.closest('img, video, .hy-media-frame, .tr-lightbox-stage, .tr-story-frame'));
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      if (isMediaTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+    const onDragStart = (e: DragEvent) => {
+      if (isMediaTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('dragstart', onDragStart, true);
+    return () => {
+      document.removeEventListener('contextmenu', onContextMenu, true);
+      document.removeEventListener('dragstart', onDragStart, true);
+    };
+  }, []);
+
   return (
     <RouterProvider>
       <InstagramProvider>
