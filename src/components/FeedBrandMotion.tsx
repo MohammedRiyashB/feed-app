@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { SpacesIcon } from './Icons';
 
 export const FEED_REFRESH_EVENT = 'feed:refresh';
 export const FEED_REFRESH_DONE_EVENT = 'feed:refresh-done';
@@ -133,6 +134,87 @@ export const FeedBrandLockup: React.FC<{
           <span className="fm-word-paint" />
         </span>
       </span>
+    </span>
+  );
+};
+
+export type HeaderBrandPhase = 'feed' | 'live' | 'spaces';
+
+/**
+ * Continuously cycles the Home top bar between:
+ *   "Feed" (brand mark + wordmark) → "Live" (live dot + text) → "Live Spaces" (prominent Spaces icon + text)
+ * Clicking while in Live / Live Spaces mode (or clicking the prominent Spaces button) navigates straight to /spaces.
+ */
+export const FeedHeaderMorph: React.FC<{
+  collapsed?: boolean;
+  isRefreshing?: boolean;
+  isRefreshed?: boolean;
+  onFeedTap: () => void;
+  onSpacesTap: () => void;
+}> = ({ collapsed = false, isRefreshing = false, isRefreshed = false, onFeedTap, onSpacesTap }) => {
+  const [phase, setPhase] = useState<HeaderBrandPhase>('feed');
+
+  useEffect(() => {
+    const order: HeaderBrandPhase[] = ['feed', 'live', 'spaces'];
+    const timer = window.setInterval(() => {
+      setPhase((prev) => order[(order.indexOf(prev) + 1) % order.length]);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const showSpaces = phase === 'spaces';
+  const showLive = phase === 'live';
+
+  return (
+    <span className="fm-morph-row">
+      <button
+        id="mobile-brand-logo"
+        type="button"
+        className="rb-mob-brand fm-morph-btn"
+        aria-label={showLive || showSpaces ? 'Open Live Spaces' : 'Feed — tap to refresh'}
+        onClick={() => {
+          if (showLive || showSpaces) onSpacesTap();
+          else onFeedTap();
+        }}
+      >
+        {phase === 'feed' && (
+          <span key="feed" className="fm-morph-slide">
+            <FeedBrandLockup
+              iconSize={23}
+              wordHeight={19}
+              collapsed={collapsed}
+              isRefreshing={isRefreshing}
+              isRefreshed={isRefreshed}
+            />
+          </span>
+        )}
+        {showLive && (
+          <span key="live" className="fm-morph-slide fm-morph-live">
+            <span className="fm-live-dot" aria-hidden="true" />
+            <span className="fm-morph-title">Live</span>
+          </span>
+        )}
+        {showSpaces && (
+          <span key="spaces" className="fm-morph-slide fm-morph-spaces">
+            <span className="fm-spaces-orb" aria-hidden="true">
+              <SpacesIcon size={18} />
+            </span>
+            <span className="fm-morph-title is-spaces">Live Spaces</span>
+          </span>
+        )}
+      </button>
+
+      {/* Always-accessible slightly larger Live Spaces icon shortcut */}
+      <button
+        id="mobile-live-spaces-btn"
+        type="button"
+        className={`fm-spaces-pin ${showSpaces || showLive ? 'is-pulse' : ''}`}
+        aria-label="Live Spaces"
+        title="Live Spaces (/spaces)"
+        onClick={onSpacesTap}
+      >
+        <SpacesIcon size={21} />
+      </button>
     </span>
   );
 };

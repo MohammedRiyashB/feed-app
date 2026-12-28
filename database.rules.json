@@ -13,6 +13,19 @@
       "$uid": {
         ".write": "auth != null && auth.uid === $uid"
       }
+    },
+    "spaces": {
+      ".read": "auth != null",
+      "$spaceId": {
+        "participants": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "reactions": {
+          ".write": "auth != null"
+        }
+      }
     }
   }
 }

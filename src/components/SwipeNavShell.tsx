@@ -16,12 +16,12 @@ const NO_SWIPE_SELECTOR = [
   '.ig-stories-tray',
   '.fn-tray',
   '.fn-palette-carousel',
-  '.hy-media-frame',
   '.nf-media-strip',
   '.tr-studio-media-strip',
   '.hy-pill-strip',
   '.sc-filter-strip',
   '.sc-shell',
+  '.sp-shell',
   '.rb-sheet-backdrop',
   '.ig-modal-backdrop',
   '.fn-composer-backdrop',
@@ -46,9 +46,9 @@ function hasHorizontalScroller(startEl: Element | null, stopEl: HTMLElement): bo
 }
 
 /**
- * Smooth horizontal swipe navigation across main FEED sections:
- *   Message Box (/chat) ↔ Feed (/) ↔ Notifications (/activity) ↔ Profile (/@me)
- * Plus Instagram-style left-edge swipe right on Home (/) → Story Camera (/compose/story).
+ * Clean silent horizontal swipe navigation (zero floating badge/notification):
+ *   Feed (/) → Messages (/chat) → Post (/create) → Notifications (/activity) → Profile (/@me)
+ * Swiping left advances forward; swiping right goes back (left-edge on Home opens /compose/story).
  */
 export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
   const { currentUser, modal, markNotificationsRead } = useInstagram();
@@ -63,29 +63,30 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     leftEdge: boolean;
   } | null>(null);
   const [dragX, setDragX] = useState(0);
-  const [hintLabel, setHintLabel] = useState('');
 
   const sections = useMemo(
     () => [
-      { key: 'chat', path: '/chat', label: 'Messages' },
-      { key: 'home', path: '/', label: 'Feed' },
-      { key: 'activity', path: '/activity', label: 'Notifications' },
-      { key: 'profile', path: `/@${currentUser.username}`, label: 'Profile' },
+      { key: 'home', path: '/' },
+      { key: 'chat', path: '/chat' },
+      { key: 'create', path: '/create' },
+      { key: 'activity', path: '/activity' },
+      { key: 'profile', path: `/@${currentUser.username}` },
     ],
     [currentUser.username]
   );
 
   const currentIdx = useMemo(() => {
-    if (parsed.page === 'chat') return 0;
-    if (parsed.page === 'home') return 1;
-    if (parsed.page === 'activity') return 2;
+    if (parsed.page === 'home') return 0;
+    if (parsed.page === 'chat') return 1;
+    if (parsed.page === 'create' && parsed.mode === 'post') return 2;
+    if (parsed.page === 'activity') return 3;
     if (
       parsed.page === 'profile' &&
       !parsed.sub &&
       (!parsed.username || parsed.username.toLowerCase() === currentUser.username.toLowerCase()) &&
       (!parsed.userId || parsed.userId === currentUser.id)
     ) {
-      return 3;
+      return 4;
     }
     return -1;
   }, [parsed, currentUser.username, currentUser.id]);
@@ -94,16 +95,6 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     currentIdx !== -1 &&
     modal.type === 'none' &&
     !(typeof document !== 'undefined' && document.body.classList.contains('feed-mobile-chat-open'));
-
-  const getTargetLabel = (dx: number, leftEdge: boolean) => {
-    if (currentIdx === -1) return '';
-    if (dx > 0 && currentIdx === 1 && leftEdge) {
-      return 'Story';
-    }
-    const delta = dx > 0 ? -1 : 1;
-    const nextIdx = (currentIdx + delta + sections.length) % sections.length;
-    return sections[nextIdx].label;
-  };
 
   const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!canSwipe || e.touches.length !== 1) return;
@@ -117,7 +108,7 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
       y: touch.clientY,
       t: Date.now(),
       locked: 'none',
-      leftEdge: touch.clientX <= 36,
+      leftEdge: touch.clientX <= 32,
     };
   };
 
@@ -129,11 +120,11 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     const dy = touch.clientY - g.y;
 
     if (g.locked === 'none') {
-      if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+      if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx) * 1.15) {
         g.locked = 'v';
         return;
       }
-      if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.45) {
+      if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.2) {
         g.locked = 'h';
       } else {
         return;
@@ -141,9 +132,8 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     }
     if (g.locked !== 'h') return;
 
-    const damped = Math.max(-110, Math.min(110, dx * 0.42));
+    const damped = Math.max(-96, Math.min(96, dx * 0.36));
     setDragX(damped);
-    setHintLabel(getTargetLabel(dx, g.leftEdge));
   };
 
   const onTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -151,29 +141,27 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     gestureRef.current = null;
     if (!g || g.locked !== 'h') {
       if (dragX !== 0) setDragX(0);
-      if (hintLabel) setHintLabel('');
       return;
     }
 
     const touch = e.changedTouches[0];
     const dx = touch.clientX - g.x;
     const dt = Math.max(1, Date.now() - g.t);
-    const velocity = Math.abs(dx) / dt; // px/ms
+    const velocity = Math.abs(dx) / dt;
 
     setDragX(0);
-    setHintLabel('');
 
-    const triggered = Math.abs(dx) >= 72 || (Math.abs(dx) >= 42 && velocity > 0.42);
+    const triggered = Math.abs(dx) >= 58 || (Math.abs(dx) >= 36 && velocity > 0.3);
     if (!triggered || currentIdx === -1) return;
 
     // Home left-edge swipe right → Story Camera
-    if (currentIdx === 1 && g.leftEdge && dx > 52) {
+    if (currentIdx === 0 && g.leftEdge && dx > 48) {
       navigate('/compose/story');
       return;
     }
 
-    // Main horizontal ring: Messages (/chat) ↔ Feed (/) ↔ Notifications (/activity) ↔ Profile (/@me)
-    const step = dx > 0 ? -1 : 1;
+    // Ring: Feed (/) → Messages (/chat) → Post (/create) → Notifications (/activity) → Profile (/@me)
+    const step = dx < 0 ? 1 : -1;
     const nextIdx = (currentIdx + step + sections.length) % sections.length;
     const target = sections[nextIdx];
     if (target.key === 'activity') {
@@ -185,7 +173,6 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
   const onTouchCancel = () => {
     gestureRef.current = null;
     setDragX(0);
-    setHintLabel('');
   };
 
   return (
@@ -197,14 +184,6 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchCancel}
     >
-      {dragX !== 0 && hintLabel && (
-        <div
-          className={`rb-swipe-pill ${dragX > 0 ? 'is-left' : 'is-right'}`}
-          aria-hidden="true"
-        >
-          {hintLabel}
-        </div>
-      )}
       <div
         className="rb-swipe-track"
         style={

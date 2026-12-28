@@ -11,19 +11,29 @@ import {
   type SongTrack,
 } from '../services/musicService';
 import { detectCurrentLocationName } from '../services/locationService';
+import { subscribeCommunities, type Community } from '../services/communitiesService';
 import {
+  AtMentionIcon,
+  CalendarIcon,
   CameraIcon,
+  ChevronIcon,
   CloseIcon,
   DraftsIcon,
   GalleryIcon,
   GifBadgeIcon,
+  GlobeIcon,
+  LiveBoxIcon,
   MapPinIcon,
   MoreDotsIcon,
   MusicNoteIcon,
+  PlusIcon,
   PollIcon,
-  QuoteIcon,
   SlidersIcon,
+  SpacesPlusIcon,
   StarIcon,
+  UserCheckIcon,
+  UsersIcon,
+  VerifiedBadge,
 } from './Icons';
 import { MusicPickerModal } from './MusicPickerModal';
 import { GifPickerModal } from './GifPickerModal';
@@ -38,12 +48,41 @@ interface ThreadDraftItem {
   snippet?: string;
 }
 
-type ReplyControl = 'anyone' | 'followers' | 'following' | 'mentioned';
-type PostAudience = 'anyone' | 'feed_friends';
+type ReplyControl = 'everyone' | 'verified' | 'following' | 'mentioned' | 'mutuals';
 
 const MAX_THREADS = 3;
 const MAX_POST_PHOTOS = 7;
-const COMMUNITY_SUGGESTIONS = ['General', 'Tech', 'Design', 'Music', 'Travel', 'Movies', 'Gaming'];
+
+const REPLY_OPTIONS: Array<{
+  id: ReplyControl;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'everyone', label: 'Everyone', shortLabel: 'Everyone can reply' },
+  { id: 'verified', label: 'Verified accounts', shortLabel: 'Verified accounts can reply' },
+  { id: 'following', label: 'Accounts you follow', shortLabel: 'Accounts you follow can reply' },
+  { id: 'mentioned', label: 'Only accounts you mention', shortLabel: 'Mentioned accounts can reply' },
+  {
+    id: 'mutuals',
+    label: 'Accounts you follow and who they follow',
+    shortLabel: 'Connected accounts can reply',
+  },
+];
+
+function renderReplyIcon(id: ReplyControl) {
+  switch (id) {
+    case 'verified':
+      return <VerifiedBadge size={18} />;
+    case 'following':
+      return <UserCheckIcon size={18} />;
+    case 'mentioned':
+      return <AtMentionIcon size={18} />;
+    case 'mutuals':
+      return <UsersIcon size={18} />;
+    default:
+      return <GlobeIcon size={18} />;
+  }
+}
 
 export const NewFeedComposer: React.FC<{
   quotedPostId?: string;
@@ -63,8 +102,8 @@ export const NewFeedComposer: React.FC<{
     },
   ]);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [topic, setTopic] = useState(() => pendingDraftToLoad?.topic ?? '');
-  const [showTopicPicker, setShowTopicPicker] = useState(false);
+  const [communities, setCommunities] = useState<Community[]>([]);
+  const [audienceChoice, setAudienceChoice] = useState<string>('everyone'); // 'everyone' | 'close_friends' | community.name
   const [location, setLocation] = useState(() => initialLocation ?? '');
   const [locating, setLocating] = useState(false);
   const [isGhost, setIsGhost] = useState(() => pendingDraftToLoad?.isGhost ?? false);
@@ -78,23 +117,21 @@ export const NewFeedComposer: React.FC<{
       : ['', '']
   );
 
-  // Top-right & inline dropdown menus (Screenshots 3 & 4)
-  const [topMenuOpen, setTopMenuOpen] = useState(false);
-  const [attachMenuIdx, setAttachMenuIdx] = useState<number | null>(null);
+  // Sheets & Pickers matching X/Twitter reference screenshots
+  const [audienceSheetOpen, setAudienceSheetOpen] = useState(false);
+  const [replySheetOpen, setReplySheetOpen] = useState(false);
+  const [liveSheetOpen, setLiveSheetOpen] = useState(false);
   const [optionsSheetOpen, setOptionsSheetOpen] = useState(false);
+  const [topMenuOpen, setTopMenuOpen] = useState(false);
 
-  // Post options state (Screenshot 2 + requested options)
-  const [replyControl, setReplyControl] = useState<ReplyControl>('anyone');
+  const [replyControl, setReplyControl] = useState<ReplyControl>('everyone');
+  const [pendingReplyControl, setPendingReplyControl] = useState<ReplyControl>('everyone');
   const [reviewAndApprove, setReviewAndApprove] = useState(false);
   const [placesEnabled, setPlacesEnabled] = useState(Boolean(initialLocation));
   const [showOnYourProfile, setShowOnYourProfile] = useState(true);
   const [profileFollowEnabled, setProfileFollowEnabled] = useState(true);
-  const [audience, setAudience] = useState<PostAudience>('anyone');
-  const [aiLabel, setAiLabel] = useState(false);
-  const [paidPartnership, setPaidPartnership] = useState(false);
   const [scheduleLabel, setScheduleLabel] = useState('');
 
-  // Pickers
   const [musicOpen, setMusicOpen] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -104,6 +141,10 @@ export const NewFeedComposer: React.FC<{
   const camRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    return subscribeCommunities(setCommunities);
+  }, []);
+
+  useEffect(() => {
     if (pendingDraftToLoad) consumePendingDraft();
   }, [pendingDraftToLoad, consumePendingDraft]);
 
@@ -111,7 +152,6 @@ export const NewFeedComposer: React.FC<{
     const closeMenus = (e: MouseEvent) => {
       if (!(e.target as Element)?.closest('.nf-menu-anchor')) {
         setTopMenuOpen(false);
-        setAttachMenuIdx(null);
       }
     };
     document.addEventListener('mousedown', closeMenus);
@@ -119,6 +159,12 @@ export const NewFeedComposer: React.FC<{
   }, []);
 
   const quotedPost = quotedPostId ? db.posts.find((p) => p.id === quotedPostId) : undefined;
+  const activeItem = items[activeIdx] ?? items[0];
+  const first = items[0];
+  const isMulti = items.length > 1;
+  const maxChars = activeIdx === 0 ? 2200 : 500;
+  const charPct = Math.min(100, Math.round((activeItem.caption.length / maxChars) * 100));
+  const hasStartedTyping = items.some((it) => it.caption.trim().length > 0 || it.photos.length > 0 || Boolean(it.song));
 
   const updateItem = (idx: number, patch: Partial<ThreadDraftItem>) => {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
@@ -126,7 +172,7 @@ export const NewFeedComposer: React.FC<{
 
   const addThreadItem = () => {
     if (items.length >= MAX_THREADS) {
-      showToast('Up to 3 threads per post.');
+      showToast('Maximum 3 posts per session');
       return;
     }
     const nextIdx = items.length;
@@ -176,7 +222,6 @@ export const NewFeedComposer: React.FC<{
     }
   };
 
-  const first = items[0];
   const hasAnyContent = items.some(
     (it) =>
       it.caption.trim().length > 0 ||
@@ -191,6 +236,16 @@ export const NewFeedComposer: React.FC<{
       Boolean(quotedPost) ||
       (showPoll && pollOptions.filter((o) => o.trim()).length >= 2));
 
+  const audienceDisplayLabel =
+    audienceChoice === 'everyone'
+      ? 'Everyone'
+      : audienceChoice === 'close_friends'
+      ? 'Close Friends'
+      : audienceChoice;
+
+  const activeReplyMeta =
+    REPLY_OPTIONS.find((r) => r.id === replyControl) ?? REPLY_OPTIONS[0];
+
   const buildText = (it: ThreadDraftItem) => {
     let body = it.caption.trim();
     if (it.snippet?.trim()) {
@@ -203,11 +258,11 @@ export const NewFeedComposer: React.FC<{
     if (!canPublish) return;
     setPosting(true);
     try {
-      const flags: string[] = [];
-      if (aiLabel) flags.push('#AI');
-      if (paidPartnership) flags.push('#PaidPartnership');
-      const rawMain = `${buildText(first)}${flags.length ? `\n${flags.join(' ')}` : ''}`.trim();
-      const finalTopic = isGhost ? 'Ghost' : topic.trim();
+      const finalTopic = isGhost
+        ? 'Ghost'
+        : audienceChoice !== 'everyone' && audienceChoice !== 'close_friends'
+        ? audienceChoice
+        : '';
 
       const newPostId = await createPost({
         kind: first.photos.length > 1 ? 'carousel' : first.photos.length === 0 ? 'thread' : 'post',
@@ -217,7 +272,7 @@ export const NewFeedComposer: React.FC<{
         brightness: 1,
         contrast: 1,
         saturate: 1,
-        caption: attachSongToCaption(rawMain, first.song, 2200),
+        caption: attachSongToCaption(buildText(first), first.song, 2200),
         topic: finalTopic,
         location: placesEnabled ? location.trim() : '',
         category: finalTopic || 'General',
@@ -226,7 +281,7 @@ export const NewFeedComposer: React.FC<{
         commentsDisabled: false,
       });
 
-      // Chain threads 2/3 and 3/3 as connected replies directly beneath the main post
+      // Chain posts 2 & 3 seamlessly underneath the main post
       if (newPostId && items.length > 1) {
         for (let i = 1; i < items.length; i += 1) {
           const textPart = buildText(items[i]);
@@ -238,38 +293,38 @@ export const NewFeedComposer: React.FC<{
 
       if (draftId) deleteDraft(draftId);
       if (scheduleLabel) {
-        showToast(`Published (schedule note: ${scheduleLabel})`);
+        showToast(`Posted with reminder (${scheduleLabel})`);
       }
       navigate(isGhost ? '/ghost' : '/');
     } catch {
-      // handled with toast inside createPost
+      // handled inside createPost
     } finally {
       setPosting(false);
     }
   };
 
   return (
-    <div className="nf-page">
-      {/* Top Header matching Screenshot 1: X | New Feed | Drafts | (...) */}
-      <header className="nf-head">
+    <div className="xcomp-page" data-no-swipe="true">
+      {/* X/Twitter-exact Top Header: X | Drafts/More | Blue Post / Post all pill */}
+      <header className="xcomp-head">
         <button
           type="button"
-          className="nf-icon-btn"
+          className="xcomp-icon-btn"
           aria-label="Close"
           onClick={() => goBack('/')}
         >
           <CloseIcon size={24} />
         </button>
-        <h1 className="nf-title">{isGhost ? 'Ghost post' : 'New Feed'}</h1>
-        <div className="nf-head-actions">
+
+        <div className="xcomp-head-right">
           <button
             type="button"
-            className="nf-icon-btn"
+            className="xcomp-icon-btn"
             aria-label="Save draft"
-            title="Drafts"
+            title="Save draft"
             onClick={() => {
               const saved = saveDraft(
-                { caption: first.caption, topic, isGhost, pollOptions: showPoll ? pollOptions : [] },
+                { caption: first.caption, topic: audienceDisplayLabel, isGhost, pollOptions: showPoll ? pollOptions : [] },
                 draftId
               );
               setDraftId(saved.id);
@@ -277,22 +332,18 @@ export const NewFeedComposer: React.FC<{
               navigate('/drafts');
             }}
           >
-            <DraftsIcon size={20} />
+            <DraftsIcon size={19} />
           </button>
 
           <div className="nf-menu-anchor">
             <button
               type="button"
-              className="nf-icon-btn is-ring"
-              aria-label="More post options"
-              onClick={() => {
-                setTopMenuOpen((v) => !v);
-                setAttachMenuIdx(null);
-              }}
+              className="xcomp-icon-btn"
+              aria-label="More post tools"
+              onClick={() => setTopMenuOpen((v) => !v)}
             >
-              <MoreDotsIcon size={18} />
+              <MoreDotsIcon size={20} />
             </button>
-
             {topMenuOpen && (
               <div className="nf-dropdown" role="menu">
                 <button
@@ -300,128 +351,108 @@ export const NewFeedComposer: React.FC<{
                   role="menuitem"
                   onClick={() => {
                     setTopMenuOpen(false);
-                    navigate('/close-friends');
+                    setMusicOpen(true);
                   }}
                 >
-                  <span>Edit Feed Friends</span>
-                  <StarIcon size={17} />
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setAiLabel((v) => !v);
-                    setTopMenuOpen(false);
-                    showToast(!aiLabel ? 'AI label added' : 'AI label removed');
-                  }}
-                >
-                  <span>{aiLabel ? 'AI label: ON' : 'Add AI label'}</span>
-                  {aiLabel && <span className="nf-dot-on" />}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setPaidPartnership((v) => !v);
-                    setTopMenuOpen(false);
-                    showToast(!paidPartnership ? 'Marked as paid partnership' : 'Removed partnership label');
-                  }}
-                >
-                  <span>{paidPartnership ? 'Paid partnership: ON' : 'Mark as paid partnership'}</span>
-                  {paidPartnership && <span className="nf-dot-on" />}
+                  <span>Add music</span>
+                  <MusicNoteIcon size={17} />
                 </button>
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     setTopMenuOpen(false);
-                    const next = scheduleLabel ? '' : 'Today, 9:00 PM';
-                    setScheduleLabel(next);
-                    showToast(next ? `Reminder set: ${next}` : 'Schedule cleared');
+                    void handleDetectLocation();
                   }}
                 >
-                  <span>{scheduleLabel ? `Scheduled: ${scheduleLabel}` : 'Schedule…'}</span>
-                  <span className="nf-clock">◔</span>
+                  <span>Add location</span>
+                  <MapPinIcon size={17} />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTopMenuOpen(false);
+                    setShowPoll((v) => !v);
+                  }}
+                >
+                  <span>{showPoll ? 'Remove poll' : 'Add poll'}</span>
+                  <PollIcon size={17} />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTopMenuOpen(false);
+                    setIsGhost((v) => !v);
+                  }}
+                >
+                  <span>{isGhost ? 'Ghost 24h: ON' : 'Ghost 24h post'}</span>
+                  {isGhost && <span className="nf-dot-on" />}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTopMenuOpen(false);
+                    setOptionsSheetOpen(true);
+                  }}
+                >
+                  <span>Post options</span>
+                  <SlidersIcon size={17} />
                 </button>
               </div>
             )}
           </div>
+
+          <button
+            id="nf-post-submit-btn"
+            type="button"
+            className={`xcomp-post-pill ${canPublish ? 'is-ready' : ''}`}
+            disabled={!canPublish}
+            onClick={() => void handlePublish()}
+          >
+            {posting ? 'Posting…' : uploading ? '…' : isMulti ? 'Post all' : 'Post'}
+          </button>
         </div>
       </header>
 
-      {/* Main Scrollable Multi-Thread Feed Composer Body */}
-      <div className="nf-body">
+      {/* Main Scrollable Composer Body (1–3 connected posts) */}
+      <div className="xcomp-body">
         {items.map((item, idx) => {
           const isActive = activeIdx === idx;
           const isLast = idx === items.length - 1;
           return (
-            <div key={item.id} className="nf-thread-row" onClick={() => setActiveIdx(idx)}>
-              {/* Left Avatar + Connecting Spine Line */}
-              <div className="nf-spine-col">
-                <img src={currentUser.avatar} alt={currentUser.username} className="nf-avatar" draggable={false} />
-                <span className="nf-spine-line" />
+            <div
+              key={item.id}
+              className={`xcomp-row ${isActive ? 'is-active' : 'is-dim'}`}
+              onClick={() => setActiveIdx(idx)}
+            >
+              <div className="xcomp-gutter">
+                <img src={currentUser.avatar} alt={currentUser.username} className="xcomp-avatar" draggable={false} />
+                {!isLast && <span className="xcomp-spine" />}
               </div>
 
-              {/* Right Content Column */}
-              <div className="nf-content-col">
-                <div className="nf-author-row">
-                  <strong>{currentUser.username}</strong>
-                  {idx === 0 && (
-                    <div className="nf-topic-strip no-scrollbar">
-                      <span className="nf-chev">›</span>
-                      <button
-                        type="button"
-                        className={`nf-topic-chip ${topic ? 'is-selected' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowTopicPicker((v) => !v);
-                        }}
-                      >
-                        {topic || '+ Tag community'}
-                      </button>
-                      {COMMUNITY_SUGGESTIONS.slice(0, 3).map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          className={`nf-topic-chip ${topic === c ? 'is-selected' : ''}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setTopic(topic === c ? '' : c);
-                          }}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {items.length > 1 && (
+              <div className="xcomp-col">
+                {idx === 0 && (
+                  <div className="xcomp-aud-row">
                     <button
                       type="button"
-                      className="nf-remove-thread"
-                      aria-label={`Remove thread ${idx + 1}`}
+                      className={`xcomp-aud-pill ${audienceChoice === 'close_friends' ? 'is-green' : ''}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        removeThreadItem(idx);
+                        setAudienceSheetOpen(true);
                       }}
                     >
-                      <CloseIcon size={16} />
+                      <span>{audienceDisplayLabel}</span>
+                      <ChevronIcon dir="down" size={14} />
                     </button>
-                  )}
-                </div>
-
-                {idx === 0 && showTopicPicker && (
-                  <input
-                    type="text"
-                    className="nf-topic-input"
-                    placeholder="Type community or topic…"
-                    maxLength={32}
-                    value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
+                    {isGhost && <span className="nf-flag-pill">Ghost 24h</span>}
+                    {scheduleLabel && <span className="nf-flag-pill">{scheduleLabel}</span>}
+                  </div>
                 )}
 
-                <div className="nf-text-wrap">
+                <div className="xcomp-text-wrap">
                   <SmartAutocomplete
                     value={item.caption}
                     users={db.users}
@@ -430,39 +461,28 @@ export const NewFeedComposer: React.FC<{
                     position="below"
                   />
                   <textarea
-                    className="nf-textarea"
-                    rows={item.caption.includes('\n') ? 3 : 2}
+                    className="xcomp-textarea"
+                    rows={isMulti ? 2 : 4}
                     maxLength={idx === 0 ? 2200 : 500}
-                    placeholder={idx === 0 ? "What's new?" : 'Say more…'}
+                    placeholder={idx === 0 ? "What’s happening?" : 'Add another post'}
                     value={item.caption}
                     onChange={(e) => updateItem(idx, { caption: e.target.value })}
                     autoFocus={idx === activeIdx}
                   />
-                  {items.length > 1 && (
-                    <span className="nf-counter-pill">
-                      {idx + 1}/{MAX_THREADS}
-                    </span>
-                  )}
-                </div>
-
-                {item.snippet !== undefined && (
-                  <div className="nf-snippet-box">
-                    <textarea
-                      rows={2}
-                      maxLength={320}
-                      placeholder="Write a highlighted snippet…"
-                      value={item.snippet}
-                      onChange={(e) => updateItem(idx, { snippet: e.target.value })}
-                    />
+                  {items.length > 1 && idx > 0 && (
                     <button
                       type="button"
-                      aria-label="Remove snippet"
-                      onClick={() => updateItem(idx, { snippet: undefined })}
+                      className="xcomp-rm-btn"
+                      aria-label={`Remove post ${idx + 1}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeThreadItem(idx);
+                      }}
                     >
-                      <CloseIcon size={12} />
+                      <CloseIcon size={18} />
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {item.song && (
                   <div style={{ margin: '6px 0' }}>
@@ -481,7 +501,7 @@ export const NewFeedComposer: React.FC<{
                 )}
 
                 {item.photos.length > 0 && (
-                  <div className="nf-media-strip no-scrollbar">
+                  <div className="nf-media-strip no-scrollbar" data-no-swipe="true">
                     {item.photos.map((src, pIdx) => (
                       <div key={`${pIdx}-${src.slice(-8)}`} className="nf-media-card">
                         <img src={src} alt={`Attachment ${pIdx + 1}`} draggable={false} />
@@ -509,7 +529,7 @@ export const NewFeedComposer: React.FC<{
                           fileRef.current?.click();
                         }}
                       >
-                        +
+                        <PlusIcon size={20} />
                       </button>
                     )}
                   </div>
@@ -555,260 +575,284 @@ export const NewFeedComposer: React.FC<{
                     </p>
                   </div>
                 )}
-
-                {/* Inline Attachment Toolbar matching Screenshots 1 & 4 */}
-                {(isActive || isLast) && (
-                  <div className="nf-inline-tools">
-                    <button
-                      type="button"
-                      aria-label="Attach photos (up to 7)"
-                      disabled={item.photos.length >= MAX_POST_PHOTOS}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveIdx(idx);
-                        fileRef.current?.click();
-                      }}
-                    >
-                      <GalleryIcon size={21} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Camera"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveIdx(idx);
-                        camRef.current?.click();
-                      }}
-                    >
-                      <CameraIcon size={21} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Add GIF"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveIdx(idx);
-                        setGifOpen(true);
-                      }}
-                    >
-                      <GifBadgeIcon size={22} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Add music"
-                      className={item.song ? 'is-active' : ''}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveIdx(idx);
-                        setMusicOpen(true);
-                      }}
-                    >
-                      <MusicNoteIcon size={20} />
-                    </button>
-
-                    <div className="nf-menu-anchor">
-                      <button
-                        type="button"
-                        aria-label="More attachment options"
-                        className="nf-inline-more"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveIdx(idx);
-                          setAttachMenuIdx(attachMenuIdx === idx ? null : idx);
-                          setTopMenuOpen(false);
-                        }}
-                      >
-                        <MoreDotsIcon size={17} />
-                      </button>
-
-                      {attachMenuIdx === idx && (
-                        <div className="nf-dropdown is-inline" role="menu">
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAttachMenuIdx(null);
-                              updateItem(idx, { snippet: item.snippet ?? '' });
-                            }}
-                          >
-                            <span>Snippet</span>
-                            <DraftsIcon size={17} />
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAttachMenuIdx(null);
-                              showToast('Tip: tap Quote on any feed post to quote it.');
-                            }}
-                          >
-                            <span>Quote</span>
-                            <QuoteIcon size={17} />
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAttachMenuIdx(null);
-                              setShowPoll((v) => !v);
-                            }}
-                          >
-                            <span>Poll</span>
-                            <PollIcon size={17} />
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAttachMenuIdx(null);
-                              void handleDetectLocation();
-                            }}
-                          >
-                            <span>Location</span>
-                            <MapPinIcon size={17} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           );
         })}
-
-        {/* Add to Feed Row (Up to 3 threads connected) */}
-        <button
-          type="button"
-          className="nf-add-row"
-          disabled={items.length >= MAX_THREADS}
-          onClick={addThreadItem}
-        >
-          <img src={currentUser.avatar} alt="" className="nf-mini-avatar" draggable={false} />
-          <span>
-            {items.length >= MAX_THREADS
-              ? 'Maximum 3 threads reached'
-              : `Add to Feed${items.length > 1 ? ` (${items.length}/${MAX_THREADS})` : ''}`}
-          </span>
-        </button>
-
-        {/* Active Label Pills */}
-        {(aiLabel || paidPartnership || isGhost) && (
-          <div className="nf-flags-row">
-            {isGhost && <span className="nf-flag-pill">Ghost 24h</span>}
-            {aiLabel && <span className="nf-flag-pill">AI label</span>}
-            {paidPartnership && <span className="nf-flag-pill">Paid partnership</span>}
-          </div>
-        )}
       </div>
 
       {/* Hidden File Inputs */}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        multiple
-        style={{ display: 'none' }}
-        onChange={(e) => void pickFiles(e)}
-      />
-      <input
-        ref={camRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        style={{ display: 'none' }}
-        onChange={(e) => void pickFiles(e)}
-      />
+      <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => void pickFiles(e)} />
+      <input ref={camRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => void pickFiles(e)} />
 
-      {/* Sticky Bottom Bar matching Screenshot 1 */}
-      <footer className="nf-foot">
-        <div className="nf-foot-left">
+      {/* X/Twitter-exact Bottom Dock: Reply Row + Crisp Toolbar + Unblurred Blue + Button */}
+      <footer className="xcomp-dock">
+        <div className="xcomp-reply-bar">
           <button
             type="button"
-            className="nf-sliders-btn"
-            aria-label="Post options"
-            onClick={() => setOptionsSheetOpen(true)}
+            className="xcomp-reply-trigger"
+            onClick={() => {
+              setPendingReplyControl(replyControl);
+              setReplySheetOpen(true);
+            }}
           >
-            <SlidersIcon size={20} />
-          </button>
-          <button
-            type="button"
-            className="nf-ghost-toggle"
-            aria-label="Toggle Ghost 24h"
-            onClick={() => setIsGhost((v) => !v)}
-          >
-            {isGhost ? '24h' : 'Feed'}
+            {renderReplyIcon(replyControl)}
+            <span>{activeReplyMeta.shortLabel}</span>
           </button>
         </div>
 
-        <div className="nf-foot-right">
-          <button
-            type="button"
-            className="nf-aud-pill"
-            onClick={() => setAudience((a) => (a === 'anyone' ? 'feed_friends' : 'anyone'))}
-          >
-            <StarIcon size={14} filled={audience === 'feed_friends'} />
-            <span>{audience === 'feed_friends' ? 'Feed Friends' : 'Anyone'}</span>
-          </button>
+        <div className="xcomp-toolbar">
+          <div className="xcomp-tools-left">
+            <button
+              type="button"
+              aria-label="Gallery photos"
+              disabled={activeItem.photos.length >= MAX_POST_PHOTOS}
+              onClick={() => fileRef.current?.click()}
+            >
+              <GalleryIcon size={21} />
+            </button>
+            <button type="button" aria-label="Camera" onClick={() => camRef.current?.click()}>
+              <CameraIcon size={21} />
+            </button>
+            <button
+              type="button"
+              aria-label="Add music"
+              className={activeItem.song ? 'is-active' : ''}
+              onClick={() => setMusicOpen(true)}
+            >
+              <MusicNoteIcon size={20} />
+            </button>
+            <button
+              type="button"
+              aria-label="Live Spaces"
+              className="xcomp-live-btn"
+              onClick={() => setLiveSheetOpen(true)}
+            >
+              <LiveBoxIcon size={22} />
+            </button>
+            <button type="button" aria-label="Add GIF" onClick={() => setGifOpen(true)}>
+              <GifBadgeIcon size={22} />
+            </button>
+            <button
+              type="button"
+              aria-label="Schedule post"
+              className={scheduleLabel ? 'is-active' : ''}
+              onClick={() => {
+                const next = scheduleLabel ? '' : 'Today, 9:00 PM';
+                setScheduleLabel(next);
+                showToast(next ? `Scheduled reminder: ${next}` : 'Schedule cleared');
+              }}
+            >
+              <CalendarIcon size={19} />
+            </button>
+          </div>
 
-          <button
-            id="nf-post-submit-btn"
-            type="button"
-            className={`nf-post-btn ${canPublish ? 'is-ready' : ''}`}
-            disabled={!canPublish}
-            onClick={() => void handlePublish()}
-          >
-            {posting ? 'Posting…' : uploading ? '…' : 'Post'}
-          </button>
+          <div className="xcomp-tools-right">
+            <span
+              className={`xcomp-char-ring ${charPct >= 92 ? 'is-warn' : ''}`}
+              aria-label={`${charPct}% characters used`}
+              style={{
+                background: `conic-gradient(${charPct >= 92 ? '#ef4444' : '#1d9bf0'} ${charPct}%, rgba(148,163,184,0.28) ${charPct}%)`,
+              }}
+            >
+              <span />
+            </span>
+
+            <button
+              id="xcomp-add-post-btn"
+              type="button"
+              className={`xcomp-plus-btn ${hasStartedTyping && items.length < MAX_THREADS ? 'is-vivid' : ''} ${items.length >= MAX_THREADS ? 'is-max' : ''}`}
+              aria-label={`Add another post (${items.length}/${MAX_THREADS})`}
+              title={items.length >= MAX_THREADS ? 'Max 3 posts reached' : 'Add another post'}
+              disabled={items.length >= MAX_THREADS}
+              onClick={addThreadItem}
+            >
+              <PlusIcon size={17} />
+            </button>
+          </div>
         </div>
       </footer>
 
-      {/* Post Options Bottom Sheet matching Screenshot 2 + requested options */}
-      {optionsSheetOpen &&
+      {/* Choose Audience Bottom Sheet (Everyone / Close Friends / Dynamic Communities) */}
+      {audienceSheetOpen &&
         createPortal(
-          <div
-            className="fn-sheet-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Post options"
-            onClick={() => setOptionsSheetOpen(false)}
-          >
-            <div className="nf-opt-sheet" onClick={(e) => e.stopPropagation()}>
-              <div className="rb-sheet-handle" />
-              <h3>Post options</h3>
+          <div className="rb-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Choose audience" onClick={() => setAudienceSheetOpen(false)}>
+            <div className="xcomp-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="xcomp-sheet-head">
+                <h3>Choose audience</h3>
+                <button type="button" className="xcomp-icon-btn" onClick={() => setAudienceSheetOpen(false)}>
+                  <CloseIcon size={20} />
+                </button>
+              </div>
+              <div className="xcomp-sheet-list">
+                <button
+                  type="button"
+                  className="xcomp-sheet-row"
+                  onClick={() => {
+                    setAudienceChoice('everyone');
+                    setAudienceSheetOpen(false);
+                  }}
+                >
+                  <span className="xcomp-sheet-ic is-blue"><GlobeIcon size={20} /></span>
+                  <span className="xcomp-sheet-copy">
+                    <strong>Everyone</strong>
+                    <small>Visible to everyone on Feed</small>
+                  </span>
+                  <span className={`xcomp-radio ${audienceChoice === 'everyone' ? 'is-on' : ''}`} />
+                </button>
 
-              <span className="nf-opt-label">Who can reply and quote</span>
-              <div className="nf-opt-card">
-                {(
-                  [
-                    { id: 'anyone', label: 'Anyone' },
-                    { id: 'followers', label: 'Your followers' },
-                    { id: 'following', label: 'Profiles you follow' },
-                    { id: 'mentioned', label: 'Profiles you mention' },
-                  ] as const
-                ).map((opt) => (
+                <button
+                  type="button"
+                  className="xcomp-sheet-row"
+                  onClick={() => {
+                    setAudienceChoice('close_friends');
+                    setAudienceSheetOpen(false);
+                  }}
+                >
+                  <span className="xcomp-sheet-ic is-green"><StarIcon size={19} filled /></span>
+                  <span className="xcomp-sheet-copy">
+                    <strong>Close Friends</strong>
+                    <small>Shared with your inner circle</small>
+                  </span>
+                  <span className={`xcomp-radio ${audienceChoice === 'close_friends' ? 'is-on' : ''}`} />
+                </button>
+
+                <div className="xcomp-sheet-sep">
+                  <span>My Communities</span>
                   <button
-                    key={opt.id}
                     type="button"
-                    className="nf-opt-radio-row"
-                    onClick={() => setReplyControl(opt.id)}
+                    className="xcomp-link-sm"
+                    onClick={() => {
+                      setAudienceSheetOpen(false);
+                      navigate('/communities');
+                    }}
                   >
-                    <span>{opt.label}</span>
-                    <span className={`fn-radio ${replyControl === opt.id ? 'is-on' : ''}`} />
+                    Explore all
+                  </button>
+                </div>
+
+                {communities.slice(0, 6).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="xcomp-sheet-row"
+                    onClick={() => {
+                      setAudienceChoice(c.name);
+                      setAudienceSheetOpen(false);
+                    }}
+                  >
+                    <span className="xcomp-sheet-ic" style={{ background: c.bannerGradient, color: '#fff', fontWeight: 800 }}>
+                      {c.name.slice(0, 1)}
+                    </span>
+                    <span className="xcomp-sheet-copy">
+                      <strong>{c.name}</strong>
+                      <small>{c.memberIds.length + 1} members</small>
+                    </span>
+                    <span className={`xcomp-radio ${audienceChoice === c.name ? 'is-on' : ''}`} />
                   </button>
                 ))}
               </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
+      {/* Who can reply? Bottom Sheet (Matches Screenshot 4 exactly) */}
+      {replySheetOpen &&
+        createPortal(
+          <div className="rb-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Who can reply?" onClick={() => setReplySheetOpen(false)}>
+            <div className="xcomp-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="xcomp-sheet-head">
+                <h3>Who can reply?</h3>
+                <button type="button" className="xcomp-icon-btn" onClick={() => setReplySheetOpen(false)}>
+                  <CloseIcon size={20} />
+                </button>
+              </div>
+              <div className="xcomp-sheet-list">
+                {REPLY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="xcomp-sheet-row"
+                    onClick={() => setPendingReplyControl(opt.id)}
+                  >
+                    <span className="xcomp-sheet-ic is-plain">{renderReplyIcon(opt.id)}</span>
+                    <span className="xcomp-sheet-copy">
+                      <strong>{opt.label}</strong>
+                    </span>
+                    <span className={`xcomp-radio ${pendingReplyControl === opt.id ? 'is-on' : ''}`} />
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="xcomp-apply-btn"
+                onClick={() => {
+                  setReplyControl(pendingReplyControl);
+                  setReplySheetOpen(false);
+                  showToast(`Updated: ${REPLY_OPTIONS.find((r) => r.id === pendingReplyControl)?.shortLabel}`);
+                }}
+              >
+                Apply
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Live Bottom Sheet (Matches Screenshot 6: Live -> Start a Space) */}
+      {liveSheetOpen &&
+        createPortal(
+          <div className="rb-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Live" onClick={() => setLiveSheetOpen(false)}>
+            <div className="xcomp-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="xcomp-sheet-head">
+                <h3>Live</h3>
+                <button type="button" className="xcomp-icon-btn" onClick={() => setLiveSheetOpen(false)}>
+                  <CloseIcon size={20} />
+                </button>
+              </div>
+              <button
+                type="button"
+                className="xcomp-sheet-row"
+                onClick={() => {
+                  setLiveSheetOpen(false);
+                  navigate('/spaces?create=1');
+                }}
+              >
+                <span className="xcomp-sheet-ic is-purple"><SpacesPlusIcon size={21} /></span>
+                <span className="xcomp-sheet-copy">
+                  <strong>Start a Space</strong>
+                  <small>Host live audio, record, or invite speakers</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="xcomp-sheet-row"
+                onClick={() => {
+                  setLiveSheetOpen(false);
+                  navigate('/spaces');
+                }}
+              >
+                <span className="xcomp-sheet-ic is-plain"><GlobeIcon size={20} /></span>
+                <span className="xcomp-sheet-copy">
+                  <strong>Explore Live Spaces</strong>
+                  <small>Search and listen to active audio rooms</small>
+                </span>
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Preserved Post Options Bottom Sheet */}
+      {optionsSheetOpen &&
+        createPortal(
+          <div className="rb-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Post options" onClick={() => setOptionsSheetOpen(false)}>
+            <div className="nf-opt-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="rb-sheet-handle" />
+              <h3>Post options</h3>
               <div className="nf-opt-card">
-                <button
-                  type="button"
-                  className="nf-opt-toggle-row"
-                  onClick={() => setReviewAndApprove((v) => !v)}
-                >
+                <button type="button" className="nf-opt-toggle-row" onClick={() => setReviewAndApprove((v) => !v)}>
                   <span>Review and Approve</span>
                   <span className={`nf-switch ${reviewAndApprove ? 'is-on' : ''}`} />
                 </button>
@@ -824,29 +868,16 @@ export const NewFeedComposer: React.FC<{
                   <span>Places{location ? ` · ${location.split(',')[0]}` : ''}</span>
                   <span className={`nf-switch ${placesEnabled ? 'is-on' : ''}`} />
                 </button>
-                <button
-                  type="button"
-                  className="nf-opt-toggle-row"
-                  onClick={() => setShowOnYourProfile((v) => !v)}
-                >
+                <button type="button" className="nf-opt-toggle-row" onClick={() => setShowOnYourProfile((v) => !v)}>
                   <span>Your Profile</span>
                   <span className={`nf-switch ${showOnYourProfile ? 'is-on' : ''}`} />
                 </button>
-                <button
-                  type="button"
-                  className="nf-opt-toggle-row"
-                  onClick={() => setProfileFollowEnabled((v) => !v)}
-                >
+                <button type="button" className="nf-opt-toggle-row" onClick={() => setProfileFollowEnabled((v) => !v)}>
                   <span>Profile Follow</span>
                   <span className={`nf-switch ${profileFollowEnabled ? 'is-on' : ''}`} />
                 </button>
               </div>
-
-              <button
-                type="button"
-                className="nf-done-btn"
-                onClick={() => setOptionsSheetOpen(false)}
-              >
+              <button type="button" className="nf-done-btn" onClick={() => setOptionsSheetOpen(false)}>
                 Done
               </button>
             </div>
@@ -859,7 +890,6 @@ export const NewFeedComposer: React.FC<{
         onClose={() => setMusicOpen(false)}
         onSelect={(song) => updateItem(activeIdx, { song })}
       />
-
       <GifPickerModal
         open={gifOpen}
         onClose={() => setGifOpen(false)}
