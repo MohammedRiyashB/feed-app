@@ -323,7 +323,7 @@ export const SettingsView: React.FC = () => {
     {
       key: 'about',
       label: 'About Feed',
-      subtitle: 'v2.0.2',
+      subtitle: 'v2.0.4',
       keywords: 'about version e2ee encryption assistant guide privacy terms storage verified',
       icon: <VerifiedBadge size={20} />,
       onClick: () => navigate('/about'),
@@ -332,7 +332,7 @@ export const SettingsView: React.FC = () => {
       key: 'founder',
       label: 'Founder',
       subtitle: 'Mohammed Riyash B',
-      keywords: 'founder creator mohammed riyash b bmr inc teslafieldai earthweatherchannel umetvchat',
+      keywords: 'founder creator mohammed riyash b bmr inc feed',
       icon: <TagPersonIcon size={21} />,
       onClick: () => navigate('/founder'),
     },
@@ -1459,7 +1459,7 @@ export const SettingsView: React.FC = () => {
                     onClick={() =>
                       copyText(
                         JSON.stringify({
-                          app: 'Feed v2.0.2',
+                          app: 'Feed v2.0.4',
                           theme: db.theme,
                           online: navigator.onLine,
                           route: window.location.pathname,

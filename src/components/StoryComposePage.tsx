@@ -224,6 +224,9 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [camReady, setCamReady] = useState(false);
   const [camError, setCamError] = useState('');
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [zoomCap, setZoomCap] = useState({ min: 1, max: 5, step: 0.1, hw: false, hwMin: 1, hwMax: 1 });
+  const [zoomSliderOpen, setZoomSliderOpen] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
   const [flashPulse, setFlashPulse] = useState(false);
   const [gridOn, setGridOn] = useState(false);
@@ -251,8 +254,14 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
   const [locating, setLocating] = useState(false);
   const [posting, setPosting] = useState(false);
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const hwZoomBoundsRef = useRef<{ min: number; max: number; hw: boolean }>({ min: 1, max: 1, hw: false });
+  const appliedHwZoomRef = useRef<number>(1);
+  const zoomLevelRef = useRef<number>(1);
+  const zoomCapRef = useRef(zoomCap);
+  const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const camFallbackRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
@@ -260,15 +269,48 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
   const filterStripRef = useRef<HTMLDivElement>(null);
   const effectBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  useEffect(() => {
+    zoomLevelRef.current = zoomLevel;
+  }, [zoomLevel]);
+
+  useEffect(() => {
+    zoomCapRef.current = zoomCap;
+  }, [zoomCap]);
+
   const activeEffect = STORY_EFFECTS[effectIdx] ?? STORY_EFFECTS[0];
   const isEffectSaved = savedEffects.includes(activeEffect.id);
   const inReview = Boolean(capturedRaw);
+
+  const applyCameraZoom = useCallback((rawNext: number) => {
+    const cap = zoomCapRef.current;
+    const clamped = Math.round(Math.min(cap.max, Math.max(cap.min, rawNext)) * 100) / 100;
+    zoomLevelRef.current = clamped;
+    setZoomLevel(clamped);
+
+    const hwBounds = hwZoomBoundsRef.current;
+    const vTrack = streamRef.current?.getVideoTracks?.()[0];
+    if (hwBounds.hw && vTrack && 'applyConstraints' in vTrack) {
+      const targetHw = Math.min(hwBounds.max, Math.max(hwBounds.min, clamped));
+      if (Math.abs(targetHw - appliedHwZoomRef.current) >= 0.04) {
+        appliedHwZoomRef.current = targetHw;
+        void vTrack
+          .applyConstraints({
+            advanced: [{ zoom: targetHw } as MediaTrackConstraintSet],
+          })
+          .catch(() => {
+            // Fall back smoothly to digital scale preview
+          });
+      }
+    }
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    hwZoomBoundsRef.current = { min: 1, max: 1, hw: false };
+    appliedHwZoomRef.current = 1;
     setCamReady(false);
   }, []);
 
@@ -289,6 +331,38 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
       });
       streamRef.current = stream;
       setCamError('');
+
+      // Read hardware optical/sensor zoom capabilities when supported
+      const vTrack = stream.getVideoTracks()[0];
+      const caps = (vTrack?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & {
+        zoom?: { min?: number; max?: number; step?: number };
+      };
+      if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > (caps.zoom.min ?? 1)) {
+        const hwMin = Math.max(0.5, caps.zoom.min ?? 1);
+        const hwMax = Math.max(hwMin + 0.25, caps.zoom.max);
+        const nextCap = {
+          min: hwMin,
+          max: Math.max(hwMax, 5),
+          step: Math.max(0.05, caps.zoom.step ?? 0.1),
+          hw: true,
+          hwMin,
+          hwMax,
+        };
+        hwZoomBoundsRef.current = { min: hwMin, max: hwMax, hw: true };
+        appliedHwZoomRef.current = Math.min(hwMax, Math.max(hwMin, 1));
+        zoomCapRef.current = nextCap;
+        setZoomCap(nextCap);
+        setZoomLevel(appliedHwZoomRef.current);
+      } else {
+        const nextCap = { min: 1, max: 5, step: 0.1, hw: false, hwMin: 1, hwMax: 1 };
+        hwZoomBoundsRef.current = { min: 1, max: 1, hw: false };
+        appliedHwZoomRef.current = 1;
+        zoomCapRef.current = nextCap;
+        setZoomCap(nextCap);
+        setZoomLevel(1);
+      }
+      setZoomSliderOpen(false);
+
       const v = videoRef.current;
       if (v) {
         v.srcObject = stream;
@@ -310,6 +384,41 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
       stopCamera();
     };
   }, [inReview, startCamera, stopCamera]);
+
+  // Smooth two-finger pinch-to-zoom (non-passive so browser never scrolls while zooming)
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || inReview || !camReady) return;
+    const dist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        pinchRef.current = {
+          startDist: Math.max(12, dist(e.touches[0], e.touches[1])),
+          startZoom: zoomLevelRef.current,
+        };
+      }
+    };
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchRef.current) {
+        e.preventDefault();
+        const scale = dist(e.touches[0], e.touches[1]) / pinchRef.current.startDist;
+        applyCameraZoom(pinchRef.current.startZoom * scale);
+      }
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinchRef.current = null;
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    el.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+    };
+  }, [inReview, camReady, applyCameraZoom]);
 
   useEffect(() => {
     return () => {
@@ -360,6 +469,13 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
     showToast(isEffectSaved ? 'Effect removed from saved' : `Saved "${activeEffect.label}"`);
   };
 
+  const digitalZoomFactor = useMemo(() => {
+    if (inReview) return 1;
+    if (!zoomCap.hw) return Math.max(1, zoomLevel);
+    const hwApplied = Math.min(zoomCap.hwMax, Math.max(zoomCap.hwMin, zoomLevel));
+    return Math.max(1, zoomLevel / Math.max(0.5, hwApplied));
+  }, [inReview, zoomCap.hw, zoomCap.hwMax, zoomCap.hwMin, zoomLevel]);
+
   const captureFromCamera = () => {
     const v = videoRef.current;
     if (!v || !camReady || !v.videoWidth) {
@@ -370,9 +486,17 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
       setFlashPulse(true);
       window.setTimeout(() => setFlashPulse(false), 220);
     }
+    const vw = v.videoWidth;
+    const vh = v.videoHeight;
+    const cropFactor = Math.max(1, digitalZoomFactor);
+    const srcW = vw / cropFactor;
+    const srcH = vh / cropFactor;
+    const sx = (vw - srcW) / 2;
+    const sy = (vh - srcH) / 2;
+
     const canvas = document.createElement('canvas');
-    canvas.width = v.videoWidth;
-    canvas.height = v.videoHeight;
+    canvas.width = vw;
+    canvas.height = vh;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const mirror = facingMode === 'user' && mirrorFront;
@@ -380,7 +504,7 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(v, sx, sy, srcW, srcH, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     setCapturedRaw(dataUrl);
     setCapturedFile(null);
@@ -401,6 +525,8 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
     if (capturedRaw.startsWith('blob:')) URL.revokeObjectURL(capturedRaw);
     setCapturedRaw('');
     setCapturedFile(null);
+    setZoomLevel(hwZoomBoundsRef.current.hw ? Math.max(hwZoomBoundsRef.current.min, 1) : 1);
+    setZoomSliderOpen(false);
   };
 
   const handleDetectLocation = async () => {
@@ -486,21 +612,31 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
     });
   }, []);
 
+  const zoomPresets = useMemo(() => {
+    const base = zoomCap.min < 0.9 ? [0.5, 1, 2, 3, 5] : [1, 2, 3, 5];
+    const filtered = base.filter((p) => p >= zoomCap.min - 0.05 && p <= zoomCap.max + 0.05);
+    return filtered.length >= 2 ? filtered : [1, 2, 3, 5];
+  }, [zoomCap.min, zoomCap.max]);
+
   const previewFilterStyle = useMemo<React.CSSProperties>(() => {
     const transforms: string[] = [];
     if (!inReview && facingMode === 'user' && mirrorFront) {
       transforms.push('scaleX(-1)');
     }
+    if (!inReview && digitalZoomFactor > 1.001) {
+      transforms.push(`scale(${digitalZoomFactor.toFixed(3)})`);
+    }
     return {
       filter: activeEffect.cssFilter,
       transform: transforms.length ? transforms.join(' ') : undefined,
+      transformOrigin: 'center center',
     };
-  }, [activeEffect.cssFilter, inReview, facingMode, mirrorFront]);
+  }, [activeEffect.cssFilter, inReview, facingMode, mirrorFront, digitalZoomFactor]);
 
   return (
     <div className="sc-shell" data-no-swipe="true">
       {/* Main Rounded Camera / Story Preview Viewport */}
-      <div className={`sc-viewport ${boomerangOn ? 'is-loop-preview' : ''}`}>
+      <div ref={viewportRef} className={`sc-viewport ${boomerangOn ? 'is-loop-preview' : ''}`}>
         {inReview ? (
           <img
             src={capturedRaw}
@@ -748,6 +884,53 @@ export const StoryComposePage: React.FC<{ initialSongSlug?: string; initialLocat
                 }}
               />
             ))}
+          </div>
+        )}
+
+        {/* Compact Hardware + Digital Zoom HUD */}
+        {!inReview && camReady && (
+          <div className="sc-zoom-hud" data-no-swipe="true" onClick={(e) => e.stopPropagation()}>
+            {zoomSliderOpen && (
+              <div className="sc-zoom-slider-wrap">
+                <input
+                  type="range"
+                  className="sc-zoom-slider"
+                  min={zoomCap.min}
+                  max={zoomCap.max}
+                  step={zoomCap.step}
+                  value={zoomLevel}
+                  aria-label="Camera zoom level"
+                  onChange={(e) => applyCameraZoom(Number(e.target.value))}
+                />
+                <span className="sc-zoom-slider-val">{zoomLevel.toFixed(1)}×</span>
+              </div>
+            )}
+            <div className="sc-zoom-pills" role="group" aria-label="Zoom presets">
+              {zoomPresets.map((preset) => {
+                const isActive = Math.abs(zoomLevel - preset) < 0.16;
+                const display =
+                  isActive && Math.abs(zoomLevel - preset) >= 0.08
+                    ? `${zoomLevel.toFixed(1)}×`
+                    : `${preset}×`;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`sc-zoom-pill ${isActive ? 'is-active' : ''}`}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      if (isActive) {
+                        setZoomSliderOpen((v) => !v);
+                      } else {
+                        applyCameraZoom(preset);
+                      }
+                    }}
+                  >
+                    {display}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

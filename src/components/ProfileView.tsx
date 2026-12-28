@@ -33,6 +33,7 @@ export const ProfileView: React.FC = () => {
     profileTab,
     setProfileTab,
     getUser,
+    getUserByUsername,
     isFollowing,
     toggleFollow,
     startOrOpenThread,
@@ -45,7 +46,7 @@ export const ProfileView: React.FC = () => {
     updateProfile,
     showToast,
   } = useInstagram();
-  const { navigate } = useRouter();
+  const { parsed, navigate } = useRouter();
   const { settings } = useSettings();
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
@@ -57,7 +58,12 @@ export const ProfileView: React.FC = () => {
   const avatarLongFiredRef = useRef(false);
   const avatarFileRef = useRef<HTMLInputElement>(null);
 
-  const user = getUser(profileUserId) ?? currentUser;
+  const urlMatchedUser =
+    parsed.page === 'profile'
+      ? (parsed.userId ? getUser(parsed.userId) : undefined) ||
+        (parsed.username ? getUserByUsername(parsed.username) : undefined)
+      : undefined;
+  const user = urlMatchedUser ?? (profileUserId ? getUser(profileUserId) : undefined) ?? currentUser;
   const isMe = user.id === currentUser.id;
   const tab = (profileTab === 'saved' || profileTab === 'likes') && !isMe ? 'posts' : profileTab;
   const setTab = (next: typeof profileTab) => {

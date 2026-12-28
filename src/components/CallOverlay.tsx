@@ -254,7 +254,13 @@ const CallOverlayInner: React.FC = () => {
       ref={bindRemoteAudio}
       autoPlay
       playsInline
-      style={{ display: 'none' }}
+      style={{
+        position: 'fixed',
+        width: 0,
+        height: 0,
+        opacity: 0,
+        pointerEvents: 'none',
+      }}
     />
   );
 

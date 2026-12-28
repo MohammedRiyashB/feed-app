@@ -16,6 +16,7 @@ export type CallSignalKind =
   | 'offer'
   | 'answer'
   | 'ice'
+  | 'ice_restart'
   | 'media_state';
 
 export interface CallSignalEnvelope {

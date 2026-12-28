@@ -3160,6 +3160,10 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         }
 
+        if (cleanUsername !== currentUser.username.toLowerCase()) {
+          void claimUsernameLock(cleanUsername, user.uid);
+        }
+
         // Immediately reflect updated profile in local state so UI never lags
         setFsUsers((prev) => {
           const idx = prev.findIndex((u) => u.id === user.uid);

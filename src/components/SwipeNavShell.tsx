@@ -113,7 +113,7 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest(NO_SWIPE_SELECTOR)) return;
     // Allow swiping left out of Story Camera only from top/safe area (not the bottom filter carousel)
-    if (currentIdx === 0 && target?.closest('.sc-shutter-zone, .sc-bottom-bar, .sc-left-rail')) return;
+    if (currentIdx === 0 && target?.closest('.sc-shutter-zone, .sc-bottom-bar, .sc-left-rail, .sc-zoom-hud')) return;
     if (shellRef.current && hasHorizontalScroller(target, shellRef.current)) return;
 
     const touch = e.touches[0];
