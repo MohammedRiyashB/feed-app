@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { extractSongFromCaption, playSongForSource } from '../services/musicService';
-import { ChevronIcon } from './Icons';
+import { ChevronIcon, SpacesIcon } from './Icons';
 
 export const StoriesTray: React.FC = () => {
   const { db, currentUser, setModal } = useInstagram();
@@ -118,6 +118,22 @@ export const StoriesTray: React.FC = () => {
           </div>
           <span className="ig-story-name">Your story</span>
         </div>
+
+        {/* Circular Live Spaces Shortcut next to Your Story (independent feature -> /spaces) */}
+        <button
+          id="story-live-spaces-btn"
+          type="button"
+          className="ig-story-chip ig-spaces-story-chip"
+          aria-label="Open Live Spaces"
+          onClick={() => navigate('/spaces')}
+        >
+          <div className="ig-story-ring ig-spaces-story-ring">
+            <div className="ig-story-ring-inner ig-spaces-story-inner">
+              <SpacesIcon size={24} />
+            </div>
+          </div>
+          <span className="ig-story-name ig-spaces-story-label">Live Spaces</span>
+        </button>
 
         {/* Mutual Friends' Active Stories Only */}
         {storyGroups.others.map(({ user, items, allSeen, hasClose }) => {

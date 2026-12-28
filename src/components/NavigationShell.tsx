@@ -4,7 +4,7 @@ import { useRouter } from '../context/RouterContext';
 import { isInSleepHours, useSettings } from '../context/SettingsContext';
 import {
   FeedAnimatedMark,
-  FeedHeaderMorph,
+  FeedBrandLockup,
   triggerFeedRefresh,
   useFeedMotionState,
 } from './FeedBrandMotion';
@@ -437,13 +437,21 @@ export const NavigationShell: React.FC = () => {
             <MenuBarsIcon size={22} />
           </button>
 
-          <FeedHeaderMorph
-            collapsed={scrollCollapsed}
-            isRefreshing={isRefreshing}
-            isRefreshed={isRefreshed}
-            onFeedTap={handleHome}
-            onSpacesTap={() => go('/spaces')}
-          />
+          <button
+            id="mobile-brand-logo"
+            type="button"
+            className="rb-mob-brand"
+            aria-label="Feed — tap to refresh"
+            onClick={handleHome}
+          >
+            <FeedBrandLockup
+              iconSize={23}
+              wordHeight={19}
+              collapsed={scrollCollapsed}
+              isRefreshing={isRefreshing}
+              isRefreshed={isRefreshed}
+            />
+          </button>
 
           <button
             id="mobile-search-btn"

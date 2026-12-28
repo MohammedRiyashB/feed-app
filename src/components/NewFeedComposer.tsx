@@ -136,9 +136,28 @@ export const NewFeedComposer: React.FC<{
   const [gifOpen, setGifOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [kbInset, setKbInset] = useState(0);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const syncKeyboard = () => {
+      const inset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+      setKbInset(inset);
+    };
+    syncKeyboard();
+    vv.addEventListener('resize', syncKeyboard);
+    vv.addEventListener('scroll', syncKeyboard);
+    window.addEventListener('resize', syncKeyboard);
+    return () => {
+      vv.removeEventListener('resize', syncKeyboard);
+      vv.removeEventListener('scroll', syncKeyboard);
+      window.removeEventListener('resize', syncKeyboard);
+    };
+  }, []);
 
   useEffect(() => {
     return subscribeCommunities(setCommunities);
@@ -418,7 +437,10 @@ export const NewFeedComposer: React.FC<{
       </header>
 
       {/* Main Scrollable Composer Body (1–3 connected posts) */}
-      <div className="xcomp-body">
+      <div
+        className="xcomp-body"
+        style={{ paddingBottom: kbInset > 0 ? `${kbInset + 96}px` : '96px' }}
+      >
         {items.map((item, idx) => {
           const isActive = activeIdx === idx;
           const isLast = idx === items.length - 1;
@@ -585,8 +607,18 @@ export const NewFeedComposer: React.FC<{
       <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => void pickFiles(e)} />
       <input ref={camRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => void pickFiles(e)} />
 
-      {/* X/Twitter-exact Bottom Dock: Reply Row + Crisp Toolbar + Unblurred Blue + Button */}
-      <footer className="xcomp-dock">
+      {/* X/Twitter-exact Compact Dock anchored dynamically flush above mobile keyboard */}
+      <footer
+        className="xcomp-dock is-compact"
+        style={
+          kbInset > 0
+            ? {
+                bottom: `${kbInset}px`,
+                paddingBottom: '2px',
+              }
+            : undefined
+        }
+      >
         <div className="xcomp-reply-bar">
           <button
             type="button"
