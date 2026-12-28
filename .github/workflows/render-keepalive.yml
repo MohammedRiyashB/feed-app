@@ -1,0 +1,30 @@
+name: Keep FEED Render API warm
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep-api-warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping API health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if curl --fail --silent --show-error --max-time 90 https://feed-akol.onrender.com/api/health; then
+              echo
+              echo "FEED API is responding."
+              exit 0
+            fi
+            echo "Health check attempt ${attempt} failed; retrying..."
+            sleep 15
+          done
+          echo "FEED API did not respond after three attempts."
+          exit 1

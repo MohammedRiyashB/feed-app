@@ -1,15 +1,9 @@
 import express from 'express';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const distDir = path.join(__dirname, 'dist');
-
 const app = express();
-const port = Number(process.env.PORT) || 8080;
+const port = Number(process.env.PORT) || 10000;
 const host = '0.0.0.0';
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -28,6 +22,10 @@ const FIRESTORE_ROOT =
   '/documents';
 const MAX_REEL_BYTES = 20 * 1024 * 1024;
 const PLAYBACK_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
+const TELEGRAM_FILE_PATH_CACHE_TTL_MS = 50 * 60 * 1000;
+const TELEGRAM_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
+const telegramFilePathCache = new Map();
+let telegramStatusCache = null;
 const uploadWindows = new Map();
 
 app.disable('x-powered-by');
@@ -40,6 +38,7 @@ app.use((req, res, next) => {
   );
   res.setHeader('Access-Control-Expose-Headers', 'Accept-Ranges,Content-Length,Content-Range');
   res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Max-Age', '600');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -106,6 +105,7 @@ async function telegramCall(method, body) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body || {}),
+    signal: AbortSignal.timeout(20000),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.ok) {
@@ -114,6 +114,35 @@ async function telegramCall(method, body) {
     );
   }
   return payload.result;
+}
+
+async function getTelegramFilePath(fileId) {
+  const now = Date.now();
+  const cached = telegramFilePathCache.get(fileId);
+  if (cached && cached.expiresAt > now) return cached.filePath;
+
+  const file = await telegramCall('getFile', { file_id: fileId });
+  if (!file || !file.file_path) {
+    const error = new Error('Telegram did not return a video file path.');
+    error.status = 404;
+    throw error;
+  }
+
+  if (telegramFilePathCache.size > 500) {
+    for (const [key, entry] of telegramFilePathCache) {
+      if (entry.expiresAt <= now) telegramFilePathCache.delete(key);
+    }
+    if (telegramFilePathCache.size > 500) {
+      const oldestKey = telegramFilePathCache.keys().next().value;
+      if (oldestKey) telegramFilePathCache.delete(oldestKey);
+    }
+  }
+
+  telegramFilePathCache.set(fileId, {
+    filePath: file.file_path,
+    expiresAt: now + TELEGRAM_FILE_PATH_CACHE_TTL_MS,
+  });
+  return file.file_path;
 }
 
 async function telegramUploadVideo(buffer) {
@@ -131,6 +160,7 @@ async function telegramUploadVideo(buffer) {
   const response = await fetch(TELEGRAM_API + '/sendVideo', {
     method: 'POST',
     body: form,
+    signal: AbortSignal.timeout(120000),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.ok || !payload.result || !payload.result.video) {
@@ -253,31 +283,62 @@ function allowUploadNow(uid) {
   return true;
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json({
+function healthResponse(_req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
     status: 'ok',
-    service: 'feed-web',
+    service: 'feed-api',
+    interface: 'api-only',
     reelsStorageConfigured: telegramReady(),
+    uptimeSeconds: Math.floor(process.uptime()),
+    timestamp: Date.now(),
+  });
+}
+
+app.get('/', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    name: 'FEED API',
+    status: 'ok',
+    interface: 'api-only',
+    health: '/api/health',
+    frontend: 'https://feedmedia.web.app',
   });
 });
 
+app.get('/healthz', healthResponse);
+app.get('/api/health', healthResponse);
+
 app.get('/api/reels/status', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const now = Date.now();
+  if (telegramStatusCache && telegramStatusCache.expiresAt > now) {
+    return res.status(telegramStatusCache.status).json(telegramStatusCache.body);
+  }
   try {
     if (!telegramReady()) {
-      return res.status(503).json({ ready: false, message: 'Telegram environment variables are missing.' });
+      const body = { ready: false, message: 'Telegram environment variables are missing.' };
+      telegramStatusCache = { status: 503, body, expiresAt: now + 30000 };
+      return res.status(503).json(body);
     }
-    const bot = await telegramCall('getMe', {});
-    const channel = await telegramCall('getChat', { chat_id: TELEGRAM_CHANNEL_ID });
-    return res.json({
+    const [bot, channel] = await Promise.all([
+      telegramCall('getMe', {}),
+      telegramCall('getChat', { chat_id: TELEGRAM_CHANNEL_ID }),
+    ]);
+    const body = {
       ready: true,
       botName: bot.username || bot.first_name || 'FEED storage bot',
       channelReady: Boolean(channel && channel.id),
-    });
+    };
+    telegramStatusCache = { status: 200, body, expiresAt: now + TELEGRAM_STATUS_CACHE_TTL_MS };
+    return res.json(body);
   } catch (error) {
-    return res.status(503).json({
+    const body = {
       ready: false,
       message: error instanceof Error ? error.message : 'Telegram storage check failed.',
-    });
+    };
+    telegramStatusCache = { status: 503, body, expiresAt: now + 30000 };
+    return res.status(503).json(body);
   }
 });
 
@@ -401,13 +462,9 @@ app.get('/api/reels/video/:token', async (req, res) => {
     const payload = readPlaybackToken(req.params.token);
     if (!payload) return res.status(401).json({ error: 'Playback link expired. Reload the Reel.' });
 
-    const file = await telegramCall('getFile', { file_id: payload.f });
-    if (!file || !file.file_path) {
-      return res.status(404).json({ error: 'Video file is no longer available in Telegram storage.' });
-    }
-
+    const filePath = await getTelegramFilePath(payload.f);
     const fileUrl =
-      'https://api.telegram.org/file/bot' + TELEGRAM_BOT_TOKEN + '/' + file.file_path;
+      'https://api.telegram.org/file/bot' + TELEGRAM_BOT_TOKEN + '/' + filePath;
     const requestHeaders = {};
     if (req.headers.range) requestHeaders.Range = req.headers.range;
     const upstream = await fetch(fileUrl, { headers: requestHeaders });
@@ -478,15 +535,12 @@ app.use((error, _req, res, _next) => {
   return res.status(500).json({ error: 'The FEED service encountered an unexpected error.' });
 });
 
-app.use(
-  express.static(distDir, {
-    maxAge: '1h',
-    index: false,
-  })
-);
-
 app.use((_req, res) => {
-  res.sendFile(path.join(distDir, 'index.html'));
+  res.status(404).json({
+    error: 'API route not found.',
+    service: 'FEED API',
+    interface: 'api-only',
+  });
 });
 
 app.listen(port, host, () => {

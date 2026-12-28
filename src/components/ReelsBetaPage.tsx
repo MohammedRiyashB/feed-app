@@ -32,6 +32,45 @@ interface ReelRecord {
 type AuthUser = { getIdToken: () => Promise<string> };
 type FeedMode = 'foryou' | 'following';
 
+// Fresh Reels receive a higher chance of appearing early, while creator
+// diversity and a random exploration factor prevent a simple newest-first feed.
+function randomizedReelOrder(items: ReelRecord[]): ReelRecord[] {
+  const remaining = [...items];
+  const ranked: ReelRecord[] = [];
+  const creatorCounts = new Map<string, number>();
+  const now = Date.now();
+
+  while (remaining.length > 0) {
+    let bestIndex = 0;
+    let bestKey = Number.POSITIVE_INFINITY;
+
+    for (let index = 0; index < remaining.length; index += 1) {
+      const reel = remaining[index];
+      const ageHours = Math.max(0, (now - Number(reel.createdAtMs || now)) / 3600000);
+      const freshness = Math.exp(-ageHours / (24 * 7));
+      const recencyWeight = 0.55 + 0.45 * freshness;
+      const creatorId = reel.ownerId || reel.ownerUsername || reel.id;
+      const creatorCount = creatorCounts.get(creatorId) || 0;
+      const diversityWeight = 1 / (1 + creatorCount * 1.4);
+      const explorationWeight = 0.7 + Math.random() * 0.6;
+      const weight = Math.max(0.05, recencyWeight * diversityWeight * explorationWeight);
+      const key = -Math.log(Math.max(0.000000001, Math.random())) / weight;
+
+      if (key < bestKey) {
+        bestKey = key;
+        bestIndex = index;
+      }
+    }
+
+    const [selected] = remaining.splice(bestIndex, 1);
+    ranked.push(selected);
+    const creatorId = selected.ownerId || selected.ownerUsername || selected.id;
+    creatorCounts.set(creatorId, (creatorCounts.get(creatorId) || 0) + 1);
+  }
+
+  return ranked;
+}
+
 const ReelGlyph: React.FC<{
   name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
   size?: number;
@@ -68,6 +107,7 @@ interface ReelSlideProps {
   authUser: AuthUser;
   currentUserId: string;
   active: boolean;
+  prefetch: boolean;
   onComments: (reel: ReelRecord) => void;
   onDelete: (id: string) => void;
   onShare: (reel: ReelRecord) => void;
@@ -79,6 +119,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   authUser,
   currentUserId,
   active,
+  prefetch,
   onComments,
   onDelete,
   onShare,
@@ -94,7 +135,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const [heartBurst, setHeartBurst] = useState(false);
 
   useEffect(() => {
-    if (!active || videoUrl) return;
+    if ((!active && !prefetch) || videoUrl) return;
     let alive = true;
     const loadPlayback = async () => {
       try {
@@ -112,7 +153,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     };
     void loadPlayback();
     return () => { alive = false; };
-  }, [active, authUser, reel.id, videoUrl]);
+  }, [active, prefetch, authUser, reel.id, videoUrl]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -162,7 +203,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             playsInline
             loop
             muted={muted}
-            preload={active ? 'auto' : 'none'}
+            preload={active ? 'auto' : prefetch ? 'metadata' : 'none'}
             onClick={togglePlayback}
             onDoubleClick={like}
             onPlay={() => setPaused(false)}
@@ -302,9 +343,9 @@ export const ReelsBetaPage: React.FC = () => {
         id: item.id,
         ...(item.data() as Omit<ReelRecord, 'id'>),
       }));
-      records.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
-      setReels(records);
-      setActiveReelId(records[0]?.id || '');
+      const rankedRecords = randomizedReelOrder(records);
+      setReels(rankedRecords);
+      setActiveReelId(rankedRecords[0]?.id || '');
       setError('');
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Could not load Reels.');
@@ -374,6 +415,7 @@ export const ReelsBetaPage: React.FC = () => {
   const visibleReels = feedMode === 'following'
     ? reels.filter((reel) => followedIds.includes(reel.ownerId) || reel.ownerId === currentUser.id)
     : reels;
+  const activeReelIndex = Math.max(0, visibleReels.findIndex((reel) => reel.id === activeReelId));
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -575,6 +617,7 @@ export const ReelsBetaPage: React.FC = () => {
                 authUser={authUser}
                 currentUserId={currentUser.id}
                 active={activeReelId ? activeReelId === reel.id : index === 0}
+                prefetch={index === activeReelIndex + 1}
                 onComments={setCommentsReel}
                 onDelete={deleteReel}
                 onShare={shareReel}
