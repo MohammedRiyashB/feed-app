@@ -88,6 +88,7 @@ function participantData(uid, role = 'listener') {
 }
 
 function validNote(ownerId = 'note-owner', audience = 'friends') {
+  const now = Date.now();
   return {
     userId: ownerId,
     username: ownerId,
@@ -96,9 +97,9 @@ function validNote(ownerId = 'note-owner', audience = 'friends') {
     bubbleThemeId: 'obsidian',
     audience,
     reactions: {},
-    createdAtMs: 1_700_000_000_000,
-    updatedAtMs: 1_700_000_000_000,
-    expiresAtMs: 1_700_086_400_000,
+    createdAtMs: now,
+    updatedAtMs: now,
+    expiresAtMs: now + 86_400_000,
   };
 }
 
