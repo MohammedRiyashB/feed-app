@@ -15,6 +15,7 @@ export type InfoTopic =
 
 export type ParsedRoute =
   | { page: 'home'; tab: string }
+  | { page: 'reels' }
   | { page: 'explore'; query: string }
   | { page: 'activity'; filter: ActivityFilter }
   | { page: 'chat'; threadId?: string; section: 'inbox' | 'requests' | 'hidden' }
@@ -96,6 +97,8 @@ export function parseAppUrl(pathname: string, search: string): ParsedRoute {
   if (firstLow === 'following') return { page: 'home', tab: 'following' };
   if (firstLow === 'ghost') return { page: 'home', tab: 'ghost' };
   if (firstLow === 'feed' && second) return { page: 'home', tab: second };
+
+  if (firstLow === 'reels') return { page: 'reels' };
 
   if (firstLow === 'search' || firstLow === 'explore') {
     return { page: 'explore', query: params.get('q') ?? (second ? decodeURIComponent(second) : '') };
