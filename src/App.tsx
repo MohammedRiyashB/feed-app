@@ -199,6 +199,67 @@ const RouterBridge: React.FC = () => {
 const AppWorkspace: React.FC = () => {
   const { authUser, authReady, toast, authBannerUrl, dismissAuthBanner, modal } = useInstagram();
   const { parsed } = useRouter();
+  const [updateHash, setUpdateHash] = React.useState<string | null>(null);
+
+  // Prefetch core lazy route chunks silently right after startup so tab switching is instant
+  useEffect(() => {
+    if (!authUser) return;
+    const run = () => {
+      void import('./components/MessagesView');
+      void import('./components/ActivityView');
+      void import('./components/ExploreView');
+      void import('./components/ProfileView');
+      void import('./components/SpacesPage');
+      void import('./components/DedicatedPages');
+      void import('./components/StoryViewer');
+      void import('./components/SettingsView');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(run, { timeout: 1400 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(run, 400);
+    return () => window.clearTimeout(timer);
+  }, [authUser]);
+
+  // Automatic website update detection (mirrors Android OTA manifest sync)
+  useEffect(() => {
+    const win = window as Window & { FeedAndroid?: unknown };
+    if (win.FeedAndroid) return; // Native Android APK handles OTA downloads & restarts natively
+    let baseline = '';
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const res = await fetch(`/ota-manifest.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as { bundleHash?: string };
+        const hash = data.bundleHash || '';
+        if (!hash || cancelled) return;
+        if (!baseline) {
+          baseline = hash;
+        } else if (hash !== baseline) {
+          setUpdateHash(hash);
+        }
+      } catch {
+        // offline or local dev
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 90_000);
+    const onVis = () => {
+      if (!document.hidden) void check();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   const homeTab = parsed.page === 'home' ? parsed.tab : '';
 
@@ -225,6 +286,15 @@ const AppWorkspace: React.FC = () => {
       resetFeedAudio();
     }
   }, [parsed.page, homeTab]);
+
+  const updateBanner = updateHash ? (
+    <div className="feed-ota-web-pill" role="status">
+      <span>New update available</span>
+      <button type="button" onClick={() => window.location.reload()}>
+        Refresh
+      </button>
+    </div>
+  ) : null;
 
   const authBanner = authBannerUrl ? (
     <div
@@ -278,6 +348,7 @@ const AppWorkspace: React.FC = () => {
   if (!authUser) {
     return (
       <>
+        {updateBanner}
         {authBanner}
         <AuthGateView />
         {toast && (
@@ -317,6 +388,7 @@ const AppWorkspace: React.FC = () => {
       {!isStoryCamera && <NavigationShell />}
 
       <main className={`rb-main ${isChat ? 'rb-main--chat' : ''} ${isStoryCamera ? 'rb-main--story' : ''}`}>
+        {updateBanner}
         {authBanner}
         <SwipeNavShell>
           <div key={pageKey} className="rb-route-stage">

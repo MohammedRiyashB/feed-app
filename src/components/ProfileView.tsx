@@ -664,7 +664,7 @@ export const ProfileView: React.FC = () => {
                   {m.type === 'video' ? (
                     <video src={m.src} muted playsInline preload="metadata" controlsList="nodownload" />
                   ) : (
-                    <img src={m.src} alt={m.alt} loading="lazy" draggable={false} />
+                    <img src={m.src} alt={m.alt} loading="eager" decoding="async" draggable={false} />
                   )}
                   {p.media.length > 1 && (
                     <span className="hy-tile-badge">

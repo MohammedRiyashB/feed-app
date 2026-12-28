@@ -43,6 +43,7 @@ import {
 } from '../services/chatFeatures';
 import { isDmEncryptedText, isDmKeyControlText } from '../services/dmCrypto';
 import { ensureAvatarDataUrlFits, getInitialsAvatarDataUrl } from '../services/mediaStorage';
+import { loadFeedSnapshot, saveFeedSnapshot, warmMediaUrls } from '../services/feedCache';
 import type {
   AppDatabase,
   AspectChoice,
@@ -650,42 +651,87 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setAuthBannerUrl(null);
       setProfileUserId(user.uid);
 
-      if (!signupGuardRef.current) {
-        const userRef = doc(firestoreDb, 'users', user.uid);
-        try {
-          const snap = await getDocFromServer(userRef);
-          if (!snap.exists()) {
-            const rawDefault = normalizeUsername(user.displayName, user.email, user.uid);
-            let defaultHandle = rawDefault;
-            try {
-              defaultHandle = await pickUniqueUsernameOnServer(rawDefault, user.uid);
-            } catch {
-              // Keep normalized handle if server check temporarily fails
-            }
-            const displayName = (user.displayName || defaultHandle).slice(0, 80);
-            const avatar = user.photoURL
-              ? user.photoURL.slice(0, 200000)
-              : getInitialsAvatarDataUrl(displayName);
-            await setDoc(userRef, {
-              uid: user.uid,
-              username: defaultHandle,
-              fullName: displayName,
-              avatar,
-              bio: '',
-              category: '',
-              website: '',
-              verified: false,
-              followersCount: 0,
-              note: '',
-              isOnline: true,
-              updatedAtMs: Date.now(),
-            });
-          } else {
-            void updateDoc(userRef, { isOnline: true, updatedAtMs: Date.now() }).catch(() => {});
-          }
-        } catch (err) {
-          console.warn('Initial user profile check warning:', err);
+      // 1) Instant warm hydration from IndexedDB (<5ms) so home feed, photos, messages appear immediately
+      void loadFeedSnapshot(user.uid).then((snap) => {
+        if (!snap || auth.currentUser?.uid !== user.uid) return;
+        if (Array.isArray(snap.users) && snap.users.length) {
+          setFsUsers((prev) => (prev.length ? prev : (snap.users as typeof prev)));
         }
+        if (Array.isArray(snap.follows) && snap.follows.length) {
+          setFsFollows((prev) => (prev.length ? prev : (snap.follows as typeof prev)));
+        }
+        if (Array.isArray(snap.posts) && snap.posts.length) {
+          setFsPosts((prev) => (prev.length ? prev : (snap.posts as typeof prev)));
+          const urls: (string | undefined)[] = [];
+          (snap.posts as Post[]).slice(0, 10).forEach((p) => urls.push(p.media?.[0]?.src));
+          (snap.users as User[] | undefined)?.slice(0, 16).forEach((u) => urls.push(u.avatar));
+          warmMediaUrls(urls);
+        }
+        if (Array.isArray(snap.comments) && snap.comments.length) {
+          setFsComments((prev) => (prev.length ? prev : (snap.comments as typeof prev)));
+        }
+        if (Array.isArray(snap.likes) && snap.likes.length) {
+          setFsLikes((prev) => (prev.length ? prev : (snap.likes as typeof prev)));
+        }
+        if (Array.isArray(snap.reposts) && snap.reposts.length) {
+          setFsReposts((prev) => (prev.length ? prev : (snap.reposts as typeof prev)));
+        }
+        if (Array.isArray(snap.pollVotes) && snap.pollVotes.length) {
+          setFsPollVotes((prev) => (prev.length ? prev : (snap.pollVotes as typeof prev)));
+        }
+        if (Array.isArray(snap.saves) && snap.saves.length) {
+          setFsSaves((prev) => (prev.length ? prev : (snap.saves as typeof prev)));
+        }
+        if (Array.isArray(snap.stories) && snap.stories.length) {
+          setFsStories((prev) => (prev.length ? prev : (snap.stories as typeof prev)));
+        }
+        if (Array.isArray(snap.messages) && snap.messages.length) {
+          setFsMessages((prev) => (prev.length ? prev : (snap.messages as typeof prev)));
+        }
+        if (Array.isArray(snap.notifications) && snap.notifications.length) {
+          setFsNotifications((prev) => (prev.length ? prev : (snap.notifications as typeof prev)));
+        }
+      });
+
+      // 2) Non-blocking user profile doc verification (no waterfall delaying listeners!)
+      if (!signupGuardRef.current) {
+        void (async () => {
+          const userRef = doc(firestoreDb, 'users', user.uid);
+          try {
+            const snap = await getDocFromServer(userRef);
+            if (!snap.exists()) {
+              const rawDefault = normalizeUsername(user.displayName, user.email, user.uid);
+              let defaultHandle = rawDefault;
+              try {
+                defaultHandle = await pickUniqueUsernameOnServer(rawDefault, user.uid);
+              } catch {
+                // Keep normalized handle if server check temporarily fails
+              }
+              const displayName = (user.displayName || defaultHandle).slice(0, 80);
+              const avatar = user.photoURL
+                ? user.photoURL.slice(0, 200000)
+                : getInitialsAvatarDataUrl(displayName);
+              await setDoc(userRef, {
+                uid: user.uid,
+                username: defaultHandle,
+                fullName: displayName,
+                avatar,
+                bio: '',
+                category: '',
+                website: '',
+                verified: false,
+                followersCount: 0,
+                note: '',
+                isOnline: true,
+                updatedAtMs: Date.now(),
+              });
+            } else {
+              void updateDoc(userRef, { isOnline: true, updatedAtMs: Date.now() }).catch(() => {});
+            }
+          } catch (err) {
+            console.warn('Initial user profile check warning:', err);
+          }
+        })();
       }
 
       const logErr = (label: string) => (err: unknown) => {
@@ -1258,6 +1304,64 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, []);
 
+  // Persist live collections into IndexedDB warm cache & preload top post media/avatars
+  useEffect(() => {
+    const uid = authUser?.uid;
+    if (!uid) return;
+    if (
+      fsUsers.length === 0 &&
+      fsPosts.length === 0 &&
+      fsMessages.length === 0 &&
+      fsStories.length === 0
+    ) {
+      return;
+    }
+
+    const mediaQueue: (string | undefined)[] = [];
+    for (const p of fsPosts.slice(0, 12)) {
+      mediaQueue.push(p.media?.[0]?.src);
+    }
+    for (const u of fsUsers.slice(0, 20)) {
+      mediaQueue.push(u.avatar);
+    }
+    for (const s of fsStories.slice(0, 8)) {
+      mediaQueue.push(s.mediaSrc);
+    }
+    warmMediaUrls(mediaQueue);
+
+    const timer = window.setTimeout(() => {
+      void saveFeedSnapshot(uid, {
+        savedAtMs: Date.now(),
+        users: fsUsers,
+        follows: fsFollows,
+        posts: fsPosts,
+        comments: fsComments,
+        likes: fsLikes,
+        reposts: fsReposts,
+        pollVotes: fsPollVotes,
+        saves: fsSaves,
+        stories: fsStories,
+        messages: fsMessages,
+        notifications: fsNotifications,
+      });
+    }, 700);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    authUser,
+    fsUsers,
+    fsFollows,
+    fsPosts,
+    fsComments,
+    fsLikes,
+    fsReposts,
+    fsPollVotes,
+    fsSaves,
+    fsStories,
+    fsMessages,
+    fsNotifications,
+  ]);
+
   const pushNotification = useCallback(
     async (
       recipientId: string,
@@ -1547,7 +1651,13 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const commentsByPost = new Map<string, Comment[]>();
     for (const c of fsComments) {
       if (!commentsByPost.has(c.postId)) commentsByPost.set(c.postId, []);
-      commentsByPost.get(c.postId)!.push(c);
+      const mergedLikes = Array.from(
+        new Set([...(c.likedByIds ?? []), ...(likesByPost.get(`cmt_${c.id}`) ?? [])])
+      );
+      commentsByPost.get(c.postId)!.push({
+        ...c,
+        likedByIds: mergedLikes,
+      });
     }
 
     const posts: Post[] = fsPosts
@@ -1780,6 +1890,12 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const likeId = `${postId}_${user.uid}`;
       const alreadyLiked = fsLikes.some((l) => l.postId === postId && l.ownerId === user.uid);
       if (forceLike && alreadyLiked) return;
+      // Instant optimistic UI update
+      setFsLikes((prev) =>
+        alreadyLiked
+          ? prev.filter((l) => !(l.postId === postId && l.ownerId === user.uid))
+          : [...prev, { postId, ownerId: user.uid }]
+      );
       try {
         const ref = doc(firestoreDb, 'likes', likeId);
         if (alreadyLiked) {
@@ -1793,6 +1909,11 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       } catch (err) {
         console.error('Like error:', err);
+        setFsLikes((prev) =>
+          alreadyLiked
+            ? [...prev, { postId, ownerId: user.uid }]
+            : prev.filter((l) => !(l.postId === postId && l.ownerId === user.uid))
+        );
         showToast('Could not update like. Please try again.');
       }
     },
@@ -1952,6 +2073,12 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const already = fsLikes.some(
         (l) => l.postId === syntheticPostId && l.ownerId === user.uid
       );
+      // Instant optimistic UI update
+      setFsLikes((prev) =>
+        already
+          ? prev.filter((l) => !(l.postId === syntheticPostId && l.ownerId === user.uid))
+          : [...prev, { postId: syntheticPostId, ownerId: user.uid }]
+      );
       try {
         const ref = doc(firestoreDb, 'likes', likeId);
         if (already) {
@@ -1965,6 +2092,11 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       } catch (err) {
         console.error('Comment like error:', err);
+        setFsLikes((prev) =>
+          already
+            ? [...prev, { postId: syntheticPostId, ownerId: user.uid }]
+            : prev.filter((l) => !(l.postId === syntheticPostId && l.ownerId === user.uid))
+        );
         showToast('Could not update comment like.');
       }
     },
