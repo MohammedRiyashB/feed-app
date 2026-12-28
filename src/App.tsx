@@ -12,6 +12,9 @@ import { RouterProvider, useRouter } from './context/RouterContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { resetFeedAudio, setAudioContext } from './services/musicService';
 
+const ReelsBetaPage = lazy(() =>
+  import('./components/ReelsBetaPage').then((m) => ({ default: m.ReelsBetaPage }))
+);
 const ActivityView = lazy(() =>
   import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
 );
@@ -306,6 +309,7 @@ const AppWorkspace: React.FC = () => {
     if (!authUser) return;
     const run = () => {
       void import('./components/MessagesView');
+      void import('./components/ReelsBetaPage');
       void import('./components/ActivityView');
       void import('./components/ExploreView');
       void import('./components/ProfileView');
@@ -592,6 +596,7 @@ const AppWorkspace: React.FC = () => {
           <div key={pageKey} className="rb-route-stage">
             <Suspense fallback={<PageFallback />}>
               {parsed.page === 'home' && <HomeFeed />}
+              {parsed.page === 'reels' && <ReelsBetaPage />}
               {parsed.page === 'explore' && <ExploreView />}
               {parsed.page === 'activity' && <ActivityView />}
               {parsed.page === 'chat' && <MessagesView />}
