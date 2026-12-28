@@ -51,11 +51,30 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
 
   const userOrder = useMemo(() => {
     if (highlight) return [highlight.userId];
-    const idsWithStories = Array.from(new Set(db.stories.map((s) => s.userId)));
-    const idx = idsWithStories.indexOf(initialUserId);
-    if (idx === -1) return idsWithStories;
-    return [...idsWithStories.slice(idx), ...idsWithStories.slice(0, idx)];
-  }, [db.stories, initialUserId, highlight]);
+    const myFollowing = new Set(currentUser.followingIds ?? []);
+    const allIds = Array.from(new Set(db.stories.map((s) => s.userId)));
+
+    // Keep mutual-follow friends (plus self if viewing own story) in clean sequential order
+    const mutualStoryIds = allIds.filter((uid) => {
+      if (uid === initialUserId) return true;
+      if (uid === currentUser.id) return false;
+      const u = db.users.find((x) => x.id === uid);
+      if (!u) return false;
+      const iFollow = myFollowing.has(uid);
+      const followsMe = Array.isArray(u.followingIds) && u.followingIds.includes(currentUser.id);
+      return iFollow && followsMe;
+    });
+
+    const unseenFirst = mutualStoryIds
+      .filter((uid) => uid !== initialUserId)
+      .sort((a, b) => {
+        const aSeen = db.stories.filter((s) => s.userId === a).every((s) => s.viewedByIds.includes(currentUser.id));
+        const bSeen = db.stories.filter((s) => s.userId === b).every((s) => s.viewedByIds.includes(currentUser.id));
+        return Number(aSeen) - Number(bSeen);
+      });
+
+    return mutualStoryIds.includes(initialUserId) ? [initialUserId, ...unseenFirst] : unseenFirst;
+  }, [db.stories, db.users, initialUserId, highlight, currentUser.id, currentUser.followingIds]);
 
   const [userIdx, setUserIdx] = useState(0);
   const [itemIdx, setItemIdx] = useState(0);
@@ -70,6 +89,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const [sendPop, setSendPop] = useState(false);
   const [showBigHeart, setShowBigHeart] = useState(false);
   const [dragY, setDragY] = useState(0);
+  const [dragX, setDragX] = useState(0);
   const [vvHeight, setVvHeight] = useState<number | null>(null);
 
   const mutedRef = useRef(false);
@@ -77,6 +97,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const holdTimerRef = useRef<number | null>(null);
   const heldLongRef = useRef(false);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeAxisRef = useRef<'none' | 'x' | 'y'>('none');
   const swipedRef = useRef(false);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'right' });
   const singleTapTimerRef = useRef<number | null>(null);
@@ -178,6 +199,37 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
       setProgress(0);
     } else {
       setModal({ type: 'none' });
+      if (!highlight) {
+        navigate('/');
+      }
+    }
+  };
+
+  const goNextFriend = () => {
+    elapsedRef.current = 0;
+    if (userIdx < userOrder.length - 1) {
+      setUserIdx(userIdx + 1);
+      setItemIdx(0);
+      setProgress(0);
+    } else {
+      setModal({ type: 'none' });
+      if (!highlight) {
+        navigate('/');
+      }
+    }
+  };
+
+  const goPrevFriend = () => {
+    elapsedRef.current = 0;
+    if (userIdx > 0) {
+      setUserIdx(userIdx - 1);
+      setItemIdx(0);
+      setProgress(0);
+    } else {
+      setModal({ type: 'none' });
+      if (!highlight) {
+        navigate('/');
+      }
     }
   };
 
@@ -256,6 +308,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button, input, form, a, .rb-sheet-backdrop')) return;
     swipeStartRef.current = { x: e.clientX, y: e.clientY };
+    swipeAxisRef.current = 'none';
     swipedRef.current = false;
     heldLongRef.current = false;
     if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
@@ -270,24 +323,38 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = swipeStartRef.current;
     if (!start) return;
-    const dy = e.clientY - start.y;
-    const dx = Math.abs(e.clientX - start.x);
-    if (Math.abs(dy) > 16 && Math.abs(dy) > dx * 1.15) {
-      swipedRef.current = true;
-      if (holdTimerRef.current) {
-        window.clearTimeout(holdTimerRef.current);
-        holdTimerRef.current = null;
+    const rawDy = e.clientY - start.y;
+    const rawDx = e.clientX - start.x;
+
+    if (swipeAxisRef.current === 'none') {
+      if (Math.abs(rawDx) > 14 && Math.abs(rawDx) > Math.abs(rawDy) * 1.2) {
+        swipeAxisRef.current = 'x';
+        swipedRef.current = true;
+      } else if (Math.abs(rawDy) > 16 && Math.abs(rawDy) > Math.abs(rawDx) * 1.15) {
+        swipeAxisRef.current = 'y';
+        swipedRef.current = true;
       }
-      setHolding(false);
-      if (dy > 0) {
-        setDragY(Math.min(dy * 0.85, 220));
+      if (swipedRef.current) {
+        if (holdTimerRef.current) {
+          window.clearTimeout(holdTimerRef.current);
+          holdTimerRef.current = null;
+        }
+        setHolding(false);
       }
+    }
+
+    if (swipeAxisRef.current === 'x') {
+      setDragX(Math.max(-140, Math.min(140, rawDx * 0.65)));
+    } else if (swipeAxisRef.current === 'y' && rawDy > 0) {
+      setDragY(Math.min(rawDy * 0.85, 220));
     }
   };
 
   const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = swipeStartRef.current;
+    const axis = swipeAxisRef.current;
     swipeStartRef.current = null;
+    swipeAxisRef.current = 'none';
     if (holdTimerRef.current) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
@@ -295,17 +362,27 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
 
     if (swipedRef.current && start) {
       const dy = e.clientY - start.y;
-      const dx = Math.abs(e.clientX - start.x);
+      const dx = e.clientX - start.x;
       setDragY(0);
+      setDragX(0);
       swipedRef.current = false;
       heldLongRef.current = false;
-      if (dy > 75 && dy > dx * 1.1) {
-        // Swipe down -> exit full-screen story back to feed
+      if (axis === 'x') {
+        if (dx < -50) {
+          goNextFriend();
+          return;
+        }
+        if (dx > 50) {
+          goPrevFriend();
+          return;
+        }
+        return;
+      }
+      if (dy > 75 && dy > Math.abs(dx) * 1.1) {
         setModal({ type: 'none' });
         return;
       }
-      if (dy < -60 && Math.abs(dy) > dx * 1.1 && activeUser.id !== currentUser.id) {
-        // Swipe up -> open Send message keyboard
+      if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.1 && activeUser.id !== currentUser.id) {
         setTyping(true);
         window.setTimeout(() => inputRef.current?.focus(), 40);
         return;
@@ -314,6 +391,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     }
 
     setDragY(0);
+    setDragX(0);
     if (heldLongRef.current) {
       setHolding(false);
       heldLongRef.current = false;
@@ -352,8 +430,10 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
 
   const handleStagePointerCancel = () => {
     swipeStartRef.current = null;
+    swipeAxisRef.current = 'none';
     swipedRef.current = false;
     setDragY(0);
+    setDragX(0);
     if (holdTimerRef.current) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
@@ -398,6 +478,11 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ initialUserId, highlig
     dragY > 0
       ? {
           transform: `translate3d(0, ${dragY}px, 0) scale(${Math.max(0.88, 1 - dragY / 1600)})`,
+          transition: 'none',
+        }
+      : dragX !== 0
+      ? {
+          transform: `translate3d(${dragX}px, 0, 0) rotate(${dragX * 0.02}deg)`,
           transition: 'none',
         }
       : undefined;

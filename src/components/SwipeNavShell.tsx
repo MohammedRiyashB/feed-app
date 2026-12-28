@@ -20,7 +20,6 @@ const NO_SWIPE_SELECTOR = [
   '.tr-studio-media-strip',
   '.hy-pill-strip',
   '.sc-filter-strip',
-  '.sc-shell',
   '.sp-shell',
   '.rb-sheet-backdrop',
   '.ig-modal-backdrop',
@@ -46,9 +45,22 @@ function hasHorizontalScroller(startEl: Element | null, stopEl: HTMLElement): bo
 }
 
 /**
- * Clean silent horizontal swipe navigation (zero floating badge/notification):
- *   Feed (/) → Messages (/chat) → Post (/create) → Notifications (/activity) → Profile (/@me)
- * Swiping left advances forward; swiping right goes back (left-edge on Home opens /compose/story).
+ * Complete silent directional swipe navigation across FEED:
+ *
+ *   [Story Creation (/compose/story)]  ←  [Feed (/)]  →  [Notifications (/activity)]  →  [Messages (/chat)]  →  [Profile (/@me)]
+ *
+ * Physical drag rules:
+ * - Dragging LEFT-TO-RIGHT (dx > 0, pulling the left side in) moves LEFT along the strip:
+ *     Feed (/)         → Story Creation (/compose/story)  [NEVER Profile or Messages!]
+ *     Notifications    → Feed (/)
+ *     Messages (/chat) → Notifications (/activity)
+ *     Profile (/@me)   → Messages (/chat)
+ * - Dragging RIGHT-TO-LEFT (dx < 0, swiping from the right side) moves RIGHT along the strip:
+ *     Story Creation   → Feed (/)
+ *     Feed (/)         → Notifications (/activity)
+ *     Notifications    → Messages (/chat)
+ *     Messages (/chat) → Profile (/@me)
+ *     (Profile stops cleanly at the edge — no accidental wrap-around!)
  */
 export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
   const { currentUser, modal, markNotificationsRead } = useInstagram();
@@ -60,26 +72,26 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     y: number;
     t: number;
     locked: 'none' | 'h' | 'v';
-    leftEdge: boolean;
   } | null>(null);
   const [dragX, setDragX] = useState(0);
+  const [enterDir, setEnterDir] = useState<'none' | 'left' | 'right'>('none');
 
-  const sections = useMemo(
+  const strip = useMemo(
     () => [
+      { key: 'story', path: '/compose/story' },
       { key: 'home', path: '/' },
-      { key: 'chat', path: '/chat' },
-      { key: 'create', path: '/create' },
       { key: 'activity', path: '/activity' },
+      { key: 'chat', path: '/chat' },
       { key: 'profile', path: `/@${currentUser.username}` },
     ],
     [currentUser.username]
   );
 
   const currentIdx = useMemo(() => {
-    if (parsed.page === 'home') return 0;
-    if (parsed.page === 'chat') return 1;
-    if (parsed.page === 'create' && parsed.mode === 'post') return 2;
-    if (parsed.page === 'activity') return 3;
+    if (parsed.page === 'create' && parsed.mode === 'story') return 0;
+    if (parsed.page === 'home' || parsed.page === 'post') return 1;
+    if (parsed.page === 'activity') return 2;
+    if (parsed.page === 'chat') return 3;
     if (
       parsed.page === 'profile' &&
       !parsed.sub &&
@@ -100,6 +112,8 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     if (!canSwipe || e.touches.length !== 1) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest(NO_SWIPE_SELECTOR)) return;
+    // Allow swiping left out of Story Camera only from top/safe area (not the bottom filter carousel)
+    if (currentIdx === 0 && target?.closest('.sc-shutter-zone, .sc-bottom-bar, .sc-left-rail')) return;
     if (shellRef.current && hasHorizontalScroller(target, shellRef.current)) return;
 
     const touch = e.touches[0];
@@ -108,7 +122,6 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
       y: touch.clientY,
       t: Date.now(),
       locked: 'none',
-      leftEdge: touch.clientX <= 32,
     };
   };
 
@@ -132,8 +145,11 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
     }
     if (g.locked !== 'h') return;
 
-    const damped = Math.max(-96, Math.min(96, dx * 0.36));
-    setDragX(damped);
+    // Gentle rubber-band resistance at outer edges (Story left edge / Profile right edge)
+    const atLeftEdge = currentIdx === 0 && dx > 0;
+    const atRightEdge = currentIdx === strip.length - 1 && dx < 0;
+    const factor = atLeftEdge || atRightEdge ? 0.12 : 0.38;
+    setDragX(Math.max(-108, Math.min(108, dx * factor)));
   };
 
   const onTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -151,22 +167,21 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
 
     setDragX(0);
 
-    const triggered = Math.abs(dx) >= 58 || (Math.abs(dx) >= 36 && velocity > 0.3);
+    const triggered = Math.abs(dx) >= 56 || (Math.abs(dx) >= 34 && velocity > 0.28);
     if (!triggered || currentIdx === -1) return;
 
-    // Home left-edge swipe right → Story Camera
-    if (currentIdx === 0 && g.leftEdge && dx > 48) {
-      navigate('/compose/story');
-      return;
-    }
+    // dx > 0 (drag right / pull left side in) -> move left (-1)
+    // dx < 0 (drag left / swipe from right side) -> move right (+1)
+    const step = dx > 0 ? -1 : 1;
+    const nextIdx = currentIdx + step;
+    if (nextIdx < 0 || nextIdx >= strip.length) return;
 
-    // Ring: Feed (/) → Messages (/chat) → Post (/create) → Notifications (/activity) → Profile (/@me)
-    const step = dx < 0 ? 1 : -1;
-    const nextIdx = (currentIdx + step + sections.length) % sections.length;
-    const target = sections[nextIdx];
+    const target = strip[nextIdx];
     if (target.key === 'activity') {
       markNotificationsRead();
     }
+    setEnterDir(step > 0 ? 'right' : 'left');
+    window.setTimeout(() => setEnterDir('none'), 280);
     navigate(target.path);
   };
 
@@ -178,7 +193,9 @@ export const SwipeNavShell: React.FC<SwipeNavShellProps> = ({ children }) => {
   return (
     <div
       ref={shellRef}
-      className={`rb-swipe-shell ${dragX !== 0 ? 'is-swiping' : ''}`}
+      className={`rb-swipe-shell ${dragX !== 0 ? 'is-swiping' : ''} ${
+        enterDir === 'right' ? 'is-enter-right' : enterDir === 'left' ? 'is-enter-left' : ''
+      }`}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
