@@ -11,9 +11,7 @@ import {
   CarouselBadgeIcon,
   ChartIcon,
   CloseIcon,
-  CommentIcon,
   DraftsIcon,
-  HeartIcon,
   LinkChainIcon,
   LockShieldIcon,
   PlusIcon,
@@ -199,14 +197,6 @@ export const ProfileView: React.FC = () => {
         .filter((p) => p.repostedByIds.includes(user.id))
         .sort((a, b) => b.timestampMs - a.timestampMs),
     [db.posts, user.id]
-  );
-
-  const likedPosts = useMemo(
-    () =>
-      db.posts
-        .filter((p) => p.likedByIds.includes(currentUser.id))
-        .sort((a, b) => b.timestampMs - a.timestampMs),
-    [db.posts, currentUser.id]
   );
 
   const savedPosts = useMemo(() => {
