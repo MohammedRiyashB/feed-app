@@ -569,7 +569,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setVerificationExpiresAtMs(null);
       return;
     }
-    setVerificationExpiresAtMs(readLocalVerifiedExpiry(uid));
+    setVerificationExpiresAtMs(null); // Realtime Firestore user snapshot is the source of truth.
     try {
       setPinnedPostId(localStorage.getItem(`feed_pinned_post_v1:${uid}`) || null);
     } catch {
