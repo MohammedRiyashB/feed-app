@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getCallIceServers } from '../services/callMediaConfig';
 import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import {
   createSpace,
+  deleteSpaceSignal,
   getHiddenSpaceIds,
   getSpaceRecordings,
   hideSpaceLocally,
@@ -11,6 +13,8 @@ import {
   leaveSpace,
   saveSpaceRecording,
   sendSpaceReaction,
+  sendSpaceSignal,
+  subscribeSpaceSignals,
   subscribeSpaceParticipants,
   subscribeSpaces,
   toggleSpaceReminder,
@@ -51,7 +55,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
   initialSpaceId,
   initialCreate = false,
 }) => {
-  const { currentUser, showToast } = useInstagram();
+  const { currentUser, getUser, showToast } = useInstagram();
   const { navigate } = useRouter();
 
   const [spaces, setSpaces] = useState<SpaceRoom[]>([]);
@@ -87,6 +91,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
   const [handRaised, setHandRaised] = useState(false);
   const [floatingReacts, setFloatingReacts] = useState<Array<{ id: string; emoji: string; left: number }>>([]);
   const [joinedAnon, setJoinedAnon] = useState(false);
+  const [spaceMediaReady, setSpaceMediaReady] = useState(false);
 
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -96,6 +101,12 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
   const recStartRef = useRef<number>(0);
   const recTimerRef = useRef<number | null>(null);
   const lastSeenReactRef = useRef<string>('');
+  const spacePeerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const pendingSpaceIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const spaceAudioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const seenSpaceSignalIdsRef = useRef<Set<string>>(new Set());
+  const activeSpaceIdRef = useRef<string | null>(activeSpaceId);
+  const canSpeakRef = useRef(false);
 
   useEffect(() => {
     return subscribeSpaces((list, mode) => {
@@ -174,6 +185,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
     setIsRecording(false);
     setRecSec(0);
     setIsSpeaking(false);
+    setSpaceMediaReady(false);
 
     if (micStreamRef.current) {
       micStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -219,6 +231,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
         }
       });
       micStreamRef.current = stream;
+      setSpaceMediaReady(true);
       const AudioCtor =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -430,6 +443,215 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
   const myPart = roomParts.find((p) => p.userId === currentUser.id);
   const canSpeak = Boolean(amHost || myPart?.role === 'speaker');
 
+  useEffect(() => { activeSpaceIdRef.current = activeSpaceId; }, [activeSpaceId]);
+  useEffect(() => { canSpeakRef.current = canSpeak; }, [canSpeak]);
+  useEffect(() => {
+    const track = micStreamRef.current?.getAudioTracks()[0];
+    if (track) track.enabled = canSpeak && !micMuted;
+  }, [activeSpaceId, canSpeak, micMuted]);
+
+  const closeSpacePeer = (peerId: string) => {
+    const pc = spacePeerConnectionsRef.current.get(peerId);
+    if (pc) {
+      pc.onicecandidate = null;
+      pc.ontrack = null;
+      pc.close();
+      spacePeerConnectionsRef.current.delete(peerId);
+    }
+    pendingSpaceIceRef.current.delete(peerId);
+    const audio = spaceAudioElementsRef.current.get(peerId);
+    if (audio) {
+      audio.pause();
+      audio.srcObject = null;
+      audio.remove();
+      spaceAudioElementsRef.current.delete(peerId);
+    }
+  };
+
+  const ensureSpacePeer = (peerId: string): RTCPeerConnection => {
+    const existing = spacePeerConnectionsRef.current.get(peerId);
+    if (existing) return existing;
+
+    const pc = new RTCPeerConnection({
+      iceServers: getCallIceServers(),
+      iceCandidatePoolSize: 6,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
+    spacePeerConnectionsRef.current.set(peerId, pc);
+
+    pc.onicecandidate = (event) => {
+      const roomId = activeSpaceIdRef.current;
+      if (!event.candidate || !roomId) return;
+      void sendSpaceSignal(roomId, currentUser.id, peerId, {
+        kind: 'ice',
+        candidate: event.candidate.toJSON(),
+      }).catch(() => {});
+    };
+
+    pc.ontrack = (event) => {
+      const stream = event.streams[0] ?? new MediaStream([event.track]);
+      let audio = spaceAudioElementsRef.current.get(peerId);
+      if (!audio) {
+        audio = document.createElement('audio');
+        audio.autoplay = true;
+        audio.setAttribute('aria-hidden', 'true');
+        audio.style.display = 'none';
+        document.body.appendChild(audio);
+        spaceAudioElementsRef.current.set(peerId, audio);
+      }
+      if (audio.srcObject !== stream) audio.srcObject = stream;
+      audio.muted = false;
+      audio.volume = 1;
+      void audio.play().catch(() => {
+        // Browsers may defer remote playback until the next user gesture.
+      });
+    };
+
+    return pc;
+  };
+
+  const attachSpaceMicTrack = async (pc: RTCPeerConnection): Promise<boolean> => {
+    const stream = micStreamRef.current;
+    const track = stream?.getAudioTracks()[0];
+    if (!stream || !track || !canSpeakRef.current) return false;
+
+    const audioTransceiver = pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
+    if (audioTransceiver) {
+      const hadTrack = Boolean(audioTransceiver.sender.track);
+      if (audioTransceiver.sender.track?.id !== track.id) {
+        await audioTransceiver.sender.replaceTrack(track);
+      }
+      if (audioTransceiver.direction === 'recvonly') audioTransceiver.direction = 'sendrecv';
+      return !hadTrack;
+    }
+
+    if (pc.getSenders().some((sender) => sender.track?.kind === 'audio')) return false;
+    pc.addTrack(track, stream);
+    return true;
+  };
+
+  // A single subscriber (the lexicographically first speaker, or any speaker
+  // when the other side is a listener) creates each peer offer. This avoids glare.
+  useEffect(() => {
+    if (!activeSpaceId) return;
+    seenSpaceSignalIdsRef.current.clear();
+
+    const unsubscribe = subscribeSpaceSignals(activeSpaceId, currentUser.id, (signal) => {
+      if (seenSpaceSignalIdsRef.current.has(signal.id)) return;
+      seenSpaceSignalIdsRef.current.add(signal.id);
+
+      void (async () => {
+        try {
+          const pc = ensureSpacePeer(signal.senderId);
+          if (signal.kind === 'offer' && signal.description) {
+            if (pc.signalingState !== 'stable') return;
+            await pc.setRemoteDescription(new RTCSessionDescription(signal.description));
+            const queued = pendingSpaceIceRef.current.get(signal.senderId) ?? [];
+            pendingSpaceIceRef.current.delete(signal.senderId);
+            for (const candidate of queued) {
+              await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+            }
+            await attachSpaceMicTrack(pc);
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            const description = pc.localDescription
+              ? { type: pc.localDescription.type, sdp: pc.localDescription.sdp || '' }
+              : answer;
+            await sendSpaceSignal(activeSpaceId, currentUser.id, signal.senderId, {
+              kind: 'answer',
+              description,
+            });
+          } else if (signal.kind === 'answer' && signal.description) {
+            if (pc.signalingState !== 'have-local-offer') return;
+            await pc.setRemoteDescription(new RTCSessionDescription(signal.description));
+            const queued = pendingSpaceIceRef.current.get(signal.senderId) ?? [];
+            pendingSpaceIceRef.current.delete(signal.senderId);
+            for (const candidate of queued) {
+              await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+            }
+          } else if (signal.kind === 'ice' && signal.candidate) {
+            if (pc.remoteDescription) {
+              await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)).catch(() => {});
+            } else {
+              const pending = pendingSpaceIceRef.current.get(signal.senderId) ?? [];
+              pending.push(signal.candidate);
+              pendingSpaceIceRef.current.set(signal.senderId, pending);
+            }
+          }
+        } catch (error) {
+          console.warn('Live Space audio negotiation failed:', error);
+          showToast('Live Space audio connection failed. Please rejoin the room.');
+        } finally {
+          void deleteSpaceSignal(activeSpaceId, signal.id).catch(() => {});
+        }
+      })();
+    });
+
+    return () => {
+      unsubscribe();
+      spacePeerConnectionsRef.current.forEach((pc, peerId) => {
+        pc.close();
+        const audio = spaceAudioElementsRef.current.get(peerId);
+        audio?.pause();
+        if (audio) {
+          audio.srcObject = null;
+          audio.remove();
+        }
+      });
+      spacePeerConnectionsRef.current.clear();
+      spaceAudioElementsRef.current.clear();
+      pendingSpaceIceRef.current.clear();
+      seenSpaceSignalIdsRef.current.clear();
+    };
+  }, [activeSpaceId, currentUser.id]);
+
+  useEffect(() => {
+    if (!activeSpace || !activeSpaceId || !canSpeak || !spaceMediaReady || !micStreamRef.current) return;
+    roomParts.forEach((participant) => {
+      if (participant.userId === currentUser.id) return;
+      const peerIsSpeaker = participant.role === 'host' || participant.role === 'speaker';
+      const pc = ensureSpacePeer(participant.userId);
+      void (async () => {
+        try {
+          const hasLocalDescription = Boolean(pc.localDescription);
+          if (hasLocalDescription) {
+            // Only renegotiate an existing peer when this user is newly able to publish.
+            if (!canSpeak || pc.signalingState !== 'stable' || !pc.remoteDescription) return;
+            const alreadyPublishing = pc.getSenders().some((sender) => sender.track?.kind === 'audio');
+            if (alreadyPublishing) return;
+            await attachSpaceMicTrack(pc);
+          } else {
+            // Initial speaker-to-speaker offers are initiated by the lower user ID.
+            if (peerIsSpeaker && currentUser.id.localeCompare(participant.userId) > 0) return;
+            if (pc.signalingState !== 'stable') return;
+            await attachSpaceMicTrack(pc);
+          }
+
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          const description = pc.localDescription
+            ? { type: pc.localDescription.type, sdp: pc.localDescription.sdp || '' }
+            : offer;
+          await sendSpaceSignal(activeSpaceId, currentUser.id, participant.userId, {
+            kind: 'offer',
+            description,
+          });
+        } catch (error) {
+          console.warn('Could not start Live Space audio peer:', error);
+        }
+      })();
+    });
+  }, [activeSpace, activeSpaceId, canSpeak, currentUser.id, roomParts, spaceMediaReady]);
+
+  useEffect(() => {
+    if (!activeSpaceId) return;
+    const participantIds = new Set(roomParts.map((p) => p.userId));
+    spacePeerConnectionsRef.current.forEach((_pc, peerId) => {
+      if (!participantIds.has(peerId)) closeSpacePeer(peerId);
+    });
+  }, [activeSpaceId, roomParts]);
+
   /* ==================== ACTIVE LIVE SPACE ROOM ==================== */
   if (activeSpace) {
     const hostsAndSpeakers = roomParts.filter((p) => p.role === 'host' || p.role === 'speaker');
@@ -484,7 +706,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
                   </div>
                   <strong className="sp-cell-name">
                     <span>{p.fullName.split(' ')[0]}</span>
-                    {p.verified && <VerifiedBadge size={12} />}
+                    {(getUser(p.userId)?.verified ?? p.verified) && <VerifiedBadge size={12} />}
                   </strong>
                   <small className="sp-cell-role">{p.role === 'host' ? 'Host' : 'Speaker'}</small>
                   {amHost && p.userId !== currentUser.id && (
@@ -706,7 +928,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
                     <div className="sp-host-row">
                       <img src={sp.hostAvatar || currentUser.avatar} alt={sp.hostName} />
                       <strong>{sp.hostName}</strong>
-                      {sp.hostVerified && <VerifiedBadge size={12} />}
+                      {(getUser(sp.hostId)?.verified ?? sp.hostVerified) && <VerifiedBadge size={12} />}
                       <span className="sp-host-badge">Host</span>
                     </div>
                     <p>{sp.description || `${sp.topic} · Open audio room`}</p>
@@ -884,7 +1106,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
                         username: previewSpace.hostUsername,
                         fullName: previewSpace.hostName,
                         avatar: previewSpace.hostAvatar,
-                        verified: previewSpace.hostVerified,
+                        verified: getUser(previewSpace.hostId)?.verified ?? previewSpace.hostVerified,
                         role: 'host' as const,
                         muted: true,
                         handRaised: false,
@@ -908,7 +1130,7 @@ export const SpacesPage: React.FC<{ initialSpaceId?: string; initialCreate?: boo
                     </div>
                     <strong className="sp-cell-name">
                       <span>{p.anonymous ? 'Anonymous' : p.fullName.split(' ')[0]}</span>
-                      {p.verified && <VerifiedBadge size={11} />}
+                      {(getUser(p.userId)?.verified ?? p.verified) && <VerifiedBadge size={11} />}
                     </strong>
                     <small className="sp-cell-role">
                       {p.role === 'host' ? 'Host' : p.role === 'speaker' ? 'Speaker' : 'Listener'}

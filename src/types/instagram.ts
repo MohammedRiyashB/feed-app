@@ -27,6 +27,7 @@ export interface User {
   category?: string;
   website?: string;
   verified: boolean;
+  verifiedUntilMs?: number;
   isCloseFriend?: boolean;
   followersCount: number;
   followingIds: string[];
@@ -98,6 +99,7 @@ export interface StoryItem {
   stickerText?: string;
   filter?: PhotoFilter;
   isCloseFriends?: boolean;
+  durationMs?: number;
   createdAt: string;
   viewedByIds: string[];
   likedByIds: string[];

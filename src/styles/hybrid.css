@@ -515,7 +515,27 @@ body,
 }
 
 .hy-tabs--profile .hy-tab-indicator::after {
+  width: min(100%, 44px);
+  margin-inline: auto;
   background: var(--ig-text);
+}
+.hy-tabs--profile {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.hy-tabs--profile .hy-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 3px;
+}
+.hy-tabs--profile .hy-tab > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Stories Tray Seamless Integration */

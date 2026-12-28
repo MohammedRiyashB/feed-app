@@ -20,6 +20,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
   background: var(--hy-col-bg);
   border-right: 1px solid var(--ig-border);
   overflow: hidden;
@@ -438,12 +439,17 @@
 
 /* Smooth Conversation List */
 .msg-list {
-  flex: 1;
+  flex: 1 1 0;
+  height: 0;
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  padding: 10px 12px 24px;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
+  padding: 10px 12px calc(32px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -451,11 +457,13 @@
 
 .msg-card-row {
   position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
   border-radius: 12px;
   border: none;
   background: transparent;
   padding: 2px 4px;
-  overflow: hidden;
+  overflow: visible;
   transition: background-color 140ms ease;
 }
 
@@ -479,6 +487,7 @@
 
 .msg-card-main {
   width: 100%;
+  min-height: 68px;
   padding: 10px 10px;
   display: flex;
   align-items: center;

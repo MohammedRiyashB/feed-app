@@ -57,13 +57,19 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({
   useEffect(() => {
     if (!note) return;
     setReply('');
-    if (note.song?.previewUrl) {
-      playSongForSource(note.song, `note:${note.userId}`, true);
+  }, [note?.userId]);
+
+  // Reaction changes update the note object, not its audio track position.
+  useEffect(() => {
+    if (!note?.song?.previewUrl) {
+      stopSongPreview();
+      return;
     }
+    playSongForSource(note.song, `note:${note.userId}`, true);
     return () => {
       stopSongPreview();
     };
-  }, [note]);
+  }, [note?.userId, note?.song?.previewUrl]);
 
   if (!note) return null;
 

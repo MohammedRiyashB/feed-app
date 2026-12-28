@@ -52,8 +52,16 @@ export const GetVerifiedPage: React.FC = () => {
       } else {
         claimedRef.current = true;
         setProgress(1);
-        setDone(true);
-        void claimFreeVerification().then((exp) => setExpiresAt(exp));
+        void claimFreeVerification()
+          .then((exp) => {
+            setExpiresAt(exp);
+            setDone(true);
+          })
+          .catch(() => {
+            claimedRef.current = false;
+            setProgress(0.98);
+            setDone(false);
+          });
       }
     };
 
