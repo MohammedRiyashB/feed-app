@@ -388,6 +388,7 @@ service cloud.firestore {
       return request.resource.data.listenersCount == resource.data.listenersCount + 1
         && resource.data.status == 'live'
         && resource.data.listenersCount < 2000
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && request.auth.uid != resource.data.hostId
         && !exists(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid));
     }
@@ -395,6 +396,7 @@ service cloud.firestore {
     function isSpaceParticipantCountLeave(spaceId) {
       return request.resource.data.listenersCount == resource.data.listenersCount - 1
         && resource.data.listenersCount > 1
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && exists(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid))
         && get(/databases/$(database)/documents/spaces/$(spaceId)/participants/$(request.auth.uid)).data.userId == request.auth.uid
         && request.auth.uid != resource.data.hostId;
@@ -951,6 +953,12 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted','handRaised'])
               && request.resource.data.role == resource.data.role
               && request.resource.data.muted is bool && request.resource.data.handRaised is bool)
+            || (request.auth.uid == participantUid
+              && isValidSpaceParticipant(request.resource.data, participantUid, spaceId)
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'username','fullName','avatar','verified','muted','handRaised','anonymous','joinedAtMs'
+              ]))
           );
         allow delete: if isAuthenticated() && (request.auth.uid == participantUid || isSpaceHost(spaceId));
       }
