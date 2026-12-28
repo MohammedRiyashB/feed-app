@@ -66,6 +66,9 @@ const SpacesPage = lazy(() =>
 const CommunitiesPage = lazy(() =>
   import('./components/CommunitiesPage').then((m) => ({ default: m.CommunitiesPage }))
 );
+const InfoPage = lazy(() =>
+  import('./components/InfoPages').then((m) => ({ default: m.InfoPage }))
+);
 
 const PageFallback: React.FC = () => (
   <div className="rb-page-col" style={{ padding: 24, display: 'grid', gap: 12 }}>
@@ -213,6 +216,7 @@ const AppWorkspace: React.FC = () => {
       void import('./components/DedicatedPages');
       void import('./components/StoryViewer');
       void import('./components/SettingsView');
+      void import('./components/InfoPages');
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -346,6 +350,22 @@ const AppWorkspace: React.FC = () => {
   }
 
   if (!authUser) {
+    if (parsed.page === 'info') {
+      return (
+        <>
+          {updateBanner}
+          {authBanner}
+          <Suspense fallback={<PageFallback />}>
+            <InfoPage topic={parsed.topic} standalone />
+          </Suspense>
+          {toast && (
+            <div className="ig-toast" role="status" aria-live="polite">
+              {toast}
+            </div>
+          )}
+        </>
+      );
+    }
     return (
       <>
         {updateBanner}
@@ -369,6 +389,8 @@ const AppWorkspace: React.FC = () => {
       ? `location-${parsed.slug}`
       : parsed.page === 'insights'
       ? `insights-${parsed.postId ?? 'all'}`
+      : parsed.page === 'info'
+      ? `info-${parsed.topic}`
       : parsed.page === 'profile'
       ? `profile-${parsed.username ?? parsed.userId ?? 'me'}-${parsed.sub ?? 'view'}`
       : parsed.page === 'settings'
@@ -398,6 +420,7 @@ const AppWorkspace: React.FC = () => {
               {parsed.page === 'activity' && <ActivityView />}
               {parsed.page === 'chat' && <MessagesView />}
               {parsed.page === 'settings' && <SettingsView />}
+              {parsed.page === 'info' && <InfoPage topic={parsed.topic} />}
               {parsed.page === 'post' && <PostPermalinkPage postId={parsed.postId} />}
               {parsed.page === 'audio' && <SongPage slug={parsed.slug} />}
               {parsed.page === 'location' && <LocationPage locationSlug={parsed.slug} />}

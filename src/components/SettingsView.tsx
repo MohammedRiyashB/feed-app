@@ -310,7 +310,7 @@ export const SettingsView: React.FC = () => {
       label: 'Help',
       keywords: 'help faq shortcuts diagnostics support report',
       icon: <InfoIcon size={21} />,
-      onClick: () => openSection('help'),
+      onClick: () => navigate('/help'),
     },
     {
       key: 'switch-accounts',
@@ -322,10 +322,19 @@ export const SettingsView: React.FC = () => {
     },
     {
       key: 'about',
-      label: 'Feed assistant & About',
-      keywords: 'about version e2ee encryption assistant guide privacy terms',
+      label: 'About Feed',
+      subtitle: 'v2.0.2',
+      keywords: 'about version e2ee encryption assistant guide privacy terms storage verified',
       icon: <VerifiedBadge size={20} />,
-      onClick: () => openSection('about'),
+      onClick: () => navigate('/about'),
+    },
+    {
+      key: 'founder',
+      label: 'Founder',
+      subtitle: 'Mohammed Riyash B',
+      keywords: 'founder creator mohammed riyash b bmr inc teslafieldai earthweatherchannel umetvchat',
+      icon: <TagPersonIcon size={21} />,
+      onClick: () => navigate('/founder'),
     },
   ];
 
@@ -463,6 +472,16 @@ export const SettingsView: React.FC = () => {
             >
               Log out
             </button>
+          </div>
+
+          <div className="tr-settings-legal-strip" aria-label="Feed information links">
+            <button type="button" onClick={() => navigate('/about')}>About</button>
+            <button type="button" onClick={() => navigate('/founder')}>Founder</button>
+            <button type="button" onClick={() => navigate('/help')}>Help</button>
+            <button type="button" onClick={() => navigate('/privacy')}>Privacy</button>
+            <button type="button" onClick={() => navigate('/terms')}>Terms</button>
+            <button type="button" onClick={() => navigate('/storage')}>Storage</button>
+            <button type="button" onClick={() => navigate('/verified')}>Verified</button>
           </div>
         </div>
       ) : (
@@ -1412,16 +1431,15 @@ export const SettingsView: React.FC = () => {
           {normalizedSection === 'help' && (
             <>
               <div className="tr-setting-group">
+                <button type="button" className="tr-srow" onClick={() => navigate('/help')}>
+                  <span className="tr-srow-icon"><InfoIcon size={20} /></span>
+                  <span className="tr-srow-label">Open full Help Center</span>
+                  <ChevronIcon dir="right" size={16} />
+                </button>
                 <div className="tr-setting-row">
                   <div className="tr-setting-copy">
                     <strong>How do I add music to a post?</strong>
                     <small>Tap &ldquo;What&apos;s new?&rdquo; or +, then tap the Music note icon.</small>
-                  </div>
-                </div>
-                <div className="tr-setting-row">
-                  <div className="tr-setting-copy">
-                    <strong>Where did For you / Following / Ghost go?</strong>
-                    <small>Open the top-left Menu (≡) anytime to switch feeds cleanly.</small>
                   </div>
                 </div>
                 <div className="tr-setting-row">
@@ -1441,7 +1459,7 @@ export const SettingsView: React.FC = () => {
                     onClick={() =>
                       copyText(
                         JSON.stringify({
-                          app: 'Feed v1.0.0',
+                          app: 'Feed v2.0.2',
                           theme: db.theme,
                           online: navigator.onLine,
                           route: window.location.pathname,
@@ -1463,24 +1481,35 @@ export const SettingsView: React.FC = () => {
               <div className="tr-setting-row">
                 <div className="tr-setting-copy">
                   <strong>Feed</strong>
-                  <small>Version 1.0.0 · Clean fast threads, photo stories, songs, and encrypted chats.</small>
+                  <small>Version 2.0.2 · Built by Mohammed Riyash B at BMR Inc.</small>
                 </div>
                 <SunMoonIcon isDark={db.theme === 'dark'} size={18} />
               </div>
-              <div className="tr-setting-row">
-                <div className="tr-setting-copy">
-                  <strong>Security &amp; E2EE</strong>
-                  <small>1:1 chats and voice/video calls use ECDH P-256 key exchange with AES-256-GCM encryption.</small>
-                </div>
-                <LockShieldIcon size={18} />
-              </div>
-              <div className="tr-setting-row">
-                <div className="tr-setting-copy">
-                  <strong>Data &amp; Privacy</strong>
-                  <small>Export a full JSON backup anytime from Account Center.</small>
-                </div>
-                <TimerIcon size={18} />
-              </div>
+              <button type="button" className="tr-srow" onClick={() => navigate('/about')}>
+                <span className="tr-srow-icon"><VerifiedBadge size={19} /></span>
+                <span className="tr-srow-label">About Feed</span>
+                <ChevronIcon dir="right" size={16} />
+              </button>
+              <button type="button" className="tr-srow" onClick={() => navigate('/founder')}>
+                <span className="tr-srow-icon"><TagPersonIcon size={19} /></span>
+                <span className="tr-srow-label">Founder — Mohammed Riyash B</span>
+                <ChevronIcon dir="right" size={16} />
+              </button>
+              <button type="button" className="tr-srow" onClick={() => navigate('/privacy')}>
+                <span className="tr-srow-icon"><LockShieldIcon size={19} /></span>
+                <span className="tr-srow-label">Privacy Policy</span>
+                <ChevronIcon dir="right" size={16} />
+              </button>
+              <button type="button" className="tr-srow" onClick={() => navigate('/terms')}>
+                <span className="tr-srow-icon"><InfoIcon size={19} /></span>
+                <span className="tr-srow-label">Terms of Use</span>
+                <ChevronIcon dir="right" size={16} />
+              </button>
+              <button type="button" className="tr-srow" onClick={() => navigate('/storage')}>
+                <span className="tr-srow-icon"><TimerIcon size={19} /></span>
+                <span className="tr-srow-label">Media Storage</span>
+                <ChevronIcon dir="right" size={16} />
+              </button>
             </div>
           )}
         </div>

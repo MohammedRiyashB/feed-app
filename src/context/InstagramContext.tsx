@@ -157,7 +157,7 @@ interface InstagramContextValue {
   getUserByUsername: (username: string) => User | undefined;
   isFollowing: (targetId: string) => boolean;
 
-  signInWithGoogle: () => Promise<FirebaseUser | null>;
+  signInWithGoogle: (loginHint?: string) => Promise<FirebaseUser | null>;
   signInWithEmail: (identifier: string, password: string) => Promise<AuthActionResult>;
   signUpWithEmail: (payload: SignUpPayload) => Promise<AuthActionResult>;
   sendPasswordReset: (email: string) => Promise<AuthActionResult>;
@@ -1394,7 +1394,7 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setModal({ type: 'none' });
   }, []);
 
-  const signInWithGoogle = useCallback(async (): Promise<FirebaseUser | null> => {
+  const signInWithGoogle = useCallback(async (loginHint?: string): Promise<FirebaseUser | null> => {
     const standaloneUrl = new URL(window.location.href);
     if (standaloneUrl.hostname === '127.0.0.1') {
       standaloneUrl.hostname = 'localhost';
@@ -1402,9 +1402,15 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return null;
     }
 
-    if (window.self !== window.top) {
+    const isAndroidWebView = Boolean((window as Window & { FeedAndroid?: unknown }).FeedAndroid);
+    if (!isAndroidWebView && window.self !== window.top) {
       setAuthBannerUrl(standaloneUrl.toString());
     }
+
+    const cleanHint = loginHint?.trim();
+    googleProvider.setCustomParameters(
+      cleanHint ? { login_hint: cleanHint } : { prompt: 'select_account' }
+    );
 
     try {
       const cred = await signInWithPopup(auth, googleProvider);
@@ -1416,7 +1422,8 @@ export const InstagramProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         typeof err === 'object' && err !== null && 'code' in err
           ? String((err as { code: string }).code)
           : '';
-      if (POPUP_FALLBACK_CODES.has(code) || window.self !== window.top) {
+      console.warn('[FeedAuth] Google Sign-In error:', code || err);
+      if (!isAndroidWebView && (POPUP_FALLBACK_CODES.has(code) || window.self !== window.top)) {
         setAuthBannerUrl(standaloneUrl.toString());
         showToast('Open in a browser tab to complete Google Sign-In');
       } else {
