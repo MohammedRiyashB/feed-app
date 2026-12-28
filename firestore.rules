@@ -600,7 +600,8 @@ service cloud.firestore {
         && request.resource.data.ownerName.size() > 0
         && request.resource.data.ownerName.size() <= 80
         && request.resource.data.ownerAvatar is string
-        && request.resource.data.ownerAvatar.size() <= 2048
+        // Match the users collection avatar limit: profile images may be base64 data URLs.
+        && request.resource.data.ownerAvatar.size() <= 200000
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 1000
