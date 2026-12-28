@@ -354,8 +354,12 @@ service cloud.firestore {
         && data.joinedAtMs is int && data.joinedAtMs > 0
         && exists(/databases/$(database)/documents/spaces/$(spaceId))
         && (
-          (data.role == 'host' && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId == request.auth.uid)
-          || (data.role == 'listener' && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId != request.auth.uid)
+          (data.role == 'host'
+            && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId == request.auth.uid)
+          || (data.role == 'listener'
+            && get(/databases/$(database)/documents/spaces/$(spaceId)).data.hostId != request.auth.uid
+            && getAfter(/databases/$(database)/documents/spaces/$(spaceId)).data.listenersCount
+              == get(/databases/$(database)/documents/spaces/$(spaceId)).data.listenersCount + 1)
         );
     }
 
