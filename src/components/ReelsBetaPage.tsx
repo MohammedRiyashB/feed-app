@@ -281,30 +281,36 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const togglePlayback = () => {
     const video = videoRef.current;
     if (!video) return;
-    if (vi        <FeedReelPlayer
-          ref={videoRef}
-          className="fr-video"
-          src={videoUrl || undefined}
-          poster={posterUrl || undefined}
-          active={active}
-          prefetch={prefetch}
-          muted={muted}
-          width={reel.width || 360}
-          height={reel.height || 640}
-          onClick={handleVideoTap}
-          onLoadedData={() => { setVideoReady(true); syncPlaybackMetrics(); }}
-          onLoadedMetadata={syncPlaybackMetrics}
-          onDurationChange={syncPlaybackMetrics}
-          onTimeUpdate={syncPlaybackMetrics}
-          onProgress={syncPlaybackMetrics}
-          onCanPlay={() => { setVideoReady(true); syncPlaybackMetrics(); }}
-          onPlaying={() => setVideoReady(true)}
-          onWaiting={() => { if (active) setVideoReady(false); }}
-          onPlay={() => setPaused(false)}
-          onPause={() => setPaused(true)}
-          onError={handlePlaybackError}
-          aria-label="FEED player. Tap to pause or play; double-tap to like."
-        />
+    if (video.paused) {
+      video.play().then(() => setPaused(false)).catch(() => setPaused(true));
+    } else {
+      video.pause();
+      setPaused(true);
+    }
+  };
+
+  const like = () => {
+    void updateInteraction({ liked: true });
+    setHeartBurst(true);
+    if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
+    heartTimerRef.current = window.setTimeout(() => setHeartBurst(false), 760);
+  };
+
+  // Delay a single-tap pause briefly so a second tap can become a like,
+  // without ever toggling playback twice during a double tap.
+  const handleVideoTap = () => {
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+      like();
+      return;
+    }
+    tapTimerRef.current = window.setTimeout(() => {
+      tapTimerRef.current = null;
+      togglePlayback();
+    }, 260);
+  };
+
   const toggleSound = () => {
     const video = videoRef.current;
     const nextMuted = !muted;
@@ -330,29 +336,29 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   return (
     <section className="fr-slide" aria-label={'Reel by ' + (reel.ownerName || reel.ownerUsername || 'FEED user')}>
       <div className="fr-frame">
-        <video
+        <FeedReelPlayer
           ref={videoRef}
           className="fr-video"
           src={videoUrl || undefined}
           poster={posterUrl || undefined}
-          playsInline
-          loop
+          active={active}
+          prefetch={prefetch}
           muted={muted}
-          preload={active ? 'auto' : prefetch ? 'metadata' : 'none'}
           width={reel.width || 360}
           height={reel.height || 640}
           onClick={handleVideoTap}
-          onLoadedData={() => setVideoReady(true)}
-          onCanPlay={() => setVideoReady(true)}
+          onLoadedData={() => { setVideoReady(true); syncPlaybackMetrics(); }}
+          onLoadedMetadata={syncPlaybackMetrics}
+          onDurationChange={syncPlaybackMetrics}
+          onTimeUpdate={syncPlaybackMetrics}
+          onProgress={syncPlaybackMetrics}
+          onCanPlay={() => { setVideoReady(true); syncPlaybackMetrics(); }}
           onPlaying={() => setVideoReady(true)}
           onWaiting={() => { if (active) setVideoReady(false); }}
           onPlay={() => setPaused(false)}
           onPause={() => setPaused(true)}
-          onError={() => {
-            setVideoReady(false);
-            setPaused(true);
-          }}
-          aria-label="Reel video. Tap to pause or play; double-tap to like."
+          onError={handlePlaybackError}
+          aria-label="FEED player. Tap to pause or play; double-tap to like."
         />
         {!videoReady && (
           <div className="fr-video-cover" aria-hidden="true">
