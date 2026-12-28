@@ -103,6 +103,25 @@ export const MessagesIcon: React.FC<{ active?: boolean; size?: number }> = ({ ac
   </svg>
 );
 
+export const ReelsIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={active ? 2.3 : 1.9}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="3" y="4" width="18" height="17" rx="4" />
+    <path d="M3.5 9h17" />
+    <path d="m7 4 3 5M13 4l3 5" />
+    <path d="m10 12.5 5 3-5 3z" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 export const HeartIcon: React.FC<{ active?: boolean; size?: number; color?: string }> = ({
   active,
   size = 24,
