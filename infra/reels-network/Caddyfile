@@ -1,0 +1,13 @@
+{$API_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy coordinator:8080
+}
+
+{$GATEWAY_DOMAIN} {
+  encode zstd gzip
+  header {
+    Cache-Control "public, max-age=31536000, immutable"
+    X-Content-Type-Options "nosniff"
+  }
+  reverse_proxy ipfs:8080
+}

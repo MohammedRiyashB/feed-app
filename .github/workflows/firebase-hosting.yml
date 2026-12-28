@@ -18,6 +18,8 @@ jobs:
       - run: npm run build
         env:
           VITE_GIPHY_API_KEY: ${{ secrets.VITE_GIPHY_API_KEY }}
+          VITE_FEED_REELS_STORAGE_ENDPOINT: ${{ secrets.VITE_FEED_REELS_STORAGE_ENDPOINT }}
+          VITE_FEED_REELS_GATEWAYS: ${{ secrets.VITE_FEED_REELS_GATEWAYS }}
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
