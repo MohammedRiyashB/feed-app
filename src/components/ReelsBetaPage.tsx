@@ -18,6 +18,7 @@ import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
 import { FeedReelPlayer } from './FeedReelPlayer';
 import { createReelThumbnail } from '../services/reelThumbnail';
+import { ReelsCreatorFlow } from './ReelsCreatorFlow';
 import {
   getCachedReelPlaybackInfo,
   getReelPlaybackInfo,
@@ -518,12 +519,6 @@ export const ReelsBetaPage: React.FC = () => {
   const [shareReelTarget, setShareReelTarget] = useState<ReelRecord | null>(null);
   const [shareSearch, setShareSearch] = useState('');
   const [sharingToId, setSharingToId] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [caption, setCaption] = useState('');
-  const [durationSeconds, setDurationSeconds] = useState(0);
-  const [videoWidth, setVideoWidth] = useState(0);
-  const [videoHeight, setVideoHeight] = useState(0);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -621,19 +616,6 @@ export const ReelsBetaPage: React.FC = () => {
       });
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (!selectedFile) {
-      setPreviewUrl('');
-      setDurationSeconds(0);
-      setVideoWidth(0);
-      setVideoHeight(0);
-      return;
-    }
-    const url = URL.createObjectURL(selectedFile);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [selectedFile]);
 
   useEffect(() => {
     if (!composerOpen && !commentsReel && !shareReelTarget) return;
@@ -847,105 +829,142 @@ export const ReelsBetaPage: React.FC = () => {
     })
     .slice(0, 30);
 
-  const chooseVideo = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files && event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.mp4') && file.type !== 'video/mp4') {
-      setError('Choose an MP4 video. Other formats are not accepted yet.');
+  const uploadReel = async (filesToUpload: File[], captionText: string) => {
+    if (!authUser || !filesToUpload.length || uploading) return;
+    const invalidFile = filesToUpload.find((file) =>
+      (file.type !== 'video/mp4' && !file.name.toLowerCase().endsWith('.mp4')) ||
+      file.size > MAX_REEL_BYTES
+    );
+    if (invalidFile) {
+      setError(invalidFile.size > MAX_REEL_BYTES
+        ? invalidFile.name + ' is over the 20 MB upload limit.'
+        : 'Choose MP4 video clips only.');
       return;
     }
-    if (file.size > MAX_REEL_BYTES) {
-      setError('This video is ' + (file.size / (1024 * 1024)).toFixed(1) + ' MB. The current in-app playback limit is 20 MB.');
-      return;
-    }
-    setError('');
-    setSelectedFile(file);
-  };
 
-  const uploadReel = async () => {
-    if (!authUser || !selectedFile || uploading) return;
-    if (selectedFile.size > MAX_REEL_BYTES) {
-      setError('Reels are limited to 20 MB.');
-      return;
-    }
     setUploading(true);
     setUploadProgress(0);
     setError('');
-    try {
-      let thumbnailBlob: Blob | null = null;
-      try {
-        thumbnailBlob = await createReelThumbnail(selectedFile);
-      } catch (thumbnailError) {
-        // The Reel video must still upload if this device cannot decode a preview frame.
-        console.warn('Could not generate Reel thumbnail:', thumbnailError);
-      }
+    let completedCount = 0;
+    let thumbnailCount = 0;
 
+    const readVideoMetadata = (file: File): Promise<{ durationSeconds: number; width: number; height: number }> =>
+      new Promise((resolve) => {
+        const video = document.createElement('video');
+        const objectUrl = URL.createObjectURL(file);
+        let settled = false;
+        let timeoutId = 0;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
+          const result = {
+            durationSeconds: Number.isFinite(video.duration) ? Math.max(0, Math.round(video.duration)) : 0,
+            width: video.videoWidth || 0,
+            height: video.videoHeight || 0,
+          };
+          video.onloadedmetadata = null;
+          video.onerror = null;
+          video.removeAttribute('src');
+          video.load();
+          URL.revokeObjectURL(objectUrl);
+          resolve(result);
+        };
+        video.preload = 'metadata';
+        video.onloadedmetadata = finish;
+        video.onerror = finish;
+        video.src = objectUrl;
+        timeoutId = window.setTimeout(finish, 7000);
+      });
+
+    try {
       const idToken = await authUser.getIdToken();
       const avatar = currentUser.avatar && /^https?:\/\//i.test(currentUser.avatar) && currentUser.avatar.length <= 1200
         ? currentUser.avatar
         : '';
-      const response = await new Promise<{ ok: boolean; status: number; body: any }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', REELS_API_BASE + '/api/reels/upload');
-        xhr.setRequestHeader('Authorization', 'Bearer ' + idToken);
-        xhr.setRequestHeader('Content-Type', 'video/mp4');
-        xhr.setRequestHeader('X-Reel-Caption', encodeURIComponent(caption.slice(0, 1000)));
-        xhr.setRequestHeader('X-Owner-Username', encodeURIComponent(currentUser.username || 'user'));
-        xhr.setRequestHeader('X-Owner-Name', encodeURIComponent(currentUser.fullName || currentUser.username || 'FEED user'));
-        xhr.setRequestHeader('X-Owner-Avatar', encodeURIComponent(avatar));
-        xhr.setRequestHeader('X-Reel-Duration', String(durationSeconds));
-        xhr.setRequestHeader('X-Reel-Width', String(videoWidth));
-        xhr.setRequestHeader('X-Reel-Height', String(videoHeight));
-        xhr.timeout = 180000;
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) setUploadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-        };
-        xhr.onload = () => {
-          let body: any = {};
-          try { body = JSON.parse(xhr.responseText || '{}'); } catch { body = {}; }
-          resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, body });
-        };
-        xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection and retry.'));
-        xhr.ontimeout = () => reject(new Error('Upload timed out. Retry with a smaller MP4.'));
-        xhr.onabort = () => reject(new Error('Upload cancelled.'));
-        xhr.send(selectedFile);
-      });
-      if (!response.ok) throw new Error(response.body.error || ('Upload failed (' + response.status + ').'));
 
-      let thumbnailSaved = false;
-      if (thumbnailBlob && response.body.reelId) {
+      for (let index = 0; index < filesToUpload.length; index += 1) {
+        const file = filesToUpload[index];
+        const metadata = await readVideoMetadata(file);
+        let thumbnailBlob: Blob | null = null;
         try {
-          const thumbnailResponse = await fetch(
-            REELS_API_BASE + '/api/reels/' + encodeURIComponent(response.body.reelId) + '/thumbnail',
-            {
-              method: 'POST',
-              headers: {
-                Authorization: 'Bearer ' + idToken,
-                'Content-Type': 'image/jpeg',
-              },
-              body: thumbnailBlob,
-            }
-          );
-          const thumbnailResult = await thumbnailResponse.json().catch(() => ({}));
-          if (!thumbnailResponse.ok || thumbnailResult.ok !== true) {
-            throw new Error(thumbnailResult.error || 'Thumbnail upload failed.');
-          }
-          thumbnailSaved = true;
+          thumbnailBlob = await createReelThumbnail(file);
         } catch (thumbnailError) {
-          // The video is already published; keep it live and use Telegram's native thumbnail if present.
-          console.warn('Reel published without generated cover:', thumbnailError);
+          // A Reel still publishes if this device cannot decode a preview frame.
+          console.warn('Could not generate Reel thumbnail:', thumbnailError);
         }
+
+        const response = await new Promise<{ ok: boolean; status: number; body: any }>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', REELS_API_BASE + '/api/reels/upload');
+          xhr.setRequestHeader('Authorization', 'Bearer ' + idToken);
+          xhr.setRequestHeader('Content-Type', 'video/mp4');
+          xhr.setRequestHeader('X-Reel-Caption', encodeURIComponent(captionText.slice(0, 1000)));
+          xhr.setRequestHeader('X-Owner-Username', encodeURIComponent(currentUser.username || 'user'));
+          xhr.setRequestHeader('X-Owner-Name', encodeURIComponent(currentUser.fullName || currentUser.username || 'FEED user'));
+          xhr.setRequestHeader('X-Owner-Avatar', encodeURIComponent(avatar));
+          xhr.setRequestHeader('X-Reel-Duration', String(metadata.durationSeconds));
+          xhr.setRequestHeader('X-Reel-Width', String(metadata.width));
+          xhr.setRequestHeader('X-Reel-Height', String(metadata.height));
+          xhr.timeout = 180000;
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+              const current = (index + event.loaded / event.total) / filesToUpload.length;
+              setUploadProgress(Math.min(99, Math.round(current * 100)));
+            }
+          };
+          xhr.onload = () => {
+            let body: any = {};
+            try { body = JSON.parse(xhr.responseText || '{}'); } catch { body = {}; }
+            resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, body });
+          };
+          xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection and retry.'));
+          xhr.ontimeout = () => reject(new Error('Upload timed out. Retry with a smaller MP4.'));
+          xhr.onabort = () => reject(new Error('Upload cancelled.'));
+          xhr.send(file);
+        });
+        if (!response.ok) throw new Error(response.body.error || ('Upload failed (' + response.status + ').'));
+
+        if (thumbnailBlob && response.body.reelId) {
+          try {
+            const thumbnailResponse = await fetch(
+              REELS_API_BASE + '/api/reels/' + encodeURIComponent(response.body.reelId) + '/thumbnail',
+              {
+                method: 'POST',
+                headers: {
+                  Authorization: 'Bearer ' + idToken,
+                  'Content-Type': 'image/jpeg',
+                },
+                body: thumbnailBlob,
+              }
+            );
+            const thumbnailResult = await thumbnailResponse.json().catch(() => ({}));
+            if (!thumbnailResponse.ok || thumbnailResult.ok !== true) {
+              throw new Error(thumbnailResult.error || 'Thumbnail upload failed.');
+            }
+            thumbnailCount += 1;
+          } catch (thumbnailError) {
+            // The Reel is already published; Telegram's native thumbnail remains the fallback.
+            console.warn('Reel published without generated cover:', thumbnailError);
+          }
+        }
+        completedCount += 1;
+        setUploadProgress(Math.min(99, Math.round((completedCount / filesToUpload.length) * 100)));
       }
 
       setUploadProgress(100);
-      setSelectedFile(null);
-      setCaption('');
       setComposerOpen(false);
       await loadReels();
-      showToast(thumbnailSaved ? 'Your Reel is live with a thumbnail.' : 'Your Reel is live.');
+      if (filesToUpload.length === 1) {
+        showToast(thumbnailCount ? 'Your Reel is live with a thumbnail.' : 'Your Reel is live.');
+      } else {
+        showToast(completedCount + ' Reels published' + (thumbnailCount ? ' · ' + thumbnailCount + ' covers saved.' : '.'));
+      }
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'Reel upload failed.');
+      const message = uploadError instanceof Error ? uploadError.message : 'Reel upload failed.';
+      setError(completedCount
+        ? completedCount + ' Reel' + (completedCount === 1 ? '' : 's') + ' published. ' + message
+        : message);
     } finally {
       setUploading(false);
     }
@@ -1126,68 +1145,14 @@ export const ReelsBetaPage: React.FC = () => {
       )}
 
       {composerOpen && (
-        <div className="fr-modal-backdrop" role="presentation" onClick={() => { if (!uploading) setComposerOpen(false); }}>
-          <section className="fr-sheet fr-composer-sheet" role="dialog" aria-modal="true" aria-label="Create a Reel" onClick={(event) => event.stopPropagation()}>
-            <div className="fr-sheet-handle" />
-            <div className="fr-sheet-head">
-              <div>
-                <strong>Create Reel</strong>
-                <span>MP4 · up to 20 MB · public</span>
-              </div>
-              <button type="button" onClick={() => { if (!uploading) { setComposerOpen(false); setSelectedFile(null); } }} aria-label="Close uploader" disabled={uploading}>
-                <ReelGlyph name="close" size={21} />
-              </button>
-            </div>
-
-            <input ref={fileInputRef} type="file" accept="video/mp4,.mp4" onChange={chooseVideo} hidden />
-
-            {!selectedFile ? (
-              <button type="button" className="fr-picker-zone" onClick={() => fileInputRef.current?.click()}>
-                <div className="fr-picker-icon"><ReelsIcon size={34} /></div>
-                <strong>Select a video</strong>
-                <span>Choose an MP4 from your device</span>
-              </button>
-            ) : (
-              <div className="fr-upload-preview">
-                <video
-                  src={previewUrl}
-                  controls
-                  playsInline
-                  onLoadedMetadata={(event) => {
-                    setDurationSeconds(Math.max(0, Math.round(event.currentTarget.duration || 0)));
-                    setVideoWidth(event.currentTarget.videoWidth || 0);
-                    setVideoHeight(event.currentTarget.videoHeight || 0);
-                  }}
-                />
-                <div className="fr-upload-fields">
-                  <div className="fr-file-details">
-                    <strong>{selectedFile.name}</strong>
-                    <span>
-                      {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB
-                      {durationSeconds ? ' · ' + durationSeconds + ' sec' : ''}
-                      {videoWidth && videoHeight ? ' · ' + videoWidth + '×' + videoHeight : ''}
-                    </span>
-                  </div>
-                  <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 1000))} maxLength={1000} rows={3} placeholder="Write a caption…" />
-                  <div className="fr-upload-actions">
-                    <button type="button" className="fr-secondary-button" onClick={() => setSelectedFile(null)} disabled={uploading}>Change video</button>
-                    <button type="button" className="fr-primary-button" onClick={() => void uploadReel()} disabled={uploading}>
-                      {uploading ? 'Uploading ' + uploadProgress + '%' : 'Share Reel'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {uploading && <div className="fr-progress"><span style={{ width: uploadProgress + '%' }} /></div>}
-            {error && <div className="fr-modal-error" role="alert">{error}</div>}
-            <div className="fr-storage-note">
-              <span className={'fr-storage-dot ' + (storageReady ? 'is-ready' : '')} />
-              {storageReady === null ? 'Checking video storage…' : storageReady ? 'Video storage connected' : 'Storage connection unavailable'}
-              <span>Videos are stored separately from posts and stories.</span>
-            </div>
-          </section>
-        </div>
+        <ReelsCreatorFlow
+          onClose={() => { if (!uploading) setComposerOpen(false); }}
+          onPublish={(files, captionText) => { void uploadReel(files, captionText); }}
+          uploading={uploading}
+          uploadProgress={uploadProgress}
+          uploadError={error}
+          storageReady={storageReady}
+        />
       )}
     </div>
   );
