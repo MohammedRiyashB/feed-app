@@ -153,7 +153,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const interactionsRef = useRef<ReelInteractionState>({ liked: false, reposted: false, saved: false });
 
   const reelAudio = useMemo(() => extractSongFromCaption(reel.caption), [reel.caption]);
-  const audioSourceKey = 'lightbox:reel:' + reel.id;
 
   useEffect(() => setAvatarFailed(false), [reel.ownerAvatar, reelAudio.song?.artworkUrl]);
 
