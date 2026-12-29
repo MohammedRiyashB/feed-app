@@ -482,8 +482,8 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             <span>{muted ? 'Unmute' : 'Mute'}</span>
           </button>
           <button type="button" className="fr-audio-profile" onClick={openProfile} aria-label={'Open audio creator ' + reel.ownerUsername}>
-            {reel.ownerAvatar && !avatarFailed ? (
-              <img src={reel.ownerAvatar} alt="" onError={() => setAvatarFailed(true)} />
+            {(reelAudio.song?.artworkUrl || reel.ownerAvatar) && !avatarFailed ? (
+              <img src={reelAudio.song?.artworkUrl || reel.ownerAvatar} alt="" onError={() => setAvatarFailed(true)} />
             ) : (
               <span>{(reel.ownerName || reel.ownerUsername || 'F').slice(0,1).toUpperCase()}</span>
             )}
