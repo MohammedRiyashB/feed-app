@@ -156,93 +156,9 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const [heartBurst, setHeartBurst] = useState(false);
   const tapTimerRef = useRef<number | null>(null);
   const heartTimerRef = useRef<number | null>(null);
-  const immersiveHoldTimerRef = useRef<number | null>(null);
-  const immersiveClickResetTimerRef = useRef<number | null>(null);
-  const immersiveHoldOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const immersivePointerIdRef = useRef<number | null>(null);
-  const immersiveHeldRef = useRef(false);
-  const suppressVideoTapRef = useRef(false);
-  const [immersiveHeld, setImmersiveHeld] = useState(false);
   const interactionsRef = useRef<ReelInteractionState>({ liked: false, reposted: false, saved: false });
 
   const reelAudio = useMemo(() => extractSongFromCaption(reel.caption), [reel.caption]);
-
-  useEffect(() => {
-    if (immersiveHeld) document.body.classList.add('fr-reel-immersive');
-    else document.body.classList.remove('fr-reel-immersive');
-    return () => document.body.classList.remove('fr-reel-immersive');
-  }, [immersiveHeld]);
-
-  useEffect(() => {
-    const clearHoldTimer = () => {
-      if (immersiveHoldTimerRef.current !== null) {
-        window.clearTimeout(immersiveHoldTimerRef.current);
-        immersiveHoldTimerRef.current = null;
-      }
-    };
-
-    const finishHold = (cancelled: boolean, pointerId?: number) => {
-      if (pointerId !== undefined && immersivePointerIdRef.current !== pointerId) return;
-      clearHoldTimer();
-      immersiveHoldOriginRef.current = null;
-      immersivePointerIdRef.current = null;
-
-      if (!immersiveHeldRef.current) return;
-      immersiveHeldRef.current = false;
-      setImmersiveHeld(false);
-
-      if (!cancelled) {
-        suppressVideoTapRef.current = true;
-        if (immersiveClickResetTimerRef.current !== null) {
-          window.clearTimeout(immersiveClickResetTimerRef.current);
-        }
-        immersiveClickResetTimerRef.current = window.setTimeout(() => {
-          suppressVideoTapRef.current = false;
-          immersiveClickResetTimerRef.current = null;
-        }, 700);
-      }
-    };
-
-    const onPointerMove = (event: PointerEvent) => {
-      if (immersivePointerIdRef.current !== event.pointerId || !immersiveHoldOriginRef.current || immersiveHeldRef.current) return;
-      const dx = event.clientX - immersiveHoldOriginRef.current.x;
-      const dy = event.clientY - immersiveHoldOriginRef.current.y;
-      if (Math.hypot(dx, dy) > 12) finishHold(true, event.pointerId);
-    };
-    const onPointerUp = (event: PointerEvent) => finishHold(false, event.pointerId);
-    const onPointerCancel = (event: PointerEvent) => finishHold(true, event.pointerId);
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerCancel);
-
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerCancel);
-      clearHoldTimer();
-      if (immersiveClickResetTimerRef.current !== null) {
-        window.clearTimeout(immersiveClickResetTimerRef.current);
-      }
-      document.body.classList.remove('fr-reel-immersive');
-    };
-  }, []);
-
-  const startImmersiveHold = (event: React.PointerEvent<HTMLVideoElement>) => {
-    if (!active || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    if (immersiveHoldTimerRef.current !== null) window.clearTimeout(immersiveHoldTimerRef.current);
-    immersiveHoldOriginRef.current = { x: event.clientX, y: event.clientY };
-    immersivePointerIdRef.current = event.pointerId;
-    immersiveHoldTimerRef.current = window.setTimeout(() => {
-      immersiveHoldTimerRef.current = null;
-      immersiveHeldRef.current = true;
-      if (tapTimerRef.current !== null) {
-        window.clearTimeout(tapTimerRef.current);
-        tapTimerRef.current = null;
-      }
-      setImmersiveHeld(true);
-    }, 230);
-  };
 
   useEffect(() => setAvatarFailed(false), [reel.ownerAvatar]);
 
@@ -375,8 +291,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   useEffect(() => () => {
     if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
     if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
-    if (immersiveHoldTimerRef.current !== null) window.clearTimeout(immersiveHoldTimerRef.current);
-    if (immersiveClickResetTimerRef.current !== null) window.clearTimeout(immersiveClickResetTimerRef.current);
     if (reelSongAudioRef.current) {
       reelSongAudioRef.current.pause();
       reelSongAudioRef.current.removeAttribute('src');
@@ -442,14 +356,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   // Delay a single-tap pause briefly so a second tap can become a like,
   // without ever toggling playback twice during a double tap.
   const handleVideoTap = () => {
-    if (suppressVideoTapRef.current) {
-      suppressVideoTapRef.current = false;
-      if (immersiveClickResetTimerRef.current !== null) {
-        window.clearTimeout(immersiveClickResetTimerRef.current);
-        immersiveClickResetTimerRef.current = null;
-      }
-      return;
-    }
     if (tapTimerRef.current !== null) {
       window.clearTimeout(tapTimerRef.current);
       tapTimerRef.current = null;
@@ -504,7 +410,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           width={reel.width || 360}
           height={reel.height || 640}
           onClick={handleVideoTap}
-          onPointerDown={startImmersiveHold}
           onLoadedData={() => { syncPlaybackMetrics(); setFrameReady(true); }}
           onLoadedMetadata={syncPlaybackMetrics}
           onDurationChange={syncPlaybackMetrics}
