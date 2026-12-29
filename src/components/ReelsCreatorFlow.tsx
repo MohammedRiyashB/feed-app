@@ -134,7 +134,6 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   const [coverNotice, setCoverNotice] = useState('');
   const [selectedSong, setSelectedSong] = useState<SongTrack | null>(null);
   const [musicPickerOpen, setMusicPickerOpen] = useState(false);
-  const [musicPreviewPlaying, setMusicPreviewPlaying] = useState(false);
   const [drafts, setDrafts] = useState<ReelDraft[]>([]);
   const [draftsReady, setDraftsReady] = useState(true);
   const [localError, setLocalError] = useState('');
@@ -265,15 +264,20 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
 
   const chooseMusic = (song: SongTrack) => {
     setSelectedSong(song);
-    setMusicPreviewPlaying(true);
     playSongForSource(song, CREATOR_AUDIO_KEY, true);
     if (previewVideoRef.current) previewVideoRef.current.muted = true;
   };
 
   const removeMusic = () => {
     pauseSongPlayback(CREATOR_AUDIO_KEY);
-    setMusicPreviewPlaying(false);
     setSelectedSong(null);
+  };
+
+  const handleCoverSeeked = () => {
+    const video = coverVideoRef.current;
+    if (!video) return;
+    setCoverTime(video.currentTime || 0);
+    void captureVideoFrame(video).then(replaceCoverPreview).catch(() => {});
   };
 
   const saveCoverSelection = async () => {
@@ -365,7 +369,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
             ) : drafts.map((draft) => (
               <article className="fr-create-draft-card" key={draft.id}>
                 <div className="fr-create-draft-thumb">
-                  {draft.coverBlob ? <img src={URL.createObjectURL(draft.coverBlob)} alt="" /> : <CreatorIcon name="video" size={24} />}
+                  <CreatorIcon name="video" size={24} />
                 </div>
                 <div className="fr-create-draft-info">
                   <strong>{draft.files?.[0]?.name || 'Reel draft'}</strong>
@@ -446,7 +450,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
                     setCoverTime(nextTime);
                     try { event.currentTarget.currentTime = nextTime; } catch { /* wait for loaded data */ }
                   }}
-                  onSeeked={() => setCoverTime(coverVideoRef.current?.currentTime || 0)}
+                  onSeeked={handleCoverSeeked}
                 />
               )}
             </div>
