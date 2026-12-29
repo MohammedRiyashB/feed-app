@@ -8,7 +8,7 @@ import {
 } from '../services/musicService';
 import { createReelThumbnail } from '../services/reelThumbnail';
 
-const MAX_REEL_BYTES = 20 * 1024 * 1024;
+const MAX_REEL_BYTES = 100 * 1024 * 1024;
 const DRAFT_DB = 'feed-reel-creator';
 const DRAFT_STORE = 'drafts';
 const CREATOR_AUDIO_KEY = 'lightbox:reel-creator';
@@ -217,7 +217,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
       return;
     }
     if (selected.size > MAX_REEL_BYTES) {
-      setLocalError(selected.name + ' is over the 20 MB upload limit.');
+      setLocalError(selected.name + ' is over the 100 MB upload limit.');
       return;
     }
     setLocalError('');
@@ -307,7 +307,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   const publish = () => {
     if (!file || uploading) return;
     if (file.size > MAX_REEL_BYTES) {
-      setLocalError('This video is over the 20 MB upload limit.');
+      setLocalError('This video is over the 100 MB upload limit.');
       return;
     }
     const finalCaption = attachSongToCaption(caption, selectedSong, 1000);
@@ -361,7 +361,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
             <button type="button" className="fr-create-choose-video" onClick={() => fileInputRef.current?.click()}>
               <span><CreatorIcon name="video" size={28} /></span>
               <strong>Choose a video</strong>
-              <small>Select an MP4 from your device · up to 20 MB</small>
+              <small>Select an MP4 from your device · up to 100 MB</small>
             </button>
             {localError && <div className="fr-create-error">{localError}</div>}
           </div>
