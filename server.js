@@ -213,16 +213,35 @@ async function telegramUploadDocumentPart(buffer, partIndex, totalParts) {
 
 async function deleteTelegramMessages(messageIds, ignoreErrors = false) {
   const uniqueIds = [...new Set((messageIds || []).map((id) => Number(id)).filter((id) => id > 0))];
+  let deleted = 0;
+  let failed = 0;
   for (const messageId of uniqueIds) {
     try {
       await telegramCall('deleteMessage', {
         chat_id: TELEGRAM_CHANNEL_ID,
         message_id: messageId,
       });
+      deleted += 1;
     } catch (error) {
+      failed += 1;
       if (!ignoreErrors) throw error;
     }
   }
+  return { attempted: uniqueIds.length, deleted, failed };
+}
+
+function parseStoredTelegramThumbnail(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return { fileId: '', messageId: 0 };
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && parsed.v === 1 && typeof parsed.fileId === 'string' && parsed.fileId) {
+      return { fileId: parsed.fileId, messageId: Number(parsed.messageId) || 0 };
+    }
+  } catch {
+    // Older Reels stored only the Telegram thumbnail file ID.
+  }
+  return { fileId: value, messageId: 0 };
 }
 
 function parseStoredTelegramParts(raw) {
@@ -304,11 +323,15 @@ async function telegramUploadPhoto(buffer) {
     throw error;
   }
 
-  return photos.reduce((largest, photo) => {
+  const largestPhoto = photos.reduce((largest, photo) => {
     const currentSize = Number(photo.width || 0) * Number(photo.height || 0);
     const largestSize = Number(largest.width || 0) * Number(largest.height || 0);
     return currentSize > largestSize ? photo : largest;
   });
+  return {
+    fileId: String(largestPhoto.file_id || ''),
+    messageId: Number(payload.result.message_id) || 0,
+  };
 }
 
 function firestoreDocumentUrl(reelId) {
@@ -707,10 +730,11 @@ app.post(
       }
 
       const photo = await telegramUploadPhoto(req.body);
-      if (!photo || !photo.file_id) {
+      if (!photo || !photo.fileId) {
         throw new Error('Telegram did not return a stored thumbnail file ID.');
       }
-      await updateFirestoreReelThumbnail(req.params.reelId, photo.file_id, user.idToken);
+      const storedThumbnail = JSON.stringify({ v: 1, fileId: photo.fileId, messageId: photo.messageId });
+      await updateFirestoreReelThumbnail(req.params.reelId, storedThumbnail, user.idToken);
 
       return res.status(200).json({ ok: true, thumbnailReady: true });
     } catch (error) {
@@ -742,8 +766,8 @@ app.post('/api/reels/:reelId/playback', async (req, res) => {
     const playbackToken = storedParts.length > 1
       ? makePlaybackToken(storedParts)
       : makePlaybackToken(fileId);
-    const thumbnailFileId = fieldString(reel, 'telegramThumbnailFileId');
-    const thumbnailToken = thumbnailFileId ? makePlaybackToken(thumbnailFileId) : '';
+    const thumbnailReference = parseStoredTelegramThumbnail(fieldString(reel, 'telegramThumbnailFileId'));
+    const thumbnailToken = thumbnailReference.fileId ? makePlaybackToken(thumbnailReference.fileId) : '';
     return res.json({
       url: '/api/reels/video/' + encodeURIComponent(playbackToken),
       thumbnailUrl: thumbnailToken
@@ -926,7 +950,12 @@ app.delete('/api/reels/:reelId', async (req, res) => {
       reel.fields && reel.fields.telegramMessageId && reel.fields.telegramMessageId.integerValue
     );
     if (legacyMessageId) messageIds.push(legacyMessageId);
-    await deleteTelegramMessages(messageIds);
+    const thumbnailReference = parseStoredTelegramThumbnail(fieldString(reel, 'telegramThumbnailFileId'));
+    if (thumbnailReference.messageId) messageIds.push(thumbnailReference.messageId);
+
+    // Telegram may refuse to delete older channel messages. Remove the FEED record
+    // regardless, so the deleted Reel is no longer discoverable or playable through FEED.
+    const storageCleanup = await deleteTelegramMessages(messageIds, true);
 
     const response = await fetch(firestoreDocumentUrl(req.params.reelId), {
       method: 'DELETE',
@@ -938,7 +967,10 @@ app.delete('/api/reels/:reelId', async (req, res) => {
         (body && body.error && body.error.message) || 'Video removed from Telegram, but Firestore cleanup failed.'
       );
     }
-    return res.json({ ok: true });
+    return res.json({
+      ok: true,
+      storageCleanup: { attempted: storageCleanup.attempted, deleted: storageCleanup.deleted, failed: storageCleanup.failed },
+    });
   } catch (error) {
     const status = error && error.status ? error.status : 500;
     return res.status(status).json({
