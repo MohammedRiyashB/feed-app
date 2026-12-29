@@ -147,7 +147,6 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   const [showLikes, setShowLikes] = useState(true);
   const [showShares, setShowShares] = useState(true);
   const [allowDownloads, setAllowDownloads] = useState(false);
-  const [sharePart, setSharePart] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
@@ -173,7 +172,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
 
   useEffect(() => {
     if (stage === 'share' && shareScrollRef.current) shareScrollRef.current.scrollTop = 0;
-  }, [stage, sharePart]);
+  }, [stage]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -266,7 +265,6 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
     const invalid = files.find((file) => file.size > MAX_REEL_BYTES);
     if (invalid) {
       setLocalError(invalid.name + ' is over the 20 MB upload limit.');
-      setSharePart(1);
       return;
     }
     onPublish(files, caption.slice(0, 1000));
