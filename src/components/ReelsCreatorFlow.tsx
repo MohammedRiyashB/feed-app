@@ -142,6 +142,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const coverVideoRef = useRef<HTMLVideoElement>(null);
   const coverUrlRef = useRef('');
+  const preserveDraftCoverRef = useRef(false);
 
   const replaceCoverPreview = (blob: Blob) => {
     if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
@@ -169,10 +170,12 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
     const nextUrl = URL.createObjectURL(file);
     setPreviewUrl(nextUrl);
     let alive = true;
+    const preserveSavedCover = preserveDraftCoverRef.current;
+    preserveDraftCoverRef.current = false;
     createReelThumbnail(file).then((blob) => {
-      if (alive) replaceCoverPreview(blob);
+      if (alive && !preserveSavedCover) replaceCoverPreview(blob);
     }).catch(() => {
-      if (alive) {
+      if (alive && !preserveSavedCover) {
         setCoverPreviewUrl('');
         setCoverBlob(null);
       }
@@ -218,6 +221,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
       return;
     }
     setLocalError('');
+    preserveDraftCoverRef.current = false;
     setFile(selected);
     setSelectedSong(null);
     setCoverNotice('');
@@ -244,6 +248,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   };
 
   const openDraft = (draft: ReelDraft) => {
+    preserveDraftCoverRef.current = Boolean(draft.coverBlob);
     setFile(draft.files?.[0] || null);
     setCaption(draft.caption || '');
     setSelectedSong(draft.selectedSong || null);
