@@ -333,9 +333,32 @@ function fieldString(document, key) {
 }
 
 function cleanAvatar(raw) {
-  const value = String(raw || '');
-  if (value.length > 1800 || !/^https?:\/\//i.test(value)) return '';
-  return value;
+  const value = String(raw || '').trim();
+  if (value.length <= 1800 && /^https?:\/\/[^\s"'<>]+$/i.test(value)) return value;
+  if (
+    value.length <= 180000 &&
+    /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i.test(value)
+  ) return value;
+  return '';
+}
+
+async function getFirestoreUserAvatar(uid, idToken) {
+  if (!uid || !idToken) return '';
+  const url =
+    FIRESTORE_ROOT +
+    '/users/' +
+    encodeURIComponent(uid) +
+    '?key=' +
+    encodeURIComponent(FIREBASE_WEB_API_KEY);
+  const response = await fetch(url, {
+    headers: { Authorization: 'Bearer ' + idToken },
+  });
+  if (!response.ok) return '';
+  const payload = await response.json().catch(() => ({}));
+  const storedAvatar = payload && payload.fields && payload.fields.avatar
+    ? payload.fields.avatar.stringValue
+    : '';
+  return cleanAvatar(storedAvatar);
 }
 
 function allowUploadNow(uid) {
@@ -430,7 +453,8 @@ app.post(
       const caption = decodeHeader(req.headers['x-reel-caption']).slice(0, 1000);
       const ownerUsername = decodeHeader(req.headers['x-owner-username'], 'user').slice(0, 30);
       const ownerName = decodeHeader(req.headers['x-owner-name'], 'FEED user').slice(0, 80);
-      const ownerAvatar = cleanAvatar(decodeHeader(req.headers['x-owner-avatar']));
+      const ownerAvatar = (await getFirestoreUserAvatar(user.uid, user.idToken).catch(() => '')) ||
+        cleanAvatar(decodeHeader(req.headers['x-owner-avatar']));
       const requestedDuration = numberHeader(req.headers['x-reel-duration'], 0);
       const requestedWidth = numberHeader(req.headers['x-reel-width'], 0);
       const requestedHeight = numberHeader(req.headers['x-reel-height'], 0);
