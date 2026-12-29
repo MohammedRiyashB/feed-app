@@ -2530,15 +2530,3 @@
 body.fr-creator-open .rb-mob-dock {
   display: none !important;
 }
-
-/* Instagram-style Reels dock: retain Reels, Search and Profile only. */
-@media (max-width: 768px) {
-  .rb-shell--reels .rb-mob-dock {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  }
-
-  .rb-shell--reels #mobile-home-btn,
-  .rb-shell--reels #mobile-messages-btn {
-    display: none !important;
-  }
-}
