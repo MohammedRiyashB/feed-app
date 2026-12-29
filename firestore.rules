@@ -521,7 +521,7 @@ service cloud.firestore {
         && request.resource.data.mediaType == 'video/mp4'
         && request.resource.data.sizeBytes is int
         && request.resource.data.sizeBytes > 0
-        && request.resource.data.sizeBytes <= 20971520
+        && request.resource.data.sizeBytes <= 104857600
         && request.resource.data.durationSeconds is int
         && request.resource.data.durationSeconds >= 0
         && request.resource.data.width is int
