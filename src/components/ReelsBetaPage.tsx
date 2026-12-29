@@ -142,7 +142,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const [liked, setLiked] = useState(false);
   const [reposted, setReposted] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [paused, setPaused] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
   const tapTimerRef = useRef<number | null>(null);
@@ -223,17 +222,13 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     if (!video) return;
     video.muted = muted;
     if (active && videoUrl) {
-      video.play()
-        .then(() => setPaused(false))
-        .catch(() => {
-          if (!muted) {
-            // Audible autoplay can be blocked until a user gesture. Keep playback alive silently.
-            video.muted = true;
-            onAutoplayBlocked();
-          } else {
-            setPaused(true);
-          }
-        });
+      void video.play().catch(() => {
+        if (!muted) {
+          // Start silently if the WebView blocks audible autoplay.
+          video.muted = true;
+          onAutoplayBlocked();
+        }
+      });
     } else {
       video.pause();
     }
@@ -266,7 +261,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   };
 
   const handlePlaybackError = () => {
-    setPaused(true);
     setFrameReady(false);
     if (playbackRetryRef.current) return;
     playbackRetryRef.current = true;
@@ -286,10 +280,9 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      video.play().then(() => setPaused(false)).catch(() => setPaused(true));
+      void video.play().catch(() => {});
     } else {
       video.pause();
-      setPaused(true);
     }
   };
 
@@ -321,7 +314,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     if (video) video.muted = nextMuted;
     if (!nextMuted && video) {
       video.play()
-        .then(() => { onMutedChange(false); setPaused(false); })
+        .then(() => { onMutedChange(false); })
         .catch(() => { onAutoplayBlocked(); });
     } else {
       onMutedChange(nextMuted);
@@ -357,8 +350,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           onTimeUpdate={syncPlaybackMetrics}
           onProgress={syncPlaybackMetrics}
           onCanPlay={() => { syncPlaybackMetrics(); setFrameReady(true); }}
-          onPlay={() => setPaused(false)}
-          onPause={() => setPaused(true)}
           onError={handlePlaybackError}
           aria-label="FEED player. Tap to pause or play; double-tap to like."
         />
