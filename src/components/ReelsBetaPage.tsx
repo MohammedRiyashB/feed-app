@@ -18,6 +18,7 @@ import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
 import { FeedReelPlayer } from './FeedReelPlayer';
 import { createReelThumbnail } from '../services/reelThumbnail';
+import { extractSongFromCaption, pauseSongPlayback, playSongForSource } from '../services/musicService';
 import { ReelsCreatorFlow } from './ReelsCreatorFlow';
 import {
   getCachedReelPlaybackInfo,
@@ -149,6 +150,18 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const heartTimerRef = useRef<number | null>(null);
   const interactionsRef = useRef<ReelInteractionState>({ liked: false, reposted: false, saved: false });
 
+  const reelAudio = useMemo(() => extractSongFromCaption(reel.caption), [reel.caption]);
+  const audioSourceKey = 'lightbox:reel:' + reel.id;
+
+  useEffect(() => {
+    if (!reelAudio.song || !active || muted) {
+      pauseSongPlayback(audioSourceKey);
+      return;
+    }
+    playSongForSource(reelAudio.song, audioSourceKey, true);
+    return () => pauseSongPlayback(audioSourceKey);
+  }, [active, muted, reelAudio.song, audioSourceKey]);
+
   useEffect(() => {
     let alive = true;
     getDoc(doc(firestoreDb, 'reelInteractions', reel.id + '_' + currentUserId))
@@ -221,7 +234,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.muted = muted;
+    video.muted = Boolean(reelAudio.song) || muted;
     if (active && videoUrl) {
       void video.play().catch(() => {
         if (!muted) {
@@ -233,7 +246,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     } else {
       video.pause();
     }
-  }, [active, muted, videoUrl, onAutoplayBlocked]);
+  }, [active, muted, videoUrl, onAutoplayBlocked, reelAudio.song]);
 
   useEffect(() => () => {
     if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
@@ -312,6 +325,16 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const toggleSound = () => {
     const video = videoRef.current;
     const nextMuted = !muted;
+    if (reelAudio.song) {
+      if (video) video.muted = true;
+      if (nextMuted) {
+        pauseSongPlayback(audioSourceKey);
+      } else {
+        playSongForSource(reelAudio.song, audioSourceKey, true);
+      }
+      onMutedChange(nextMuted);
+      return;
+    }
     if (video) video.muted = nextMuted;
     if (!nextMuted && video) {
       video.play()
@@ -326,10 +349,11 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     if (reel.ownerUsername) onProfile(reel.ownerUsername);
   };
 
-  const captionLong = reel.caption.length > 112;
+  const visibleCaption = reelAudio.text;
+  const captionLong = visibleCaption.length > 112;
   const captionText = captionExpanded || !captionLong
-    ? reel.caption
-    : reel.caption.slice(0, 112) + '…';
+    ? visibleCaption
+    : visibleCaption.slice(0, 112) + '…';
 
   return (
     <section className="fr-slide" aria-label={'Reel by ' + (reel.ownerName || reel.ownerUsername || 'FEED user')}>
@@ -484,7 +508,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           )}
           <button type="button" className="fr-audio-line" onClick={openProfile} aria-label="Open original audio creator profile">
             <ReelGlyph name="music" size={14} />
-            <span>Original audio · {reel.ownerUsername || 'FEED'}</span>
+            <span>{reelAudio.song ? reelAudio.song.title + ' · ' + reelAudio.song.artist : 'Original audio · ' + (reel.ownerUsername || 'FEED')}</span>
           </button>
         </div>
 
@@ -623,14 +647,24 @@ export const ReelsBetaPage: React.FC = () => {
     return () => { document.body.style.overflow = previous; };
   }, [composerOpen, commentsReel, shareReelTarget]);
 
-  const visibleReels = useMemo(
-    () => feedMode === 'following'
+  const visibleReels = useMemo(() => {
+    const filtered = feedMode === 'following'
       ? reels.filter((reel) => followedIds.includes(reel.ownerId) || reel.ownerId === currentUser.id)
-      : reels,
-    [feedMode, reels, followedIds, currentUser.id]
-  );
+      : reels;
+    return filtered.map((reel) => {
+      const profile = db.users.find((user) => user.id === reel.ownerId);
+      return {
+        ...reel,
+        ownerAvatar: reel.ownerAvatar || profile?.avatar || '',
+      };
+    });
+  }, [feedMode, reels, followedIds, currentUser.id, db.users]);
   const activeReelIndex = Math.max(0, visibleReels.findIndex((reel) => reel.id === activeReelId));
   const prefetchAhead = getReelPrefetchAhead();
+
+  useEffect(() => () => {
+    pauseSongPlayback('lightbox:reel:');
+  }, []);
 
   useEffect(() => {
     const requestedId = new URLSearchParams(window.location.search).get('reel');
@@ -828,7 +862,7 @@ export const ReelsBetaPage: React.FC = () => {
     })
     .slice(0, 30);
 
-  const uploadReel = async (filesToUpload: File[], captionText: string) => {
+  const uploadReel = async (filesToUpload: File[], captionText: string, selectedCover: Blob | null = null) => {
     if (!authUser || !filesToUpload.length || uploading) return;
     const invalidFile = filesToUpload.find((file) =>
       (file.type !== 'video/mp4' && !file.name.toLowerCase().endsWith('.mp4')) ||
@@ -878,16 +912,12 @@ export const ReelsBetaPage: React.FC = () => {
 
     try {
       const idToken = await authUser.getIdToken();
-      const avatar = currentUser.avatar && /^https?:\/\//i.test(currentUser.avatar) && currentUser.avatar.length <= 1200
-        ? currentUser.avatar
-        : '';
-
       for (let index = 0; index < filesToUpload.length; index += 1) {
         const file = filesToUpload[index];
         const metadata = await readVideoMetadata(file);
-        let thumbnailBlob: Blob | null = null;
+        let thumbnailBlob: Blob | null = index === 0 && selectedCover ? selectedCover : null;
         try {
-          thumbnailBlob = await createReelThumbnail(file);
+          if (!thumbnailBlob) thumbnailBlob = await createReelThumbnail(file);
         } catch (thumbnailError) {
           // A Reel still publishes if this device cannot decode a preview frame.
           console.warn('Could not generate Reel thumbnail:', thumbnailError);
@@ -901,7 +931,6 @@ export const ReelsBetaPage: React.FC = () => {
           xhr.setRequestHeader('X-Reel-Caption', encodeURIComponent(captionText.slice(0, 1000)));
           xhr.setRequestHeader('X-Owner-Username', encodeURIComponent(currentUser.username || 'user'));
           xhr.setRequestHeader('X-Owner-Name', encodeURIComponent(currentUser.fullName || currentUser.username || 'FEED user'));
-          xhr.setRequestHeader('X-Owner-Avatar', encodeURIComponent(avatar));
           xhr.setRequestHeader('X-Reel-Duration', String(metadata.durationSeconds));
           xhr.setRequestHeader('X-Reel-Width', String(metadata.width));
           xhr.setRequestHeader('X-Reel-Height', String(metadata.height));
@@ -1085,7 +1114,7 @@ export const ReelsBetaPage: React.FC = () => {
               ))}
             </div>
             <form className="fr-comment-compose" onSubmit={(event) => { event.preventDefault(); void submitReelComment(); }}>
-              <img src={currentUser.avatar} alt="" />
+              {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : <span className="fr-comment-avatar">{(currentUser.fullName || 'F').slice(0, 1)}</span>}
               <input
                 value={commentDraft}
                 onChange={(event) => setCommentDraft(event.target.value.slice(0, 1000))}
@@ -1146,7 +1175,7 @@ export const ReelsBetaPage: React.FC = () => {
       {composerOpen && (
         <ReelsCreatorFlow
           onClose={() => { if (!uploading) setComposerOpen(false); }}
-          onPublish={(files, captionText) => { void uploadReel(files, captionText); }}
+          onPublish={(files, captionText, coverBlob) => { void uploadReel(files, captionText, coverBlob); }}
           uploading={uploading}
           uploadProgress={uploadProgress}
           uploadError={error}
