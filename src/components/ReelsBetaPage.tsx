@@ -137,6 +137,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
   const [frameReady, setFrameReady] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
   const [bufferedPercent, setBufferedPercent] = useState(0);
@@ -152,6 +153,8 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
 
   const reelAudio = useMemo(() => extractSongFromCaption(reel.caption), [reel.caption]);
   const audioSourceKey = 'lightbox:reel:' + reel.id;
+
+  useEffect(() => setAvatarFailed(false), [reel.ownerAvatar]);
 
   useEffect(() => {
     if (!reelAudio.song || !active || muted) {
@@ -479,7 +482,11 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             <span>{muted ? 'Unmute' : 'Mute'}</span>
           </button>
           <button type="button" className="fr-audio-profile" onClick={openProfile} aria-label={'Open audio creator ' + reel.ownerUsername}>
-            {reel.ownerAvatar ? <img src={reel.ownerAvatar} alt="" /> : <span>{(reel.ownerName || 'F').slice(0,1)}</span>}
+            {reel.ownerAvatar && !avatarFailed ? (
+              <img src={reel.ownerAvatar} alt="" onError={() => setAvatarFailed(true)} />
+            ) : (
+              <span>{(reel.ownerName || reel.ownerUsername || 'F').slice(0,1).toUpperCase()}</span>
+            )}
             <i aria-hidden="true" />
           </button>
         </aside>
@@ -487,10 +494,10 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
         <div className="fr-reel-details">
           <div className="fr-owner-row">
             <button type="button" className="fr-owner" onClick={openProfile} aria-label={'Open ' + reel.ownerUsername + ' profile'}>
-              {reel.ownerAvatar ? (
-                <img src={reel.ownerAvatar} alt="" className="fr-avatar" />
+              {reel.ownerAvatar && !avatarFailed ? (
+                <img src={reel.ownerAvatar} alt="" className="fr-avatar" onError={() => setAvatarFailed(true)} />
               ) : (
-                <span className="fr-avatar fr-avatar-fallback">{(reel.ownerName || 'F').slice(0, 1).toUpperCase()}</span>
+                <span className="fr-avatar fr-avatar-fallback">{(reel.ownerName || reel.ownerUsername || 'F').slice(0, 1).toUpperCase()}</span>
               )}
               <span className="fr-owner-name">{reel.ownerUsername || reel.ownerName || 'feeduser'}</span>
             </button>
