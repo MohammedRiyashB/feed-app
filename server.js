@@ -334,12 +334,7 @@ function fieldString(document, key) {
 
 function cleanAvatar(raw) {
   const value = String(raw || '').trim();
-  if (value.length <= 1800 && /^https?:\/\/[^\s"'<>]+$/i.test(value)) return value;
-  if (
-    value.length <= 180000 &&
-    /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i.test(value)
-  ) return value;
-  return '';
+  return value.length <= 1800 && /^https?:\/\/[^\s"'<>]+$/i.test(value) ? value : '';
 }
 
 async function getFirestoreUserAvatar(uid, idToken) {
