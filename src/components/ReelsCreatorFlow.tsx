@@ -188,7 +188,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
 
   useEffect(() => {
     const video = previewVideoRef.current;
-    if (video) video.muted = true;
+    if (video) video.muted = Boolean(selectedSong);
   }, [selectedSong, previewUrl, stage]);
 
   useEffect(() => {
@@ -398,7 +398,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
                   className="fr-create-preview-video"
                   src={previewUrl}
                   poster={coverPreviewUrl || undefined}
-                  muted
+                  muted={Boolean(selectedSong)}
                   playsInline
                   autoPlay
                   loop
