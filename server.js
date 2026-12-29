@@ -172,6 +172,41 @@ async function telegramUploadVideo(buffer) {
   return payload.result;
 }
 
+async function telegramUploadPhoto(buffer) {
+  if (!telegramReady()) {
+    const error = new Error('Telegram storage is not configured on the existing Render service.');
+    error.status = 503;
+    throw error;
+  }
+  const form = new FormData();
+  form.set('chat_id', TELEGRAM_CHANNEL_ID);
+  form.set('caption', 'FEED REEL THUMBNAIL');
+  form.set('photo', new Blob([buffer], { type: 'image/jpeg' }), 'feed-reel-thumbnail.jpg');
+
+  const response = await fetch(TELEGRAM_API + '/sendPhoto', {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(30000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  const photos = payload && payload.result && Array.isArray(payload.result.photo)
+    ? payload.result.photo
+    : [];
+  if (!response.ok || !payload.ok || photos.length === 0) {
+    const error = new Error(
+      (payload && payload.description) || 'Telegram could not store the Reel thumbnail.'
+    );
+    error.status = response.status === 429 ? 429 : 502;
+    throw error;
+  }
+
+  return photos.reduce((largest, photo) => {
+    const currentSize = Number(photo.width || 0) * Number(photo.height || 0);
+    const largestSize = Number(largest.width || 0) * Number(largest.height || 0);
+    return currentSize > largestSize ? photo : largest;
+  });
+}
+
 function firestoreDocumentUrl(reelId) {
   return (
     FIRESTORE_ROOT +
@@ -216,6 +251,35 @@ async function createFirestoreReel(reelId, fields, idToken) {
     throw new Error(
       (payload && payload.error && payload.error.message) ||
         'Telegram received the video, but Firestore could not save the Reel record.'
+    );
+  }
+  return payload;
+}
+
+async function updateFirestoreReelThumbnail(reelId, thumbnailFileId, idToken) {
+  const url =
+    FIRESTORE_ROOT +
+    '/reels/' +
+    encodeURIComponent(reelId) +
+    '?updateMask.fieldPaths=telegramThumbnailFileId&key=' +
+    encodeURIComponent(FIREBASE_WEB_API_KEY);
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      Authorization: 'Bearer ' + idToken,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      fields: {
+        telegramThumbnailFileId: firestoreString(thumbnailFileId),
+      },
+    }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(
+      (payload && payload.error && payload.error.message) ||
+        'Thumbnail was stored, but Firestore could not attach it to the Reel.'
     );
   }
   return payload;
@@ -379,6 +443,10 @@ app.post(
       }
 
       const reelId = randomUUID();
+      const initialThumbnailFileId =
+        (video.thumbnail && video.thumbnail.file_id) ||
+        (video.thumb && video.thumb.file_id) ||
+        '';
       const fields = {
         ownerId: firestoreString(user.uid),
         ownerUsername: firestoreString(ownerUsername),
@@ -390,11 +458,7 @@ app.post(
         telegramFileId: firestoreString(video.file_id),
         telegramFileUniqueId: firestoreString(video.file_unique_id || ''),
         telegramMessageId: firestoreInteger(telegramMessageId),
-        telegramThumbnailFileId: firestoreString(
-          (video.thumbnail && video.thumbnail.file_id) ||
-            (video.thumb && video.thumb.file_id) ||
-            ''
-        ),
+        telegramThumbnailFileId: firestoreString(initialThumbnailFileId),
         mediaType: firestoreString('video/mp4'),
         sizeBytes: firestoreInteger(req.body.length),
         durationSeconds: firestoreInteger(video.duration || requestedDuration),
@@ -420,12 +484,48 @@ app.post(
         ok: true,
         reelId,
         sizeBytes: req.body.length,
+        thumbnailReady: Boolean(initialThumbnailFileId),
         playbackUrl: '/api/reels/' + encodeURIComponent(reelId) + '/playback',
       });
     } catch (error) {
       const status = error && error.status ? error.status : 500;
       return res.status(status).json({
         error: error instanceof Error ? error.message : 'Reel upload failed.',
+      });
+    }
+  }
+);
+
+app.post(
+  '/api/reels/:reelId/thumbnail',
+  express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '512kb' }),
+  async (req, res) => {
+    try {
+      const user = await requireFirebaseUser(req);
+      if (!Buffer.isBuffer(req.body) || req.body.length < 100 || req.body.length > 512 * 1024) {
+        return res.status(400).json({ error: 'Choose a valid JPEG thumbnail under 512 KB.' });
+      }
+      if (req.body[0] !== 0xff || req.body[1] !== 0xd8 || req.body[2] !== 0xff) {
+        return res.status(415).json({ error: 'The Reel thumbnail must be a JPEG image.' });
+      }
+
+      const reel = await getFirestoreDocument(req.params.reelId, user.idToken);
+      if (!reel) return res.status(404).json({ error: 'Reel not found.' });
+      if (fieldString(reel, 'ownerId') !== user.uid) {
+        return res.status(403).json({ error: 'Only the Reel owner can change its thumbnail.' });
+      }
+
+      const photo = await telegramUploadPhoto(req.body);
+      if (!photo || !photo.file_id) {
+        throw new Error('Telegram did not return a stored thumbnail file ID.');
+      }
+      await updateFirestoreReelThumbnail(req.params.reelId, photo.file_id, user.idToken);
+
+      return res.status(200).json({ ok: true, thumbnailReady: true });
+    } catch (error) {
+      const status = error && error.status ? error.status : 500;
+      return res.status(status).json({
+        error: error instanceof Error ? error.message : 'Could not save the Reel thumbnail.',
       });
     }
   }
