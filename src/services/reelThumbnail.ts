@@ -28,9 +28,9 @@ function waitForVideoData(video: HTMLVideoElement, timeoutMs: number): Promise<v
   });
 }
 
-function seekToRepresentativeFrame(video: HTMLVideoElement): Promise<void> {
+function seekToRepresentativeFrame(video: HTMLVideoElement, frameTimeSeconds = 0.35): Promise<void> {
   const duration = Number.isFinite(video.duration) ? video.duration : 0;
-  const target = Math.min(0.35, Math.max(0, duration * 0.04));
+  const target = Math.min(Math.max(0, frameTimeSeconds), Math.max(0, duration));
   if (target <= 0.03) return Promise.resolve();
 
   return new Promise((resolve) => {
@@ -62,7 +62,7 @@ function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob>
 }
 
 /** Extracts a compact, properly proportioned representative frame from an MP4. */
-export async function createReelThumbnail(file: File): Promise<Blob> {
+export async function createReelThumbnail(file: File, frameTimeSeconds = 0.35): Promise<Blob> {
   if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') {
     throw new Error('Thumbnail generation is unavailable in this browser.');
   }
@@ -76,7 +76,7 @@ export async function createReelThumbnail(file: File): Promise<Blob> {
 
   try {
     await waitForVideoData(video, 12000);
-    await seekToRepresentativeFrame(video);
+    await seekToRepresentativeFrame(video, frameTimeSeconds);
 
     const sourceWidth = video.videoWidth;
     const sourceHeight = video.videoHeight;
