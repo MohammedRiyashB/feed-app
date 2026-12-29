@@ -2119,3 +2119,31 @@
   .fr-create-toggle,
   .fr-create-toggle > span { transition-duration: .01ms !important; }
 }
+
+
+/* Pushed creator pages use a back arrow and left-aligned title; picker/preview stay modal-centred. */
+.fr-create-header.is-pushed { grid-template-columns: 40px minmax(0,1fr) auto; }
+.fr-create-header.is-pushed > strong { text-align: left; padding-left: 4px; }
+.fr-create-header.is-pushed .fr-create-step { min-width: 42px; text-align: right; }
+.fr-create-flow { animation: frCreatorFade 180ms ease both; }
+@keyframes frCreatorFade { from { opacity: 0; } to { opacity: 1; } }
+.fr-create-picker,
+.fr-create-list-page,
+.fr-create-preview-stage,
+.fr-create-editor-stage,
+.fr-create-share-page,
+.fr-create-more-page {
+  animation: frCreatorStepIn 190ms cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes frCreatorStepIn {
+  from { opacity: .65; transform: translate3d(9px,0,0); }
+  to { opacity: 1; transform: translate3d(0,0,0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fr-create-picker,
+  .fr-create-list-page,
+  .fr-create-preview-stage,
+  .fr-create-editor-stage,
+  .fr-create-share-page,
+  .fr-create-more-page { animation-duration: .01ms !important; }
+}
