@@ -17,6 +17,7 @@ import { useInstagram } from '../context/InstagramContext';
 import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
 import { FeedReelPlayer } from './FeedReelPlayer';
+import { createReelThumbnail } from '../services/reelThumbnail';
 import {
   getCachedReelPlaybackInfo,
   getReelPlaybackInfo,
@@ -69,7 +70,7 @@ interface ReelCommentRecord {
 }
 
 const ReelGlyph: React.FC<{
-  name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'repost' | 'save' | 'more' | 'volume' | 'mute' | 'play' | 'close' | 'music' | 'trash';
+  name: 'back' | 'plus' | 'heart' | 'comment' | 'share' | 'repost' | 'save' | 'more' | 'volume' | 'mute' | 'close' | 'music' | 'trash';
   size?: number;
   filled?: boolean;
 }> = ({ name, size = 25, filled = false }) => {
@@ -95,7 +96,6 @@ const ReelGlyph: React.FC<{
   if (name === 'more') return <svg {...common} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>;
   if (name === 'volume') return <svg {...common}><path d="M4 10v4h3l5 4V6l-5 4H4Z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>;
   if (name === 'mute') return <svg {...common}><path d="M4 10v4h3l5 4V6l-5 4H4Z" /><path d="m17 9 5 6m0-6-5 6" /></svg>;
-  if (name === 'play') return <svg {...common} fill="currentColor" stroke="none"><path d="M7 4.8c0-.8.9-1.3 1.6-.9l11 7.1a1.2 1.2 0 0 1 0 2L8.6 20c-.7.5-1.6-.1-1.6-.9V4.8Z" /></svg>;
   if (name === 'close') return <svg {...common}><path d="m6 6 12 12M18 6 6 18" /></svg>;
   if (name === 'music') return <svg {...common}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>;
   return <svg {...common}><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 14h10l1-14M9 7V4h6v3" /></svg>;
@@ -133,6 +133,8 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
+  const [frameReady, setFrameReady] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
   const [bufferedPercent, setBufferedPercent] = useState(0);
@@ -203,8 +205,10 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     getReelPlaybackInfo(reel.id, authUser)
       .then((info) => {
         if (alive) {
-          setVideoUrl(info.url);
+          setFrameReady(false);
+          setPosterFailed(false);
           setPosterUrl(info.posterUrl);
+          setVideoUrl(info.url);
           if (prefetch) void prefetchReelBytes(info.url);
         }
       })
@@ -263,11 +267,13 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
 
   const handlePlaybackError = () => {
     setPaused(true);
+    setFrameReady(false);
     if (playbackRetryRef.current) return;
     playbackRetryRef.current = true;
     // Refresh the short-lived signed URL once if a Telegram playback URL has expired.
     void refreshReelPlaybackInfo(reel.id, authUser)
       .then((info) => {
+        setPosterFailed(false);
         setPosterUrl(info.posterUrl);
         setVideoUrl(info.url);
       })
@@ -336,7 +342,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
       <div className="fr-frame">
         <FeedReelPlayer
           ref={videoRef}
-          className="fr-video"
+          className={'fr-video' + (frameReady ? ' is-ready' : '')}
           src={videoUrl || undefined}
           poster={posterUrl || undefined}
           active={active}
@@ -345,22 +351,30 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
           width={reel.width || 360}
           height={reel.height || 640}
           onClick={handleVideoTap}
-          onLoadedData={syncPlaybackMetrics}
+          onLoadedData={() => { syncPlaybackMetrics(); setFrameReady(true); }}
           onLoadedMetadata={syncPlaybackMetrics}
           onDurationChange={syncPlaybackMetrics}
           onTimeUpdate={syncPlaybackMetrics}
           onProgress={syncPlaybackMetrics}
-          onCanPlay={syncPlaybackMetrics}
+          onCanPlay={() => { syncPlaybackMetrics(); setFrameReady(true); }}
           onPlay={() => setPaused(false)}
           onPause={() => setPaused(true)}
           onError={handlePlaybackError}
           aria-label="FEED player. Tap to pause or play; double-tap to like."
         />
 
-        {paused && videoUrl && (
-          <button type="button" className="fr-play-overlay" onClick={togglePlayback} aria-label="Play Reel">
-            <ReelGlyph name="play" size={34} />
-          </button>
+        {!frameReady && (
+          <div className="fr-poster-cover" aria-hidden="true">
+            {posterUrl && !posterFailed && (
+              <img
+                className="fr-poster-image"
+                src={posterUrl}
+                alt=""
+                draggable={false}
+                onError={() => setPosterFailed(true)}
+              />
+            )}
+          </div>
         )}
 
         {heartBurst && (
@@ -498,7 +512,7 @@ export const ReelsBetaPage: React.FC = () => {
   const [followedIds, setFollowedIds] = useState<string[]>([]);
   const [feedMode, setFeedMode] = useState<FeedMode>('foryou');
   const [activeReelId, setActiveReelId] = useState('');
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [topbarVisible, setTopbarVisible] = useState(true);
   const lastScrollTopRef = useRef(0);
   const [loading, setLoading] = useState(true);
@@ -868,6 +882,14 @@ export const ReelsBetaPage: React.FC = () => {
     setUploadProgress(0);
     setError('');
     try {
+      let thumbnailBlob: Blob | null = null;
+      try {
+        thumbnailBlob = await createReelThumbnail(selectedFile);
+      } catch (thumbnailError) {
+        // The Reel video must still upload if this device cannot decode a preview frame.
+        console.warn('Could not generate Reel thumbnail:', thumbnailError);
+      }
+
       const idToken = await authUser.getIdToken();
       const avatar = currentUser.avatar && /^https?:\/\//i.test(currentUser.avatar) && currentUser.avatar.length <= 1200
         ? currentUser.avatar
@@ -899,12 +921,38 @@ export const ReelsBetaPage: React.FC = () => {
         xhr.send(selectedFile);
       });
       if (!response.ok) throw new Error(response.body.error || ('Upload failed (' + response.status + ').'));
+
+      let thumbnailSaved = false;
+      if (thumbnailBlob && response.body.reelId) {
+        try {
+          const thumbnailResponse = await fetch(
+            REELS_API_BASE + '/api/reels/' + encodeURIComponent(response.body.reelId) + '/thumbnail',
+            {
+              method: 'POST',
+              headers: {
+                Authorization: 'Bearer ' + idToken,
+                'Content-Type': 'image/jpeg',
+              },
+              body: thumbnailBlob,
+            }
+          );
+          const thumbnailResult = await thumbnailResponse.json().catch(() => ({}));
+          if (!thumbnailResponse.ok || thumbnailResult.ok !== true) {
+            throw new Error(thumbnailResult.error || 'Thumbnail upload failed.');
+          }
+          thumbnailSaved = true;
+        } catch (thumbnailError) {
+          // The video is already published; keep it live and use Telegram's native thumbnail if present.
+          console.warn('Reel published without generated cover:', thumbnailError);
+        }
+      }
+
       setUploadProgress(100);
       setSelectedFile(null);
       setCaption('');
       setComposerOpen(false);
       await loadReels();
-      showToast('Your Reel is live.');
+      showToast(thumbnailSaved ? 'Your Reel is live with a thumbnail.' : 'Your Reel is live.');
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : 'Reel upload failed.');
     } finally {
