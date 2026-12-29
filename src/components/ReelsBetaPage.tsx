@@ -947,7 +947,7 @@ export const ReelsBetaPage: React.FC = () => {
           xhr.setRequestHeader('X-Reel-Duration', String(metadata.durationSeconds));
           xhr.setRequestHeader('X-Reel-Width', String(metadata.width));
           xhr.setRequestHeader('X-Reel-Height', String(metadata.height));
-          xhr.timeout = 300000;
+          xhr.timeout = 600000;
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) {
               const current = (index + event.loaded / event.total) / filesToUpload.length;
