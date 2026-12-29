@@ -689,10 +689,6 @@ export const ReelsBetaPage: React.FC = () => {
   const activeReelIndex = Math.max(0, visibleReels.findIndex((reel) => reel.id === activeReelId));
   const prefetchAhead = getReelPrefetchAhead();
 
-  useEffect(() => () => {
-    pauseSongPlayback('lightbox:reel:');
-  }, []);
-
   useEffect(() => {
     const requestedId = new URLSearchParams(window.location.search).get('reel');
     if (!requestedId || visibleReels.length === 0 || !scrollRef.current) return;
