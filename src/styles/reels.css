@@ -2530,3 +2530,31 @@
 body.fr-creator-open .rb-mob-dock {
   display: none !important;
 }
+
+/* Press-and-hold immersive Reel mode: controls and app navigation disappear
+   while the user is holding the video, then return immediately on release. */
+body.fr-reel-immersive .rb-shell--reels .rb-main {
+  padding-bottom: 0 !important;
+}
+body.fr-reel-immersive .rb-shell--reels .fr-page,
+body.fr-reel-immersive .rb-shell--reels .fr-slide-wrap {
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  max-height: 100dvh !important;
+}
+body.fr-reel-immersive .rb-shell--reels .rb-mob-dock,
+body.fr-reel-immersive .rb-shell--reels .rb-rail,
+body.fr-reel-immersive .rb-shell--reels .fr-topbar,
+body.fr-reel-immersive .rb-shell--reels .fr-error-toast,
+body.fr-reel-immersive .rb-shell--reels .fr-media-shade,
+body.fr-reel-immersive .rb-shell--reels .fr-player-timeline,
+body.fr-reel-immersive .rb-shell--reels .fr-action-rail,
+body.fr-reel-immersive .rb-shell--reels .fr-reel-details,
+body.fr-reel-immersive .rb-shell--reels .fr-heart-burst {
+  display: none !important;
+}
+body.fr-reel-immersive .rb-shell--reels .fr-feed-scroll {
+  overflow: hidden !important;
+  scroll-snap-type: none !important;
+  touch-action: none;
+}
