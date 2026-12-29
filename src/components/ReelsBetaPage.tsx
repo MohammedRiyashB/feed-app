@@ -18,7 +18,7 @@ import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
 import { FeedReelPlayer } from './FeedReelPlayer';
 import { createReelThumbnail } from '../services/reelThumbnail';
-import { extractSongFromCaption } from '../services/musicService';
+import { extractSongFromCaption, getSongSlug } from '../services/musicService';
 import { ReelsCreatorFlow } from './ReelsCreatorFlow';
 import {
   getCachedReelPlaybackInfo,
@@ -115,6 +115,8 @@ interface ReelSlideProps {
   onComments: (reel: ReelRecord) => void;
   onShare: (reel: ReelRecord) => void;
   onProfile: (username: string) => void;
+  onAudioPage: (slug: string) => void;
+  onDelete: (reel: ReelRecord) => void;
   showToast: (message: string) => void;
 }
 
@@ -130,9 +132,13 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   onComments,
   onShare,
   onProfile,
+  onAudioPage,
+  onDelete,
   showToast,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const reelSongAudioRef = useRef<HTMLAudioElement | null>(null);
   const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
@@ -154,7 +160,25 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
 
   const reelAudio = useMemo(() => extractSongFromCaption(reel.caption), [reel.caption]);
 
-  useEffect(() => setAvatarFailed(false), [reel.ownerAvatar, reelAudio.song?.artworkUrl]);
+  useEffect(() => setAvatarFailed(false), [reel.ownerAvatar]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !moreMenuRef.current?.contains(event.target)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [moreMenuOpen]);
 
   // Reels owns its own audio element and mute state, independent of Home feed music.
   useEffect(() => {
@@ -495,14 +519,58 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             <ReelGlyph name={muted ? 'mute' : 'volume'} size={19} />
             <span>{muted ? 'Unmute' : 'Mute'}</span>
           </button>
-          <button type="button" className="fr-audio-profile" onClick={openProfile} aria-label={'Open audio creator ' + reel.ownerUsername}>
-            {(reelAudio.song?.artworkUrl || reel.ownerAvatar) && !avatarFailed ? (
-              <img src={reelAudio.song?.artworkUrl || reel.ownerAvatar} alt="" onError={() => setAvatarFailed(true)} />
-            ) : (
-              <span>{(reel.ownerName || reel.ownerUsername || 'F').slice(0,1).toUpperCase()}</span>
+          <div className="fr-more-wrap" ref={moreMenuRef}>
+            <button
+              type="button"
+              className="fr-more-button"
+              aria-label="More Reel options"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              onClick={(event) => {
+                event.stopPropagation();
+                setMoreMenuOpen((open) => !open);
+              }}
+            >
+              <ReelGlyph name="more" size={22} />
+            </button>
+            {moreMenuOpen && (
+              <div className="fr-more-menu" role="menu" aria-label="Reel options" onClick={(event) => event.stopPropagation()}>
+                {reelAudio.song ? (
+                  <button
+                    type="button"
+                    className="fr-more-item"
+                    role="menuitem"
+                    onClick={() => {
+                      onAudioPage(getSongSlug(reelAudio.song!));
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <ReelGlyph name="music" size={18} />
+                    <span>Audio page</span>
+                  </button>
+                ) : (
+                  <div className="fr-more-empty">Original audio</div>
+                )}
+                {reel.ownerId === currentUserId && (
+                  <>
+                    <div className="fr-more-divider" />
+                    <button
+                      type="button"
+                      className="fr-more-item fr-more-item--danger"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onDelete(reel);
+                      }}
+                    >
+                      <ReelGlyph name="trash" size={18} />
+                      <span>Delete Reel</span>
+                    </button>
+                  </>
+                )}
+              </div>
             )}
-            <i aria-hidden="true" />
-          </button>
+          </div>
         </aside>
 
         <div className="fr-reel-details">
@@ -527,10 +595,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
               )}
             </div>
           )}
-          <button type="button" className="fr-audio-line" onClick={openProfile} aria-label="Open original audio creator profile">
-            <ReelGlyph name="music" size={14} />
-            <span>{reelAudio.song ? reelAudio.song.title + ' · ' + reelAudio.song.artist : 'Original audio · ' + (reel.ownerUsername || 'FEED')}</span>
-          </button>
         </div>
 
       </div>
@@ -561,6 +625,8 @@ export const ReelsBetaPage: React.FC = () => {
   const [commentDraft, setCommentDraft] = useState('');
   const [commentSending, setCommentSending] = useState(false);
   const [shareReelTarget, setShareReelTarget] = useState<ReelRecord | null>(null);
+  const [deleteReelTarget, setDeleteReelTarget] = useState<ReelRecord | null>(null);
+  const [deletingReelId, setDeletingReelId] = useState('');
   const [shareSearch, setShareSearch] = useState('');
   const [sharingToId, setSharingToId] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -1026,6 +1092,55 @@ export const ReelsBetaPage: React.FC = () => {
     setShareSearch('');
   };
 
+  const confirmDeleteReel = async () => {
+    const target = deleteReelTarget;
+    if (!target || !authUser || deletingReelId) return;
+    if (target.ownerId !== currentUser.id) {
+      setDeleteReelTarget(null);
+      showToast('Only the person who posted this Reel can delete it.');
+      return;
+    }
+
+    setDeletingReelId(target.id);
+    try {
+      const idToken = await authUser.getIdToken();
+      const response = await fetch(REELS_API_BASE + '/api/reels/' + encodeURIComponent(target.id), {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + idToken },
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok !== true) {
+        throw new Error(result.error || 'Could not delete this Reel. Please retry.');
+      }
+
+      const oldVisibleIndex = Math.max(0, visibleReels.findIndex((item) => item.id === target.id));
+      const nextReels = reels.filter((item) => item.id !== target.id);
+      const nextVisible = feedMode === 'following'
+        ? nextReels.filter((item) => followedIds.includes(item.ownerId) || item.ownerId === currentUser.id)
+        : nextReels;
+      const nextIndex = nextVisible.length ? Math.min(oldVisibleIndex, nextVisible.length - 1) : 0;
+
+      setReels(nextReels);
+      setPrewarmedReelFeed(authUser.uid, nextReels);
+      setActiveReelId(nextVisible[nextIndex]?.id || '');
+      setCommentsReel((current) => current?.id === target.id ? null : current);
+      setShareReelTarget((current) => current?.id === target.id ? null : current);
+      setDeleteReelTarget(null);
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+        const root = scrollRef.current;
+        if (root) root.scrollTo({ top: nextIndex * root.clientHeight, behavior: 'auto' });
+      }));
+      showToast(result.storageCleanup?.failed
+        ? 'Reel removed from FEED. Some older storage copies could not be cleared.'
+        : 'Your Reel was deleted.');
+    } catch (deleteError) {
+      showToast(deleteError instanceof Error ? deleteError.message : 'Could not delete this Reel.');
+    } finally {
+      setDeletingReelId('');
+    }
+  };
+
   if (!authReady) {
     return <div className="fr-auth-state" aria-label="Preparing your Reels" />;
   }
@@ -1095,12 +1210,36 @@ export const ReelsBetaPage: React.FC = () => {
                 onComments={setCommentsReel}
                 onShare={shareReel}
                 onProfile={(username) => navigate('/@' + username)}
+                onAudioPage={(slug) => navigate('/audio/' + encodeURIComponent(slug))}
+                onDelete={setDeleteReelTarget}
                 showToast={showToast}
               />
             </div>
           ))
         )}
       </div>
+
+      {deleteReelTarget && (
+        <div className="fr-modal-backdrop" role="presentation" onClick={() => !deletingReelId && setDeleteReelTarget(null)}>
+          <section className="fr-sheet fr-delete-sheet" role="dialog" aria-modal="true" aria-label="Delete Reel confirmation" onClick={(event) => event.stopPropagation()}>
+            <div className="fr-sheet-handle" />
+            <div className="fr-sheet-head">
+              <div>
+                <strong>Delete this Reel?</strong>
+                <span>This action cannot be undone.</span>
+              </div>
+              <button type="button" onClick={() => setDeleteReelTarget(null)} disabled={Boolean(deletingReelId)} aria-label="Close delete confirmation"><ReelGlyph name="close" size={21} /></button>
+            </div>
+            <p className="fr-delete-copy">Your Reel will be removed from the public Reels feed, including its stored video and cover where storage allows.</p>
+            <div className="fr-delete-actions">
+              <button type="button" className="fr-delete-confirm" onClick={() => void confirmDeleteReel()} disabled={deletingReelId === deleteReelTarget.id}>
+                {deletingReelId === deleteReelTarget.id ? 'Deleting…' : 'Delete Reel'}
+              </button>
+              <button type="button" className="fr-delete-cancel" onClick={() => setDeleteReelTarget(null)} disabled={Boolean(deletingReelId)}>Cancel</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {commentsReel && (
         <div className="fr-modal-backdrop" role="presentation" onClick={() => setCommentsReel(null)}>
