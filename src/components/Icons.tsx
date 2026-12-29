@@ -21,14 +21,14 @@ export const InstagramGlyph: React.FC<{ size?: number }> = ({ size = 24 }) => (
 );
 
 export const HomeIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.7 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="HomeIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.7 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="HomeIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-HomeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M3.2 10.6 10.8 4a1.8 1.8 0 0 1 2.4 0l7.6 6.6v8.1a1.8 1.8 0 0 1-1.8 1.8H5a1.8 1.8 0 0 1-1.8-1.8v-8.1Z" />
     <path d="M9.1 21v-5.3a2.9 2.9 0 0 1 5.8 0V21" stroke={active ? 'var(--rb-canvas, #fff)' : 'currentColor'} strokeWidth={active ? 1.75 : 1.85} />
   </svg>
 );
 
 export const SearchIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.25 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="SearchIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.25 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="SearchIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-SearchIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="10.6" cy="10.6" r="6.9" />
     <path d="M7.7 8.1c.75-1.3 1.9-2.1 3.35-2.35" stroke="var(--feed-icon-accent,#8b9bff)" strokeWidth="1.45" opacity=".78" />
     <path d="m15.7 15.7 5.1 5.1" />
@@ -37,7 +37,7 @@ export const SearchIcon: React.FC<{ active?: boolean; size?: number }> = ({ acti
 );
 
 export const ProfileIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.6 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="ProfileIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.6 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="ProfileIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-ProfileIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="8" r="3.65" />
     <path d="M4.2 20.1c.55-3.65 3.55-5.9 7.8-5.9s7.25 2.25 7.8 5.9" />
   </svg>
@@ -45,18 +45,18 @@ export const ProfileIcon: React.FC<{ active?: boolean; size?: number }> = ({ act
 
 export const ExploreIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) =>
   active ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="ExploreIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="ExploreIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-ExploreIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <path d="M13.173 13.164 14.91 8.8l-4.364 1.737 2.627 2.627ZM12 2a10 10 0 1 0 10 10A10.011 10.011 0 0 0 12 2Zm5.6 5.2-2.75 6.87a1 1 0 0 1-.55.55l-6.87 2.75a.5.5 0 0 1-.65-.65l2.75-6.87a1 1 0 0 1 .55-.55l6.87-2.75a.5.5 0 0 1 .65.65Z" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ExploreIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ExploreIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-ExploreIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polygon points="13.941 13.953 7.581 16.424 10.06 10.056 16.42 7.585 13.941 13.953" />
       <circle cx="12" cy="12" r="10" />
     </svg>
   );
 
 export const RepostIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={active ? '#00ba7c' : 'currentColor'} strokeWidth={active ? 2.3 : 1.9} strokeLinecap="round" strokeLinejoin="round" data-feed-icon="RepostIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={active ? '#00ba7c' : 'currentColor'} strokeWidth={active ? 2.3 : 1.9} strokeLinecap="round" strokeLinejoin="round" data-feed-icon="RepostIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-RepostIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="m17 2 4 4-4 4" />
     <path d="M3 11V9a3 3 0 0 1 3-3h15" />
     <path d="m7 22-4-4 4-4" />
@@ -65,14 +65,14 @@ export const RepostIcon: React.FC<{ active?: boolean; size?: number }> = ({ acti
 );
 
 export const QuoteIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="QuoteIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="QuoteIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-QuoteIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M3 21c3 0 7-1 7-8V5H4v7h3c0 3-1.5 4.5-4 5.5" />
     <path d="M14 21c3 0 7-1 7-8V5h-6v7h3c0 3-1.5 4.5-4 5.5" />
   </svg>
 );
 
 export const PollIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="PollIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="PollIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-PollIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="4" y1="6" x2="14" y2="6" />
     <line x1="4" y1="12" x2="20" y2="12" />
     <line x1="4" y1="18" x2="10" y2="18" />
@@ -80,7 +80,7 @@ export const PollIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
 );
 
 export const ShareArrowIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ShareArrowIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ShareArrowIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-ShareArrowIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
     <polyline points="16 6 12 2 8 6" />
     <line x1="12" y1="2" x2="12" y2="15" />
@@ -88,21 +88,21 @@ export const ShareArrowIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
 );
 
 export const AtMentionIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="AtMentionIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="AtMentionIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-AtMentionIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="4" />
     <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
   </svg>
 );
 
 export const ThreadIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ThreadIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ThreadIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-ThreadIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M4 6h16M4 12h12M4 18h8" />
     <circle cx="19" cy="18" r="2.2" />
   </svg>
 );
 
 export const MessagesIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.65 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="MessagesIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.65 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="MessagesIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-MessagesIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M12 3.2c5.05 0 8.8 3.25 8.8 7.65s-3.75 7.65-8.8 7.65c-1.45 0-2.85-.28-4.05-.8L3.2 20l1.15-4.15A7.2 7.2 0 0 1 3.2 10.85c0-4.4 3.75-7.65 8.8-7.65Z" />
     <path d="M15.8 7.4c2.7.65 4.4 2.45 4.4 4.8 0 1.55-.72 2.85-1.95 3.8" opacity={active ? .45 : .8} />
     <circle cx="8.2" cy="11" r=".8" fill={active ? 'var(--rb-canvas, #fff)' : 'currentColor'} stroke="none" />
@@ -112,7 +112,7 @@ export const MessagesIcon: React.FC<{ active?: boolean; size?: number }> = ({ ac
 );
 
 export const ReelsIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.65 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="ReelsIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={active ? 1.65 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="ReelsIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-ReelsIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="3.1" width="18" height="17.8" rx="4.1" />
     <path d="M3.4 8.3h17.2" />
     <path d="m7.1 3.5 2.7 4.6m3.1-4.6 2.7 4.6" />
@@ -127,17 +127,17 @@ export const HeartIcon: React.FC<{ active?: boolean; size?: number; color?: stri
   color,
 }) =>
   active ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={color ?? 'var(--ig-like)'} data-feed-icon="HeartIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={color ?? 'var(--ig-like)'} data-feed-icon="HeartIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-HeartIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <path d="M16.792 3.904A4.989 4.989 0 0 1 21.5 9.122c0 3.072-2.652 4.959-5.197 7.222-2.512 2.243-3.865 3.469-4.303 3.752-.477-.309-2.143-1.823-4.303-3.752C5.141 14.072 2.5 12.167 2.5 9.122a4.989 4.989 0 0 1 4.708-5.218 4.21 4.21 0 0 1 3.675 1.941c.84 1.175.98 1.763 1.12 1.763s.278-.588 1.11-1.766a4.17 4.17 0 0 1 3.679-1.938Z" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="HeartIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="HeartIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-HeartIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <path d="M16.792 3.904A4.989 4.989 0 0 1 21.5 9.122c0 3.072-2.652 4.959-5.197 7.222-2.512 2.243-3.865 3.469-4.303 3.752-.477-.309-2.143-1.823-4.303-3.752C5.141 14.072 2.5 12.167 2.5 9.122a4.989 4.989 0 0 1 4.708-5.218 4.21 4.21 0 0 1 3.675 1.941c.84 1.175.98 1.763 1.12 1.763s.278-.588 1.11-1.766a4.17 4.17 0 0 1 3.679-1.938Z" />
     </svg>
   );
 
 export const CreateIcon: React.FC<{ active?: boolean; size?: number }> = ({ active = false, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="CreateIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-feed-icon="CreateIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-CreateIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M6.2 3.2h8.1l4.5 4.5v6.1" />
     <path d="M14.1 3.5v4.7h4.6" />
     <path d="M6.2 3.2A2.2 2.2 0 0 0 4 5.4v13.2a2.2 2.2 0 0 0 2.2 2.2h5.5" />
@@ -147,7 +147,7 @@ export const CreateIcon: React.FC<{ active?: boolean; size?: number }> = ({ acti
 );
 
 export const CommentIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" data-feed-icon="CommentIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" data-feed-icon="CommentIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-CommentIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z" />
     <circle cx="8.2" cy="11.9" r=".75" fill="currentColor" stroke="none" />
     <circle cx="12" cy="11.9" r=".75" fill="currentColor" stroke="none" />
@@ -157,11 +157,11 @@ export const CommentIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
 
 export const BookmarkIcon: React.FC<{ active?: boolean; size?: number }> = ({ active, size = 24 }) =>
   active ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="BookmarkIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="BookmarkIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-BookmarkIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <path d="M20 22a.999.999 0 0 1-.687-.273L12 14.815l-7.313 6.912A1 1 0 0 1 3 21V3a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1Z" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BookmarkIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BookmarkIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-BookmarkIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polygon points="20 21 12 13.44 4 21 4 3 20 3 20 21" />
     </svg>
   );
@@ -174,7 +174,7 @@ export const VerifiedBadge: React.FC<{ size?: number }> = ({ size = 14 }) => (
     viewBox="0 0 40 40"
     fill="none"
     style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
-   data-feed-icon="VerifiedBadge" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+   data-feed-icon="VerifiedBadge" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-VerifiedBadge" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path
       d="M20 2.2c2.2 0 4 1.25 5.4 2.42 1.67-.3 3.74-.13 5.26 1.39 1.52 1.52 1.69 3.59 1.39 5.26 1.17 1.4 2.42 3.2 2.42 5.4s-1.25 4-2.42 5.4c.3 1.67.13 3.74-1.39 5.26-1.52 1.52-3.59 1.69-5.26 1.39-1.4 1.17-3.2 2.42-5.4 2.42s-4-1.25-5.4-2.42c-1.67.3-3.74.13-5.26-1.39-1.52-1.52-1.69-3.59-1.39-5.26-1.17-1.4-2.42-3.2-2.42-5.4s1.25-4 2.42-5.4c-.3-1.67-.13-3.74 1.39-5.26 1.52-1.52 3.59-1.69 5.26-1.39 1.4-1.17 3.2-2.42 5.4-2.42Z"
       fill="#2D9BF0"
@@ -188,7 +188,7 @@ export const VerifiedBadge: React.FC<{ size?: number }> = ({ size = 14 }) => (
 );
 
 export const MoreDotsIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="MoreDotsIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="MoreDotsIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-MoreDotsIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="1.6" />
     <circle cx="6" cy="12" r="1.6" />
     <circle cx="18" cy="12" r="1.6" />
@@ -196,7 +196,7 @@ export const MoreDotsIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const MenuBarsIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="MenuBarsIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="MenuBarsIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-MenuBarsIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="3" y1="6" x2="21" y2="6" />
     <line x1="3" y1="12" x2="21" y2="12" />
     <line x1="3" y1="18" x2="21" y2="18" />
@@ -204,7 +204,7 @@ export const MenuBarsIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
 );
 
 export const GridIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" data-feed-icon="GridIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" data-feed-icon="GridIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-GridIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="3" width="18" height="18" />
     <line x1="9" y1="3" x2="9" y2="21" />
     <line x1="15" y1="3" x2="15" y2="21" />
@@ -214,14 +214,14 @@ export const GridIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
 );
 
 export const TagPersonIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TagPersonIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TagPersonIcon" data-feed-family="social"><defs><linearGradient id="feed-icon-tone-TagPersonIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z" />
     <path d="M4 21v-1a7 7 0 0 1 14 0v1" />
   </svg>
 );
 
 export const CarouselBadgeIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="CarouselBadgeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="CarouselBadgeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-CarouselBadgeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M19 3H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM3 9v10a2 2 0 0 0 2 2h10v-2H5V9H3Z" />
   </svg>
 );
@@ -242,14 +242,14 @@ export const ChevronIcon: React.FC<{ dir: 'left' | 'right' | 'up' | 'down'; size
       strokeLinecap="round"
       strokeLinejoin="round"
       style={{ transform: `rotate(${rot}deg)` }}
-     data-feed-icon="ChevronIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+     data-feed-icon="ChevronIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-ChevronIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polyline points="9 6 15 12 9 18" />
     </svg>
   );
 };
 
 export const CloseIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" data-feed-icon="CloseIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" data-feed-icon="CloseIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-CloseIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="18" y1="6" x2="6" y2="18" />
     <line x1="6" y1="6" x2="18" y2="18" />
   </svg>
@@ -257,13 +257,13 @@ export const CloseIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 
 export const VolumeIcon: React.FC<{ muted: boolean; size?: number }> = ({ muted, size = 18 }) =>
   muted ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VolumeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VolumeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-VolumeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
       <line x1="23" y1="9" x2="17" y2="15" />
       <line x1="17" y1="9" x2="23" y2="15" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VolumeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VolumeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-VolumeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
       <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
       <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
@@ -271,25 +271,25 @@ export const VolumeIcon: React.FC<{ muted: boolean; size?: number }> = ({ muted,
   );
 
 export const MusicNoteIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="MusicNoteIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="MusicNoteIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-MusicNoteIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z" />
   </svg>
 );
 
 export const SunMoonIcon: React.FC<{ isDark: boolean; size?: number }> = ({ isDark, size = 18 }) =>
   isDark ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="SunMoonIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="SunMoonIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-SunMoonIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SunMoonIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SunMoonIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-SunMoonIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
     </svg>
   );
 
 export const EmojiSmileIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="EmojiSmileIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="EmojiSmileIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-EmojiSmileIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="9.5" />
     <path d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2" />
     <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
@@ -298,7 +298,7 @@ export const EmojiSmileIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const GalleryIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GalleryIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GalleryIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-GalleryIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="4" width="18" height="16" rx="3" />
     <circle cx="8.5" cy="9.5" r="1.5" />
     <path d="m21 15-4.5-4.5L7 20" />
@@ -306,27 +306,27 @@ export const GalleryIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="PlayIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="PlayIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-PlayIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M7 4.5v15a1 1 0 0 0 1.53.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5Z" />
   </svg>
 );
 
 export const PauseIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="PauseIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="PauseIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-PauseIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="6" y="4" width="4.5" height="16" rx="1.2" />
     <rect x="13.5" y="4" width="4.5" height="16" rx="1.2" />
   </svg>
 );
 
 export const LinkChainIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LinkChainIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LinkChainIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-LinkChainIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 1 0-7.07-7.07L11.2 4.7" />
     <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07l1.6-1.6" />
   </svg>
 );
 
 export const InfoIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="InfoIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="InfoIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-InfoIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="9.5" />
     <line x1="12" y1="16" x2="12" y2="11.5" />
     <circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none" />
@@ -334,7 +334,7 @@ export const InfoIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const AlertCircleIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="AlertCircleIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="AlertCircleIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-AlertCircleIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="9.5" />
     <line x1="12" y1="7.5" x2="12" y2="13" />
     <circle cx="12" cy="16.5" r="0.9" fill="currentColor" stroke="none" />
@@ -342,21 +342,21 @@ export const AlertCircleIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
 );
 
 export const ReplyIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ReplyIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ReplyIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-ReplyIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polyline points="9 14 4 9 9 4" />
     <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
   </svg>
 );
 
 export const CopyIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CopyIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CopyIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-CopyIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="9" y="9" width="12" height="12" rx="2.5" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 );
 
 export const TrashIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TrashIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TrashIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-TrashIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polyline points="3 6 5 6 21 6" />
     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
     <path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
@@ -364,13 +364,13 @@ export const TrashIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
 );
 
 export const CheckIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CheckIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CheckIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-CheckIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polyline points="20 6 9 17 4 12" />
   </svg>
 );
 
 export const UploadCloudIcon: React.FC<{ size?: number }> = ({ size = 40 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UploadCloudIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UploadCloudIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-UploadCloudIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="4" width="18" height="16" rx="3" />
     <circle cx="8.5" cy="9.5" r="1.6" />
     <path d="m21 15-4.5-4.5L7 20" />
@@ -378,7 +378,7 @@ export const UploadCloudIcon: React.FC<{ size?: number }> = ({ size = 40 }) => (
 );
 
 export const CameraIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CameraIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CameraIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-CameraIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z" />
     <circle cx="17.2" cy="8.2" r=".7" fill="var(--feed-icon-accent,#c084fc)" stroke="none" />
     <circle cx="12" cy="12.5" r="3.4" />
@@ -386,14 +386,14 @@ export const CameraIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
 );
 
 export const FlashIcon: React.FC<{ off?: boolean; size?: number }> = ({ off, size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="FlashIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="FlashIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-FlashIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2" fill={off ? 'none' : 'currentColor'} />
     {off && <line x1="3" y1="3" x2="21" y2="21" />}
   </svg>
 );
 
 export const FlipCameraIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="FlipCameraIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="FlipCameraIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-FlipCameraIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8" />
     <polyline points="21 3 21 8 16 8" />
     <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16" />
@@ -402,14 +402,14 @@ export const FlipCameraIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
 );
 
 export const SettingsGearIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SettingsGearIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SettingsGearIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-SettingsGearIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="3.2" />
     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
   </svg>
 );
 
 export const AspectCropIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="AspectCropIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="AspectCropIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-AspectCropIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polyline points="15 3 21 3 21 9" />
     <polyline points="9 21 3 21 3 15" />
     <line x1="21" y1="3" x2="14" y2="10" />
@@ -418,20 +418,20 @@ export const AspectCropIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const MultiSelectIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MultiSelectIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MultiSelectIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-MultiSelectIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="7" y="3" width="14" height="14" rx="2.5" />
     <path d="M3 8.5V18a3 3 0 0 0 3 3h9.5" />
   </svg>
 );
 
 export const InfinityIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="InfinityIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="InfinityIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-InfinityIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8Z" />
   </svg>
 );
 
 export const LayoutGridIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LayoutGridIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LayoutGridIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-LayoutGridIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="3" width="18" height="18" rx="3" />
     <line x1="12" y1="3" x2="12" y2="21" />
     <line x1="12" y1="12" x2="21" y2="12" />
@@ -439,7 +439,7 @@ export const LayoutGridIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
 );
 
 export const DraftsIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="3.2 2.4" data-feed-icon="DraftsIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="3.2 2.4" data-feed-icon="DraftsIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-DraftsIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="3" width="18" height="18" rx="4" />
     <line x1="12" y1="8" x2="12" y2="16" strokeDasharray="none" />
     <line x1="8" y1="12" x2="16" y2="12" strokeDasharray="none" />
@@ -447,7 +447,7 @@ export const DraftsIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const TemplatesIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TemplatesIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TemplatesIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-TemplatesIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="7" y="4" width="13" height="15" rx="2.5" />
     <path d="M4 8v9a3 3 0 0 0 3 3h8" />
     <line x1="13.5" y1="8.5" x2="13.5" y2="14.5" />
@@ -456,21 +456,21 @@ export const TemplatesIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const PlusIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" data-feed-icon="PlusIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" data-feed-icon="PlusIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-PlusIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="12" y1="5" x2="12" y2="19" />
     <line x1="5" y1="12" x2="19" y2="12" />
   </svg>
 );
 
 export const BellIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BellIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BellIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-BellIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
   </svg>
 );
 
 export const BellOffIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BellOffIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BellOffIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-BellOffIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
     <path d="M18.63 13A17.89 17.89 0 0 1 18 8" />
     <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14" />
@@ -480,14 +480,14 @@ export const BellOffIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const PencilSquareIcon: React.FC<{ size?: number }> = ({ size = 21 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PencilSquareIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PencilSquareIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-PencilSquareIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6" />
     <path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" />
   </svg>
 );
 
 export const FilterSlidersIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="FilterSlidersIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" data-feed-icon="FilterSlidersIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-FilterSlidersIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="4" y1="6" x2="20" y2="6" />
     <line x1="7" y1="12" x2="17" y2="12" />
     <line x1="10" y1="18" x2="14" y2="18" />
@@ -495,7 +495,7 @@ export const FilterSlidersIcon: React.FC<{ size?: number }> = ({ size = 18 }) =>
 );
 
 export const UsersGroupIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UsersGroupIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UsersGroupIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-UsersGroupIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
     <circle cx="9" cy="7" r="4" />
     <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -504,7 +504,7 @@ export const UsersGroupIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const EyeOffIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="EyeOffIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="EyeOffIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-EyeOffIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
     <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
     <line x1="1" y1="1" x2="23" y2="23" />
@@ -512,14 +512,14 @@ export const EyeOffIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const ArrowLeftIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ArrowLeftIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ArrowLeftIcon" data-feed-family="navigation"><defs><linearGradient id="feed-icon-tone-ArrowLeftIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="19" y1="12" x2="5" y2="12" />
     <polyline points="12 19 5 12 12 5" />
   </svg>
 );
 
 export const UserPlusIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UserPlusIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UserPlusIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-UserPlusIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
     <circle cx="8.5" cy="7" r="4" />
     <line x1="20" y1="8" x2="20" y2="14" />
@@ -528,14 +528,14 @@ export const UserPlusIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const GifBadgeIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GifBadgeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GifBadgeIcon" data-feed-family="editor"><defs><linearGradient id="feed-icon-tone-GifBadgeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="2" y="5" width="20" height="14" rx="4" />
     <text x="12" y="15" textAnchor="middle" fill="currentColor" stroke="none" fontSize="8.2" fontWeight="800" fontFamily="system-ui, -apple-system, sans-serif">GIF</text>
   </svg>
 );
 
 export const LogOutIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LogOutIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LogOutIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-LogOutIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
     <polyline points="16 17 21 12 16 7" />
     <line x1="21" y1="12" x2="9" y2="12" />
@@ -543,7 +543,7 @@ export const LogOutIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const QrCodeIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="QrCodeIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="QrCodeIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-QrCodeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="3" width="7" height="7" rx="1.5" />
     <rect x="14" y="3" width="7" height="7" rx="1.5" />
     <rect x="3" y="14" width="7" height="7" rx="1.5" />
@@ -552,7 +552,7 @@ export const QrCodeIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const QrScanIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="QrScanIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="QrScanIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-QrScanIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M3 7V5a2 2 0 0 1 2-2h2" />
     <path d="M17 3h2a2 2 0 0 1 2 2v2" />
     <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
@@ -565,7 +565,7 @@ export const QrScanIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const DownloadIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="DownloadIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="DownloadIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-DownloadIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
     <polyline points="7 10 12 15 17 10" />
     <line x1="12" y1="15" x2="12" y2="3" />
@@ -573,26 +573,26 @@ export const DownloadIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const PhoneCallIcon: React.FC<{ size?: number; filled?: boolean }> = ({ size = 21, filled = false }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PhoneCallIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PhoneCallIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-PhoneCallIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z" />
   </svg>
 );
 
 export const PhoneOffIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="PhoneOffIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="PhoneOffIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-PhoneOffIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.35 8.77 7.46 7 12 7s8.65 1.77 11.71 4.67c.39.39.39 1.02 0 1.41l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.1-.7-.28a11.27 11.27 0 0 0-2.66-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z" />
   </svg>
 );
 
 export const VideoCallIcon: React.FC<{ size?: number; filled?: boolean }> = ({ size = 22, filled = false }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VideoCallIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VideoCallIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-VideoCallIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="m22 8-6 4 6 4V8Z" />
     <rect x="2" y="6" width="14" height="12" rx="3" />
   </svg>
 );
 
 export const VideoOffIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VideoOffIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="VideoOffIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-VideoOffIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8" />
     <path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
     <line x1="2" y1="2" x2="22" y2="22" />
@@ -601,7 +601,7 @@ export const VideoOffIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
 
 export const MicIcon: React.FC<{ muted?: boolean; size?: number }> = ({ muted = false, size = 22 }) =>
   muted ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MicIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MicIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-MicIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <line x1="2" y1="2" x2="22" y2="22" />
       <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
       <path d="M5 10v2a7 7 0 0 0 12 5" />
@@ -610,7 +610,7 @@ export const MicIcon: React.FC<{ muted?: boolean; size?: number }> = ({ muted = 
       <line x1="12" y1="19" x2="12" y2="22" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MicIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MicIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-MicIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
       <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
       <line x1="12" y1="19" x2="12" y2="22" />
@@ -618,27 +618,27 @@ export const MicIcon: React.FC<{ muted?: boolean; size?: number }> = ({ muted = 
   );
 
 export const LockShieldIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LockShieldIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LockShieldIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-LockShieldIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="4" y="11" width="16" height="10" rx="2.2" />
     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
   </svg>
 );
 
 export const MinimizeArrowsIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MinimizeArrowsIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MinimizeArrowsIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-MinimizeArrowsIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polyline points="6 9 12 15 18 9" />
   </svg>
 );
 
 export const SpeakerIcon: React.FC<{ muted?: boolean; size?: number }> = ({ muted = false, size = 22 }) =>
   muted ? (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpeakerIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpeakerIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-SpeakerIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
       <line x1="22" y1="9" x2="16" y2="15" />
       <line x1="16" y1="9" x2="22" y2="15" />
     </svg>
   ) : (
-    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpeakerIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+    <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpeakerIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-SpeakerIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
       <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
       <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
@@ -646,7 +646,7 @@ export const SpeakerIcon: React.FC<{ muted?: boolean; size?: number }> = ({ mute
   );
 
 export const SignalBarsIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="SignalBarsIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-feed-icon="SignalBarsIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-SignalBarsIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="14" width="4" height="7" rx="1" />
     <rect x="10" y="9" width="4" height="12" rx="1" />
     <rect x="17" y="4" width="4" height="17" rx="1" />
@@ -654,14 +654,14 @@ export const SignalBarsIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
 );
 
 export const PinIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PinIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PinIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-PinIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M12 17v5" />
     <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z" />
   </svg>
 );
 
 export const TimerIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TimerIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="TimerIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-TimerIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="10" y1="2" x2="14" y2="2" />
     <line x1="12" y1="14" x2="15" y2="11" />
     <circle cx="12" cy="14" r="8" />
@@ -669,13 +669,13 @@ export const TimerIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
 );
 
 export const StarIcon: React.FC<{ size?: number; filled?: boolean }> = ({ size = 15, filled = false }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="StarIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="StarIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-StarIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
   </svg>
 );
 
 export const ChartIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ChartIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="ChartIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-ChartIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <line x1="6" y1="20" x2="6" y2="14" />
     <line x1="12" y1="20" x2="12" y2="6" />
     <line x1="18" y1="20" x2="18" y2="10" />
@@ -683,7 +683,7 @@ export const ChartIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const GhostIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GhostIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GhostIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-GhostIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M9 10h.01" />
     <path d="M15 10h.01" />
     <path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
@@ -691,14 +691,14 @@ export const GhostIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
 );
 
 export const BanIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BanIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="BanIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-BanIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="10" />
     <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
   </svg>
 );
 
 export const MapPinIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MapPinIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="MapPinIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-MapPinIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" />
     <circle cx="12" cy="10" r="3" />
   </svg>
@@ -708,7 +708,7 @@ export const LocationPinIcon = MapPinIcon;
 export const SlidersIcon = FilterSlidersIcon;
 
 export const PaletteIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PaletteIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="PaletteIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-PaletteIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
     <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
     <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
@@ -718,7 +718,7 @@ export const PaletteIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const SpacesIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpacesIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpacesIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-SpacesIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M5 10v4a7 7 0 0 0 14 0v-4" />
     <line x1="12" y1="21" x2="12" y2="23" />
     <line x1="8.5" y1="9" x2="8.5" y2="14" />
@@ -728,7 +728,7 @@ export const SpacesIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
 );
 
 export const SpacesPlusIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpacesPlusIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="SpacesPlusIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-SpacesPlusIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M4.5 11v2a7.5 7.5 0 0 0 14.3 3.2" />
     <line x1="8" y1="9.5" x2="8" y2="13.5" />
     <line x1="11.5" y1="7" x2="11.5" y2="15" />
@@ -739,14 +739,14 @@ export const SpacesPlusIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
 );
 
 export const LiveBoxIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LiveBoxIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="LiveBoxIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-LiveBoxIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="2" y="5.5" width="20" height="13" rx="3" />
     <text x="12" y="14.6" textAnchor="middle" fill="currentColor" stroke="none" fontSize="6.6" fontWeight="800" letterSpacing="0.4" fontFamily="system-ui, -apple-system, sans-serif">LIVE</text>
   </svg>
 );
 
 export const CalendarIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CalendarIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="CalendarIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-CalendarIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <rect x="3" y="4.5" width="18" height="17" rx="3" />
     <line x1="16" y1="2.5" x2="16" y2="6.5" />
     <line x1="8" y1="2.5" x2="8" y2="6.5" />
@@ -755,7 +755,7 @@ export const CalendarIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 );
 
 export const GlobeIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GlobeIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="GlobeIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-GlobeIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="9.5" />
     <path d="M2.5 12h19" />
     <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z" />
@@ -763,7 +763,7 @@ export const GlobeIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const UserCheckIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UserCheckIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UserCheckIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-UserCheckIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="9.5" cy="7.5" r="3.5" />
     <path d="M3 20v-1.2A5.8 5.8 0 0 1 8.8 13h1.4a5.8 5.8 0 0 1 3.7 1.3" />
     <polyline points="15 17 17.5 19.5 22 14.5" />
@@ -771,7 +771,7 @@ export const UserCheckIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const UsersIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UsersIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="UsersIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-UsersIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="9" cy="8" r="3.2" />
     <path d="M3 19.5v-1a5 5 0 0 1 10 0v1" />
     <circle cx="17" cy="9.2" r="2.5" />
@@ -780,7 +780,7 @@ export const UsersIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 );
 
 export const HandRaiseIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="HandRaiseIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="HandRaiseIcon" data-feed-family="communication"><defs><linearGradient id="feed-icon-tone-HandRaiseIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M18 11V6a2 2 0 0 0-4 0v4" />
     <path d="M14 10V4a2 2 0 0 0-4 0v6" />
     <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
@@ -789,14 +789,14 @@ export const HandRaiseIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
 );
 
 export const FlagIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="FlagIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" data-feed-icon="FlagIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-FlagIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <path d="M4 22V4" />
     <path d="M4 4h13l-2.5 5L17 14H4" />
   </svg>
 );
 
 export const RecordDotIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
-  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" data-feed-icon="RecordDotIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
+  <svg className="feed-icon-glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" data-feed-icon="RecordDotIcon" data-feed-family="utility"><defs><linearGradient id="feed-icon-tone-RecordDotIcon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="currentColor"/><stop offset="1" stopColor="var(--feed-icon-accent,#8b9bff)"/></linearGradient></defs>
     <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
     <circle cx="12" cy="12" r="4.5" fill="currentColor" />
   </svg>
