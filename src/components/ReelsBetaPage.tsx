@@ -34,7 +34,7 @@ import {
 } from '../services/reelsPlayback';
 
 
-const MAX_REEL_BYTES = 20 * 1024 * 1024;
+const MAX_REEL_BYTES = 100 * 1024 * 1024;
 
 interface ReelRecord {
   id: string;
@@ -883,7 +883,7 @@ export const ReelsBetaPage: React.FC = () => {
     );
     if (invalidFile) {
       setError(invalidFile.size > MAX_REEL_BYTES
-        ? invalidFile.name + ' is over the 20 MB upload limit.'
+        ? invalidFile.name + ' is over the 100 MB upload limit.'
         : 'Choose MP4 video clips only.');
       return;
     }
@@ -947,7 +947,7 @@ export const ReelsBetaPage: React.FC = () => {
           xhr.setRequestHeader('X-Reel-Duration', String(metadata.durationSeconds));
           xhr.setRequestHeader('X-Reel-Width', String(metadata.width));
           xhr.setRequestHeader('X-Reel-Height', String(metadata.height));
-          xhr.timeout = 180000;
+          xhr.timeout = 300000;
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) {
               const current = (index + event.loaded / event.total) / filesToUpload.length;
