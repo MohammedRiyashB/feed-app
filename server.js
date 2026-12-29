@@ -28,6 +28,8 @@ const TELEGRAM_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
 const telegramFilePathCache = new Map();
 let telegramStatusCache = null;
 const uploadWindows = new Map();
+let activeReelUploads = 0;
+const MAX_CONCURRENT_REEL_UPLOADS = 2;
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -480,9 +482,23 @@ function allowUploadNow(uid) {
 async function authenticateReelUpload(req, res, next) {
   try {
     const user = await requireFirebaseUser(req);
+    if (activeReelUploads >= MAX_CONCURRENT_REEL_UPLOADS) {
+      res.setHeader('Retry-After', '30');
+      return res.status(503).json({ error: 'FEED is processing two Reel uploads. Retry in a few seconds.' });
+    }
     if (!allowUploadNow(user.uid)) {
       return res.status(429).json({ error: 'Upload limit reached. Try again in 10 minutes.' });
     }
+    activeReelUploads += 1;
+    let released = false;
+    const releaseUploadSlot = () => {
+      if (released) return;
+      released = true;
+      activeReelUploads = Math.max(0, activeReelUploads - 1);
+    };
+    res.once('finish', releaseUploadSlot);
+    res.once('close', releaseUploadSlot);
+    req.once('aborted', releaseUploadSlot);
     req.reelUploadUser = user;
     next();
   } catch (error) {
