@@ -154,7 +154,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   const reelAudio = useMemo(() => extractSongFromCaption(reel.caption), [reel.caption]);
   const audioSourceKey = 'lightbox:reel:' + reel.id;
 
-  useEffect(() => setAvatarFailed(false), [reel.ownerAvatar]);
+  useEffect(() => setAvatarFailed(false), [reel.ownerAvatar, reelAudio.song?.artworkUrl]);
 
   useEffect(() => {
     if (!reelAudio.song || !active || muted) {
