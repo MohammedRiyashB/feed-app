@@ -137,7 +137,6 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   const [drafts, setDrafts] = useState<ReelDraft[]>([]);
   const [draftsReady, setDraftsReady] = useState(true);
   const [localError, setLocalError] = useState('');
-  const [videoPlaying, setVideoPlaying] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const coverVideoRef = useRef<HTMLVideoElement>(null);
@@ -188,7 +187,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
 
   useEffect(() => {
     const video = previewVideoRef.current;
-    if (video) video.muted = Boolean(selectedSong);
+    if (video) video.muted = true;
   }, [selectedSong, previewUrl, stage]);
 
   useEffect(() => {
@@ -396,13 +395,11 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
                   className="fr-create-preview-video"
                   src={previewUrl}
                   poster={coverPreviewUrl || undefined}
-                  muted={Boolean(selectedSong)}
+                  muted
                   playsInline
                   autoPlay
                   loop
                   preload="auto"
-                  onPlay={() => setVideoPlaying(true)}
-                  onPause={() => setVideoPlaying(false)}
                   onClick={(event) => {
                     const video = event.currentTarget;
                     if (video.paused) void video.play().catch(() => {});
@@ -411,11 +408,6 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
                 />
               ) : (
                 <div className="fr-create-preview-empty"><CreatorIcon name="video" size={34} /><span>Select a video to preview</span></div>
-              )}
-              {previewUrl && !videoPlaying && (
-                <button type="button" className="fr-create-preview-play" onClick={() => void previewVideoRef.current?.play().catch(() => {})} aria-label="Play video">
-                  <CreatorIcon name="play" size={27} />
-                </button>
               )}
             </div>
             {selectedSong && (
