@@ -18,7 +18,7 @@ import { useRouter } from '../context/RouterContext';
 import { ReelsIcon } from './Icons';
 import { FeedReelPlayer } from './FeedReelPlayer';
 import { createReelThumbnail } from '../services/reelThumbnail';
-import { extractSongFromCaption, pauseSongPlayback, playSongForSource } from '../services/musicService';
+import { extractSongFromCaption } from '../services/musicService';
 import { ReelsCreatorFlow } from './ReelsCreatorFlow';
 import {
   getCachedReelPlaybackInfo,
@@ -133,6 +133,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   showToast,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const reelSongAudioRef = useRef<HTMLAudioElement | null>(null);
   const [videoUrl, setVideoUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.url || '');
   const [posterUrl, setPosterUrl] = useState(() => getCachedReelPlaybackInfo(reel.id)?.posterUrl || '');
   const [frameReady, setFrameReady] = useState(false);
@@ -156,14 +157,27 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
 
   useEffect(() => setAvatarFailed(false), [reel.ownerAvatar, reelAudio.song?.artworkUrl]);
 
+  // Reels owns its own audio element and mute state, independent of Home feed music.
   useEffect(() => {
     if (!reelAudio.song || !active || muted) {
-      pauseSongPlayback(audioSourceKey);
+      reelSongAudioRef.current?.pause();
       return;
     }
-    playSongForSource(reelAudio.song, audioSourceKey, true);
-    return () => pauseSongPlayback(audioSourceKey);
-  }, [active, muted, reelAudio.song, audioSourceKey]);
+    let audio = reelSongAudioRef.current;
+    if (!audio) {
+      audio = new Audio();
+      audio.loop = true;
+      audio.preload = 'none';
+      reelSongAudioRef.current = audio;
+    }
+    if (audio.src !== reelAudio.song.previewUrl) audio.src = reelAudio.song.previewUrl;
+    audio.muted = false;
+    audio.volume = 1;
+    void audio.play().catch(() => {
+      // Some WebViews require a user gesture before audible playback.
+    });
+    return () => audio.pause();
+  }, [active, muted, reelAudio.song]);
 
   useEffect(() => {
     let alive = true;
@@ -254,6 +268,12 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
   useEffect(() => () => {
     if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
     if (heartTimerRef.current !== null) window.clearTimeout(heartTimerRef.current);
+    if (reelSongAudioRef.current) {
+      reelSongAudioRef.current.pause();
+      reelSongAudioRef.current.removeAttribute('src');
+      reelSongAudioRef.current.load();
+      reelSongAudioRef.current = null;
+    }
   }, []);
 
   const syncPlaybackMetrics = () => {
@@ -330,11 +350,6 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     const nextMuted = !muted;
     if (reelAudio.song) {
       if (video) video.muted = true;
-      if (nextMuted) {
-        pauseSongPlayback(audioSourceKey);
-      } else {
-        playSongForSource(reelAudio.song, audioSourceKey, true);
-      }
       onMutedChange(nextMuted);
       return;
     }
@@ -534,7 +549,7 @@ export const ReelsBetaPage: React.FC = () => {
   const [followedIds, setFollowedIds] = useState<string[]>([]);
   const [feedMode, setFeedMode] = useState<FeedMode>('foryou');
   const [activeReelId, setActiveReelId] = useState('');
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
   const [topbarVisible, setTopbarVisible] = useState(true);
   const lastScrollTopRef = useRef(0);
   const [loading, setLoading] = useState(true);
