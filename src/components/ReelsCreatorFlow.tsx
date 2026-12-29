@@ -142,6 +142,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   const coverVideoRef = useRef<HTMLVideoElement>(null);
   const coverUrlRef = useRef('');
   const preserveDraftCoverRef = useRef(false);
+  const coverManuallyEditedRef = useRef(false);
 
   const replaceCoverPreview = (blob: Blob) => {
     if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
@@ -172,9 +173,9 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
     const preserveSavedCover = preserveDraftCoverRef.current;
     preserveDraftCoverRef.current = false;
     createReelThumbnail(file).then((blob) => {
-      if (alive && !preserveSavedCover) replaceCoverPreview(blob);
+      if (alive && !preserveSavedCover && !coverManuallyEditedRef.current) replaceCoverPreview(blob);
     }).catch(() => {
-      if (alive && !preserveSavedCover) {
+      if (alive && !preserveSavedCover && !coverManuallyEditedRef.current) {
         setCoverPreviewUrl('');
         setCoverBlob(null);
       }
@@ -221,6 +222,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
     }
     setLocalError('');
     preserveDraftCoverRef.current = false;
+    coverManuallyEditedRef.current = false;
     setFile(selected);
     setSelectedSong(null);
     setCoverNotice('');
@@ -278,6 +280,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   };
 
   const handleCoverSeeked = () => {
+    coverManuallyEditedRef.current = true;
     const video = coverVideoRef.current;
     if (!video) return;
     setCoverTime(video.currentTime || 0);
@@ -461,6 +464,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
                 value={Math.min(coverTime, coverDuration || 0)}
                 onChange={(event) => {
                   const nextTime = Number(event.currentTarget.value);
+                  coverManuallyEditedRef.current = true;
                   setCoverTime(nextTime);
                   if (coverVideoRef.current) {
                     try { coverVideoRef.current.currentTime = nextTime; } catch { /* wait for metadata */ }
