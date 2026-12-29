@@ -20,7 +20,8 @@ const FIRESTORE_ROOT =
   '/databases/' +
   encodeURIComponent(FIREBASE_DATABASE_ID) +
   '/documents';
-const MAX_REEL_BYTES = 20 * 1024 * 1024;
+const MAX_REEL_BYTES = 100 * 1024 * 1024;
+const TELEGRAM_REEL_PART_BYTES = 18 * 1024 * 1024;
 const PLAYBACK_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const TELEGRAM_FILE_PATH_CACHE_TTL_MS = 50 * 60 * 1000;
 const TELEGRAM_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -172,6 +173,107 @@ async function telegramUploadVideo(buffer) {
   return payload.result;
 }
 
+async function telegramUploadDocumentPart(buffer, partIndex, totalParts) {
+  if (!telegramReady()) {
+    const error = new Error('Telegram storage is not configured on the existing Render service.');
+    error.status = 503;
+    throw error;
+  }
+  const form = new FormData();
+  form.set('chat_id', TELEGRAM_CHANNEL_ID);
+  form.set('caption', 'FEED REEL PART ' + (partIndex + 1) + '/' + totalParts);
+  form.set(
+    'document',
+    new Blob([buffer], { type: 'application/octet-stream' }),
+    'feed-reel-part-' + String(partIndex + 1).padStart(3, '0') + '.bin'
+  );
+  const response = await fetch(TELEGRAM_API + '/sendDocument', {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(120000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  const message = payload && payload.result;
+  const document = message && message.document;
+  if (!response.ok || !payload.ok || !document || !document.file_id || !message.message_id) {
+    throw new Error(
+      (payload && payload.description) ||
+        'Telegram could not store a Reel video part. Retry the upload.'
+    );
+  }
+  return {
+    fileId: document.file_id,
+    uniqueId: document.file_unique_id || '',
+    messageId: Number(message.message_id) || 0,
+    sizeBytes: buffer.length,
+  };
+}
+
+async function deleteTelegramMessages(messageIds, ignoreErrors = false) {
+  const uniqueIds = [...new Set((messageIds || []).map((id) => Number(id)).filter((id) => id > 0))];
+  for (const messageId of uniqueIds) {
+    try {
+      await telegramCall('deleteMessage', {
+        chat_id: TELEGRAM_CHANNEL_ID,
+        message_id: messageId,
+      });
+    } catch (error) {
+      if (!ignoreErrors) throw error;
+    }
+  }
+}
+
+function parseStoredTelegramParts(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && parsed.v === 1 && Array.isArray(parsed.parts) && parsed.parts.length >= 2) {
+      const parts = parsed.parts.map((part) => ({
+        fileId: String(part.fileId || ''),
+        uniqueId: String(part.uniqueId || ''),
+        messageId: Number(part.messageId || 0),
+        sizeBytes: Number(part.sizeBytes || 0),
+      }));
+      if (parts.every((part) => part.fileId && Number.isSafeInteger(part.sizeBytes) && part.sizeBytes > 0)) {
+        return parts;
+      }
+    }
+  } catch {
+    // Older Reels store one Telegram file ID as a plain string.
+  }
+  return [{ fileId: value, uniqueId: '', messageId: 0, sizeBytes: 0 }];
+}
+
+async function writeResponseChunk(res, chunk) {
+  if (!chunk || chunk.length === 0) return;
+  if (!res.write(chunk)) {
+    await new Promise((resolve) => res.once('drain', resolve));
+  }
+}
+
+function parseByteRange(header, totalSize) {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
+  if (!match || (!match[1] && !match[2]) || totalSize <= 0) return { invalid: true };
+  let start;
+  let end;
+  if (!match[1]) {
+    const suffixLength = Number(match[2]);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return { invalid: true };
+    start = Math.max(0, totalSize - suffixLength);
+    end = totalSize - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Number(match[2]) : totalSize - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= totalSize || end < start) {
+      return { invalid: true };
+    }
+    end = Math.min(end, totalSize - 1);
+  }
+  return { start, end };
+}
+
 async function telegramUploadPhoto(buffer) {
   if (!telegramReady()) {
     const error = new Error('Telegram storage is not configured on the existing Render service.');
@@ -293,9 +395,12 @@ function firestoreInteger(value) {
   return { integerValue: String(Math.max(0, Math.trunc(Number(value) || 0))) };
 }
 
-function makePlaybackToken(fileId) {
+function makePlaybackToken(fileReference) {
+  const reference = Array.isArray(fileReference)
+    ? { p: fileReference.map((part) => ({ f: part.fileId, s: part.sizeBytes })) }
+    : { f: fileReference };
   const payload = Buffer.from(
-    JSON.stringify({ f: fileId, e: Date.now() + PLAYBACK_TOKEN_TTL_MS })
+    JSON.stringify({ ...reference, e: Date.now() + PLAYBACK_TOKEN_TTL_MS })
   ).toString('base64url');
   const signature = createHmac('sha256', TELEGRAM_BOT_TOKEN)
     .update(payload)
@@ -319,7 +424,14 @@ function readPlaybackToken(token) {
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    if (!payload.f || !Number.isFinite(payload.e) || payload.e < Date.now()) return null;
+    const validSingle = typeof payload.f === 'string' && payload.f.length > 10;
+    const validParts = Array.isArray(payload.p) && payload.p.length >= 2 &&
+      payload.p.length <= 8 &&
+      payload.p.every((part) =>
+        part && typeof part.f === 'string' && part.f.length > 10 &&
+        Number.isSafeInteger(part.s) && part.s > 0
+      );
+    if ((!validSingle && !validParts) || !Number.isFinite(payload.e) || payload.e < Date.now()) return null;
     return payload;
   } catch {
     return null;
@@ -363,6 +475,22 @@ function allowUploadNow(uid) {
   recent.push(now);
   uploadWindows.set(uid, recent);
   return true;
+}
+
+async function authenticateReelUpload(req, res, next) {
+  try {
+    const user = await requireFirebaseUser(req);
+    if (!allowUploadNow(user.uid)) {
+      return res.status(429).json({ error: 'Upload limit reached. Try again in 10 minutes.' });
+    }
+    req.reelUploadUser = user;
+    next();
+  } catch (error) {
+    const status = error && error.status ? error.status : 500;
+    return res.status(status).json({
+      error: error instanceof Error ? error.message : 'Could not authorize this Reel upload.',
+    });
+  }
 }
 
 function healthResponse(_req, res) {
@@ -426,20 +554,17 @@ app.get('/api/reels/status', async (_req, res) => {
 
 app.post(
   '/api/reels/upload',
-  express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '20mb' }),
+  authenticateReelUpload,
+  express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '100mb' }),
   async (req, res) => {
-    let telegramMessageId = 0;
+    const user = req.reelUploadUser;
+    const uploadedMessageIds = [];
     try {
-      const user = await requireFirebaseUser(req);
-      if (!allowUploadNow(user.uid)) {
-        return res.status(429).json({ error: 'Upload limit reached. Try again in 10 minutes.' });
-      }
-
       if (!Buffer.isBuffer(req.body) || req.body.length < 1024) {
         return res.status(400).json({ error: 'Choose a valid MP4 video file.' });
       }
       if (req.body.length > MAX_REEL_BYTES) {
-        return res.status(413).json({ error: 'Reels are limited to 20 MB for reliable Telegram playback.' });
+        return res.status(413).json({ error: 'This Reel exceeds the 100 MB upload limit.' });
       }
       if (req.body.toString('ascii', 4, 8) !== 'ftyp') {
         return res.status(415).json({ error: 'Only MP4 videos are supported. Export the video as MP4 and retry.' });
@@ -454,18 +579,59 @@ app.post(
       const requestedWidth = numberHeader(req.headers['x-reel-width'], 0);
       const requestedHeight = numberHeader(req.headers['x-reel-height'], 0);
 
-      const telegramMessage = await telegramUploadVideo(req.body);
-      telegramMessageId = Number(telegramMessage.message_id) || 0;
-      const video = telegramMessage.video;
-      if (!telegramMessageId || !video || !video.file_id) {
-        throw new Error('Telegram accepted the upload but did not return a playable video file.');
+      const uploadParts = [];
+      let video = null;
+      let initialThumbnailFileId = '';
+
+      if (req.body.length <= TELEGRAM_REEL_PART_BYTES) {
+        const telegramMessage = await telegramUploadVideo(req.body);
+        video = telegramMessage && telegramMessage.video;
+        const messageId = Number(telegramMessage && telegramMessage.message_id) || 0;
+        if (!messageId || !video || !video.file_id) {
+          throw new Error('Telegram accepted the upload but did not return a playable video file.');
+        }
+        uploadedMessageIds.push(messageId);
+        uploadParts.push({
+          fileId: video.file_id,
+          uniqueId: video.file_unique_id || '',
+          messageId,
+          sizeBytes: req.body.length,
+        });
+        initialThumbnailFileId =
+          (video.thumbnail && video.thumbnail.file_id) ||
+          (video.thumb && video.thumb.file_id) ||
+          '';
+      } else {
+        const totalParts = Math.ceil(req.body.length / TELEGRAM_REEL_PART_BYTES);
+        for (let partIndex = 0; partIndex < totalParts; partIndex += 1) {
+          const start = partIndex * TELEGRAM_REEL_PART_BYTES;
+          const end = Math.min(req.body.length, start + TELEGRAM_REEL_PART_BYTES);
+          const part = await telegramUploadDocumentPart(
+            req.body.subarray(start, end),
+            partIndex,
+            totalParts
+          );
+          uploadParts.push(part);
+          uploadedMessageIds.push(part.messageId);
+        }
       }
 
       const reelId = randomUUID();
-      const initialThumbnailFileId =
-        (video.thumbnail && video.thumbnail.file_id) ||
-        (video.thumb && video.thumb.file_id) ||
-        '';
+      const storedTelegramFileId = uploadParts.length === 1
+        ? uploadParts[0].fileId
+        : JSON.stringify({
+            v: 1,
+            parts: uploadParts.map((part) => ({
+              fileId: part.fileId,
+              uniqueId: part.uniqueId,
+              messageId: part.messageId,
+              sizeBytes: part.sizeBytes,
+            })),
+          });
+      const storedUniqueIds = uploadParts.length === 1
+        ? uploadParts[0].uniqueId
+        : JSON.stringify(uploadParts.map((part) => part.uniqueId));
+
       const fields = {
         ownerId: firestoreString(user.uid),
         ownerUsername: firestoreString(ownerUsername),
@@ -474,39 +640,29 @@ app.post(
         caption: firestoreString(caption),
         createdAtMs: firestoreInteger(Date.now()),
         visibility: firestoreString('public'),
-        telegramFileId: firestoreString(video.file_id),
-        telegramFileUniqueId: firestoreString(video.file_unique_id || ''),
-        telegramMessageId: firestoreInteger(telegramMessageId),
+        telegramFileId: firestoreString(storedTelegramFileId),
+        telegramFileUniqueId: firestoreString(storedUniqueIds),
+        telegramMessageId: firestoreInteger(uploadParts[0].messageId),
         telegramThumbnailFileId: firestoreString(initialThumbnailFileId),
         mediaType: firestoreString('video/mp4'),
         sizeBytes: firestoreInteger(req.body.length),
-        durationSeconds: firestoreInteger(video.duration || requestedDuration),
-        width: firestoreInteger(video.width || requestedWidth),
-        height: firestoreInteger(video.height || requestedHeight),
+        durationSeconds: firestoreInteger((video && video.duration) || requestedDuration),
+        width: firestoreInteger((video && video.width) || requestedWidth),
+        height: firestoreInteger((video && video.height) || requestedHeight),
       };
 
-      try {
-        await createFirestoreReel(reelId, fields, user.idToken);
-      } catch (error) {
-        try {
-          await telegramCall('deleteMessage', {
-            chat_id: TELEGRAM_CHANNEL_ID,
-            message_id: telegramMessageId,
-          });
-        } catch {
-          // Keep the original Firestore error; an inaccessible orphan can be cleaned up by channel admins.
-        }
-        throw error;
-      }
+      await createFirestoreReel(reelId, fields, user.idToken);
 
       return res.status(201).json({
         ok: true,
         reelId,
         sizeBytes: req.body.length,
+        partCount: uploadParts.length,
         thumbnailReady: Boolean(initialThumbnailFileId),
         playbackUrl: '/api/reels/' + encodeURIComponent(reelId) + '/playback',
       });
     } catch (error) {
+      await deleteTelegramMessages(uploadedMessageIds, true);
       const status = error && error.status ? error.status : 500;
       return res.status(status).json({
         error: error instanceof Error ? error.message : 'Reel upload failed.',
@@ -563,7 +719,13 @@ app.post('/api/reels/:reelId/playback', async (req, res) => {
       return res.status(403).json({ error: 'You do not have access to this Reel.' });
     }
 
-    const playbackToken = makePlaybackToken(fileId);
+    const storedParts = parseStoredTelegramParts(fileId);
+    if (!storedParts.length) {
+      return res.status(404).json({ error: 'This Reel has no stored video parts.' });
+    }
+    const playbackToken = storedParts.length > 1
+      ? makePlaybackToken(storedParts)
+      : makePlaybackToken(fileId);
     const thumbnailFileId = fieldString(reel, 'telegramThumbnailFileId');
     const thumbnailToken = thumbnailFileId ? makePlaybackToken(thumbnailFileId) : '';
     return res.json({
@@ -621,6 +783,73 @@ app.get('/api/reels/video/:token', async (req, res) => {
     const payload = readPlaybackToken(req.params.token);
     if (!payload) return res.status(401).json({ error: 'Playback link expired. Reload the Reel.' });
 
+    if (Array.isArray(payload.p)) {
+      const totalSize = payload.p.reduce((sum, part) => sum + part.s, 0);
+      const range = parseByteRange(req.headers.range, totalSize);
+      if (range && range.invalid) {
+        res.status(416);
+        res.setHeader('Content-Range', 'bytes */' + totalSize);
+        return res.end();
+      }
+
+      const start = range ? range.start : 0;
+      const end = range ? range.end : totalSize - 1;
+      res.status(range ? 206 : 200);
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Disposition', 'inline; filename="feed-reel.mp4"');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Length', String(end - start + 1));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Vary', 'Origin, Range');
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=600, immutable');
+      if (range) res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + totalSize);
+      if (req.method === 'HEAD') return res.end();
+
+      try {
+        let partOffset = 0;
+        for (const part of payload.p) {
+          const partStart = partOffset;
+          const partEnd = partOffset + part.s - 1;
+          partOffset += part.s;
+          const sliceStart = Math.max(start, partStart);
+          const sliceEnd = Math.min(end, partEnd);
+          if (sliceStart > sliceEnd) continue;
+
+          const localStart = sliceStart - partStart;
+          const localEnd = sliceEnd - partStart;
+          const filePath = await getTelegramFilePath(part.f);
+          const fileUrl = 'https://api.telegram.org/file/bot' + TELEGRAM_BOT_TOKEN + '/' + filePath;
+          const requestHeaders = range
+            ? { Range: 'bytes=' + localStart + '-' + localEnd }
+            : {};
+          const upstream = await fetch(fileUrl, {
+            headers: requestHeaders,
+            signal: upstreamController.signal,
+          });
+          if (!upstream.ok && upstream.status !== 206) {
+            throw new Error('Telegram could not provide a stored Reel part.');
+          }
+          if (!upstream.body) throw new Error('Telegram returned an empty Reel part.');
+
+          if (range && upstream.status !== 206) {
+            const fullPart = Buffer.from(await upstream.arrayBuffer());
+            await writeResponseChunk(res, fullPart.subarray(localStart, localEnd + 1));
+          } else {
+            for await (const chunk of Readable.fromWeb(upstream.body)) {
+              if (upstreamController.signal.aborted || res.destroyed) return;
+              await writeResponseChunk(res, chunk);
+            }
+          }
+        }
+        if (!res.destroyed) res.end();
+      } catch (error) {
+        if (upstreamController.signal.aborted || res.destroyed) return;
+        if (!res.headersSent) return res.status(502).json({ error: error.message || 'Reel stream failed.' });
+        res.destroy(error);
+      }
+      return;
+    }
+
     const filePath = await getTelegramFilePath(payload.f);
     const fileUrl =
       'https://api.telegram.org/file/bot' + TELEGRAM_BOT_TOKEN + '/' + filePath;
@@ -675,15 +904,13 @@ app.delete('/api/reels/:reelId', async (req, res) => {
       return res.status(403).json({ error: 'Only the Reel owner can delete this video.' });
     }
 
-    const messageId = Number(
+    const storedParts = parseStoredTelegramParts(fieldString(reel, 'telegramFileId'));
+    const messageIds = storedParts.map((part) => part.messageId).filter((id) => id > 0);
+    const legacyMessageId = Number(
       reel.fields && reel.fields.telegramMessageId && reel.fields.telegramMessageId.integerValue
     );
-    if (messageId) {
-      await telegramCall('deleteMessage', {
-        chat_id: TELEGRAM_CHANNEL_ID,
-        message_id: messageId,
-      });
-    }
+    if (legacyMessageId) messageIds.push(legacyMessageId);
+    await deleteTelegramMessages(messageIds);
 
     const response = await fetch(firestoreDocumentUrl(req.params.reelId), {
       method: 'DELETE',
@@ -706,7 +933,7 @@ app.delete('/api/reels/:reelId', async (req, res) => {
 
 app.use((error, _req, res, _next) => {
   if (error && error.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Reels are limited to 20 MB.' });
+    return res.status(413).json({ error: 'Reels are limited to 100 MB.' });
   }
   console.error('FEED server error:', error && error.message ? error.message : error);
   return res.status(500).json({ error: 'The FEED service encountered an unexpected error.' });
