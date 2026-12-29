@@ -172,7 +172,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
     let alive = true;
     const preserveSavedCover = preserveDraftCoverRef.current;
     preserveDraftCoverRef.current = false;
-    createReelThumbnail(file).then((blob) => {
+    createReelThumbnail(file, 0).then((blob) => {
       if (alive && !preserveSavedCover && !coverManuallyEditedRef.current) replaceCoverPreview(blob);
     }).catch(() => {
       if (alive && !preserveSavedCover && !coverManuallyEditedRef.current) {
