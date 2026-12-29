@@ -498,7 +498,6 @@ export const ReelsBetaPage: React.FC = () => {
   const { navigate } = useRouter();
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [reels, setReels] = useState<ReelRecord[]>([]);
   const [followedIds, setFollowedIds] = useState<string[]>([]);
