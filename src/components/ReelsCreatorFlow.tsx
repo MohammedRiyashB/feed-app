@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const MAX_REEL_BYTES = 20 * 1024 * 1024;
 const DRAFT_DB = 'feed-reel-creator';
@@ -116,6 +116,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   storageReady,
 }) => {
   const [stage, setStage] = useState<CreatorStage>('picker');
+  const [moreOrigin, setMoreOrigin] = useState<'picker' | 'share'>('share');
   const [files, setFiles] = useState<File[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [multiSelect, setMultiSelect] = useState(false);
@@ -177,7 +178,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !uploading) {
-        if (stage === 'more') setStage('share');
+        if (stage === 'more') setStage(moreOrigin);
         else if (stage === 'editor' || stage === 'share' || stage === 'templates' || stage === 'drafts') setStage('picker');
         else if (stage === 'preview') setStage('picker');
         else onClose();
@@ -290,7 +291,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
 
   const closeOrBack = () => {
     if (uploading) return;
-    if (stage === 'more') setStage('share');
+    if (stage === 'more') setStage(moreOrigin);
     else if (stage === 'share') setStage('preview');
     else if (stage === 'editor') setStage('preview');
     else if (stage === 'drafts' || stage === 'templates' || stage === 'preview') setStage('picker');
@@ -311,7 +312,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
         </button>
         <strong>{pageTitle}</strong>
         {stage === 'picker' ? (
-          <button type="button" className="fr-create-header-action" onClick={() => setStage('more')} aria-label="Creator settings">
+          <button type="button" className="fr-create-header-action" onClick={() => { setMoreOrigin('picker'); setStage('more'); }} aria-label="Creator settings">
             <CreatorIcon name="gear" size={20} />
           </button>
         ) : stage === 'preview' ? (
@@ -588,7 +589,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
               <p className="fr-create-helper">Cross-posting controls are saved in this composer only; connected platform publishing is not enabled yet.</p>
             </section>
 
-            <button type="button" className="fr-create-more-row" onClick={() => setStage('more')}>
+            <button type="button" className="fr-create-more-row" onClick={() => { setMoreOrigin('share'); setStage('more'); }}>
               <span><CreatorIcon name="more" size={21} /> More options</span><i>›</i>
             </button>
             {localError && <div className="fr-create-error">{localError}</div>}
