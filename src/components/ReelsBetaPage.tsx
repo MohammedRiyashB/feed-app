@@ -554,6 +554,12 @@ export const ReelsBetaPage: React.FC = () => {
   const [error, setError] = useState('');
   const [storageReady, setStorageReady] = useState<boolean | null>(null);
 
+  useEffect(() => {
+    const creatorClass = 'fr-creator-open';
+    document.body.classList.toggle(creatorClass, composerOpen);
+    return () => document.body.classList.remove(creatorClass);
+  }, [composerOpen]);
+
   const loadReels = useCallback(async () => {
     if (!authUser) {
       setReels([]);
