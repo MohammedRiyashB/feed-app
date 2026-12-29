@@ -2520,3 +2520,8 @@
 @media (prefers-reduced-motion: reduce) {
   .fr-create-saving-dot { animation-duration: .01ms !important; }
 }
+
+/* Keep the Reels feed navigation visible; hide it only inside the Reel creator/editor. */
+body.fr-creator-open .rb-mob-dock {
+  display: none !important;
+}
