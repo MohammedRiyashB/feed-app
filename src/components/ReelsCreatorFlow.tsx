@@ -306,7 +306,7 @@ export const ReelsCreatorFlow: React.FC<ReelsCreatorFlowProps> = ({
 
   return (
     <div className={'fr-create-flow ' + (isImmersive ? 'is-immersive' : 'is-form')} role="dialog" aria-modal="true" aria-label="Create a Reel">
-      <header className={'fr-create-header ' + (stage === 'picker' ? 'is-picker' : '')}>
+      <header className={'fr-create-header ' + (stage === 'picker' ? 'is-picker' : (isBackStage || stage === 'editor' ? 'is-pushed' : ''))}>
         <button type="button" className="fr-create-header-action" onClick={closeOrBack} aria-label={isBackStage ? 'Go back' : 'Close creator'} disabled={uploading}>
           <CreatorIcon name={isBackStage || stage === 'editor' || stage === 'share' ? 'back' : 'close'} size={22} />
         </button>
