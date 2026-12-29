@@ -115,3 +115,587 @@
 .rb-dock-create:active svg {
   filter: drop-shadow(0 2px 5px rgba(118,86,232,.22));
 }
+
+
+/* FEED signature iconography — shared by navigation, posts, chat and editor. */
+.feed-icon-glyph {
+  display: inline-block;
+  flex: 0 0 auto;
+  overflow: visible;
+  vertical-align: middle;
+  shape-rendering: geometricPrecision;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(.2,.8,.2,1), filter 180ms ease, opacity 180ms ease;
+}
+.feed-icon-glyph :is(path, line, polyline, polygon, circle, rect, ellipse) {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.feed-icon-glyph[data-feed-family="navigation"] { --feed-icon-accent: #69caff; }
+.feed-icon-glyph[data-feed-family="social"] { --feed-icon-accent: #fa91b1; }
+.feed-icon-glyph[data-feed-family="editor"] { --feed-icon-accent: #b39aff; }
+.feed-icon-glyph[data-feed-family="communication"] { --feed-icon-accent: #56d9c0; }
+.feed-icon-glyph[data-feed-family="utility"] { --feed-icon-accent: #f1bd6b; }
+
+.rb-rail-btn:hover .feed-icon-glyph,
+.rb-dock-btn:hover .feed-icon-glyph,
+.rb-menu-item:hover .feed-icon-glyph {
+  transform: translateY(-1px) scale(1.055);
+}
+.rb-rail-btn.is-active .feed-icon-glyph,
+.rb-dock-btn.is-active .feed-icon-glyph {
+  filter: drop-shadow(0 1px 5px rgba(92, 177, 255, .24));
+}
+.rb-rail-btn:active .feed-icon-glyph,
+.rb-dock-btn:active .feed-icon-glyph,
+.rb-menu-item:active .feed-icon-glyph,
+button:active > .feed-icon-glyph {
+  transform: scale(.91);
+}
+
+.feed-icon-glyph[data-feed-icon="HomeIcon"],
+.feed-icon-glyph[data-feed-icon="HomeIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="HomeIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-HomeIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SearchIcon"],
+.feed-icon-glyph[data-feed-icon="SearchIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SearchIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-SearchIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ProfileIcon"],
+.feed-icon-glyph[data-feed-icon="ProfileIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ProfileIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ProfileIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ExploreIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ExploreIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="ExploreIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ExploreIcon);
+  fill: url(#feed-icon-tone-ExploreIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="RepostIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="RepostIcon"] [fill="currentColor"] {
+}
+
+.feed-icon-glyph[data-feed-icon="QuoteIcon"],
+.feed-icon-glyph[data-feed-icon="QuoteIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="QuoteIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-QuoteIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PollIcon"],
+.feed-icon-glyph[data-feed-icon="PollIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PollIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-PollIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ShareArrowIcon"],
+.feed-icon-glyph[data-feed-icon="ShareArrowIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ShareArrowIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ShareArrowIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="AtMentionIcon"],
+.feed-icon-glyph[data-feed-icon="AtMentionIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="AtMentionIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-AtMentionIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ThreadIcon"],
+.feed-icon-glyph[data-feed-icon="ThreadIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ThreadIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ThreadIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MessagesIcon"],
+.feed-icon-glyph[data-feed-icon="MessagesIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MessagesIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-MessagesIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ReelsIcon"],
+.feed-icon-glyph[data-feed-icon="ReelsIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ReelsIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ReelsIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="HeartIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="HeartIcon"] [fill="currentColor"] {
+}
+
+.feed-icon-glyph[data-feed-icon="CreateIcon"],
+.feed-icon-glyph[data-feed-icon="CreateIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CreateIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CreateIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CommentIcon"],
+.feed-icon-glyph[data-feed-icon="CommentIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CommentIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CommentIcon);
+  fill: url(#feed-icon-tone-CommentIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="BookmarkIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="BookmarkIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="BookmarkIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-BookmarkIcon);
+  fill: url(#feed-icon-tone-BookmarkIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="VerifiedBadge"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="VerifiedBadge"] [fill="currentColor"] {
+}
+
+.feed-icon-glyph[data-feed-icon="MoreDotsIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MoreDotsIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="MoreDotsIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-MoreDotsIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MenuBarsIcon"],
+.feed-icon-glyph[data-feed-icon="MenuBarsIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MenuBarsIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-MenuBarsIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="GridIcon"],
+.feed-icon-glyph[data-feed-icon="GridIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="GridIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-GridIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="TagPersonIcon"],
+.feed-icon-glyph[data-feed-icon="TagPersonIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="TagPersonIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-TagPersonIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CarouselBadgeIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CarouselBadgeIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="CarouselBadgeIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-CarouselBadgeIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ChevronIcon"],
+.feed-icon-glyph[data-feed-icon="ChevronIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ChevronIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ChevronIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CloseIcon"],
+.feed-icon-glyph[data-feed-icon="CloseIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CloseIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CloseIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="VolumeIcon"],
+.feed-icon-glyph[data-feed-icon="VolumeIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="VolumeIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-VolumeIcon);
+  fill: url(#feed-icon-tone-VolumeIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MusicNoteIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MusicNoteIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="MusicNoteIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-MusicNoteIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SunMoonIcon"],
+.feed-icon-glyph[data-feed-icon="SunMoonIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SunMoonIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-SunMoonIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="EmojiSmileIcon"],
+.feed-icon-glyph[data-feed-icon="EmojiSmileIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="EmojiSmileIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-EmojiSmileIcon);
+  fill: url(#feed-icon-tone-EmojiSmileIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="GalleryIcon"],
+.feed-icon-glyph[data-feed-icon="GalleryIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="GalleryIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-GalleryIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PlayIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PlayIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="PlayIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-PlayIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PauseIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PauseIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="PauseIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-PauseIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="LinkChainIcon"],
+.feed-icon-glyph[data-feed-icon="LinkChainIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="LinkChainIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-LinkChainIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="InfoIcon"],
+.feed-icon-glyph[data-feed-icon="InfoIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="InfoIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-InfoIcon);
+  fill: url(#feed-icon-tone-InfoIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="AlertCircleIcon"],
+.feed-icon-glyph[data-feed-icon="AlertCircleIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="AlertCircleIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-AlertCircleIcon);
+  fill: url(#feed-icon-tone-AlertCircleIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ReplyIcon"],
+.feed-icon-glyph[data-feed-icon="ReplyIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ReplyIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ReplyIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CopyIcon"],
+.feed-icon-glyph[data-feed-icon="CopyIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CopyIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CopyIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="TrashIcon"],
+.feed-icon-glyph[data-feed-icon="TrashIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="TrashIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-TrashIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CheckIcon"],
+.feed-icon-glyph[data-feed-icon="CheckIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CheckIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CheckIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="UploadCloudIcon"],
+.feed-icon-glyph[data-feed-icon="UploadCloudIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="UploadCloudIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-UploadCloudIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CameraIcon"],
+.feed-icon-glyph[data-feed-icon="CameraIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CameraIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CameraIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="FlashIcon"],
+.feed-icon-glyph[data-feed-icon="FlashIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="FlashIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-FlashIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="FlipCameraIcon"],
+.feed-icon-glyph[data-feed-icon="FlipCameraIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="FlipCameraIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-FlipCameraIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SettingsGearIcon"],
+.feed-icon-glyph[data-feed-icon="SettingsGearIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SettingsGearIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-SettingsGearIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="AspectCropIcon"],
+.feed-icon-glyph[data-feed-icon="AspectCropIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="AspectCropIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-AspectCropIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MultiSelectIcon"],
+.feed-icon-glyph[data-feed-icon="MultiSelectIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MultiSelectIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-MultiSelectIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="InfinityIcon"],
+.feed-icon-glyph[data-feed-icon="InfinityIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="InfinityIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-InfinityIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="LayoutGridIcon"],
+.feed-icon-glyph[data-feed-icon="LayoutGridIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="LayoutGridIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-LayoutGridIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="DraftsIcon"],
+.feed-icon-glyph[data-feed-icon="DraftsIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="DraftsIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-DraftsIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="TemplatesIcon"],
+.feed-icon-glyph[data-feed-icon="TemplatesIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="TemplatesIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-TemplatesIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PlusIcon"],
+.feed-icon-glyph[data-feed-icon="PlusIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PlusIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-PlusIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="BellIcon"],
+.feed-icon-glyph[data-feed-icon="BellIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="BellIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-BellIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="BellOffIcon"],
+.feed-icon-glyph[data-feed-icon="BellOffIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="BellOffIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-BellOffIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PencilSquareIcon"],
+.feed-icon-glyph[data-feed-icon="PencilSquareIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PencilSquareIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-PencilSquareIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="FilterSlidersIcon"],
+.feed-icon-glyph[data-feed-icon="FilterSlidersIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="FilterSlidersIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-FilterSlidersIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="UsersGroupIcon"],
+.feed-icon-glyph[data-feed-icon="UsersGroupIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="UsersGroupIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-UsersGroupIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="EyeOffIcon"],
+.feed-icon-glyph[data-feed-icon="EyeOffIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="EyeOffIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-EyeOffIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ArrowLeftIcon"],
+.feed-icon-glyph[data-feed-icon="ArrowLeftIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ArrowLeftIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ArrowLeftIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="UserPlusIcon"],
+.feed-icon-glyph[data-feed-icon="UserPlusIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="UserPlusIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-UserPlusIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="GifBadgeIcon"],
+.feed-icon-glyph[data-feed-icon="GifBadgeIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="GifBadgeIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-GifBadgeIcon);
+  fill: url(#feed-icon-tone-GifBadgeIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="LogOutIcon"],
+.feed-icon-glyph[data-feed-icon="LogOutIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="LogOutIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-LogOutIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="QrCodeIcon"],
+.feed-icon-glyph[data-feed-icon="QrCodeIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="QrCodeIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-QrCodeIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="QrScanIcon"],
+.feed-icon-glyph[data-feed-icon="QrScanIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="QrScanIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-QrScanIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="DownloadIcon"],
+.feed-icon-glyph[data-feed-icon="DownloadIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="DownloadIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-DownloadIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PhoneCallIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PhoneCallIcon"] [fill="currentColor"] {
+}
+
+.feed-icon-glyph[data-feed-icon="PhoneOffIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PhoneOffIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="PhoneOffIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-PhoneOffIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="VideoCallIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="VideoCallIcon"] [fill="currentColor"] {
+}
+
+.feed-icon-glyph[data-feed-icon="VideoOffIcon"],
+.feed-icon-glyph[data-feed-icon="VideoOffIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="VideoOffIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-VideoOffIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MicIcon"],
+.feed-icon-glyph[data-feed-icon="MicIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MicIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-MicIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="LockShieldIcon"],
+.feed-icon-glyph[data-feed-icon="LockShieldIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="LockShieldIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-LockShieldIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MinimizeArrowsIcon"],
+.feed-icon-glyph[data-feed-icon="MinimizeArrowsIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MinimizeArrowsIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-MinimizeArrowsIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SpeakerIcon"],
+.feed-icon-glyph[data-feed-icon="SpeakerIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SpeakerIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-SpeakerIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SignalBarsIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SignalBarsIcon"][fill="currentColor"],
+.feed-icon-glyph[data-feed-icon="SignalBarsIcon"] [fill="currentColor"] {
+  fill: url(#feed-icon-tone-SignalBarsIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PinIcon"],
+.feed-icon-glyph[data-feed-icon="PinIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PinIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-PinIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="TimerIcon"],
+.feed-icon-glyph[data-feed-icon="TimerIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="TimerIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-TimerIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="StarIcon"],
+.feed-icon-glyph[data-feed-icon="StarIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="StarIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-StarIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="ChartIcon"],
+.feed-icon-glyph[data-feed-icon="ChartIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="ChartIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-ChartIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="GhostIcon"],
+.feed-icon-glyph[data-feed-icon="GhostIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="GhostIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-GhostIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="BanIcon"],
+.feed-icon-glyph[data-feed-icon="BanIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="BanIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-BanIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="MapPinIcon"],
+.feed-icon-glyph[data-feed-icon="MapPinIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="MapPinIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-MapPinIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="PaletteIcon"],
+.feed-icon-glyph[data-feed-icon="PaletteIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="PaletteIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-PaletteIcon);
+  fill: url(#feed-icon-tone-PaletteIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SpacesIcon"],
+.feed-icon-glyph[data-feed-icon="SpacesIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SpacesIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-SpacesIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="SpacesPlusIcon"],
+.feed-icon-glyph[data-feed-icon="SpacesPlusIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="SpacesPlusIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-SpacesPlusIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="LiveBoxIcon"],
+.feed-icon-glyph[data-feed-icon="LiveBoxIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="LiveBoxIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-LiveBoxIcon);
+  fill: url(#feed-icon-tone-LiveBoxIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="CalendarIcon"],
+.feed-icon-glyph[data-feed-icon="CalendarIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="CalendarIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-CalendarIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="GlobeIcon"],
+.feed-icon-glyph[data-feed-icon="GlobeIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="GlobeIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-GlobeIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="UserCheckIcon"],
+.feed-icon-glyph[data-feed-icon="UserCheckIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="UserCheckIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-UserCheckIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="UsersIcon"],
+.feed-icon-glyph[data-feed-icon="UsersIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="UsersIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-UsersIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="HandRaiseIcon"],
+.feed-icon-glyph[data-feed-icon="HandRaiseIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="HandRaiseIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-HandRaiseIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="FlagIcon"],
+.feed-icon-glyph[data-feed-icon="FlagIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="FlagIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-FlagIcon);
+}
+
+.feed-icon-glyph[data-feed-icon="RecordDotIcon"] [stroke="currentColor"],
+.feed-icon-glyph[data-feed-icon="RecordDotIcon"] [fill="currentColor"] {
+  stroke: url(#feed-icon-tone-RecordDotIcon);
+  fill: url(#feed-icon-tone-RecordDotIcon);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-icon-glyph {
+    transition: none !important;
+  }
+}
